@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
-  Shield,
+  Layers,
   Zap,
   Coins,
   BookOpen,
@@ -12,16 +12,35 @@ import {
   Trophy,
   Unlock,
   Calculator,
-  Award
+  Play,
+  GitBranch,
+  FileText,
+  RotateCcw,
+  Wrench,
+  Activity,
+  Star,
+  Check,
+  BarChart3,
+  LayoutGrid
 } from 'lucide-react';
 
 export function Header({
   missions,
   currentMission,
   onSelectMission,
+  bestStarsByMission = {},
   metrics,
   userLevel,
   starsTotal,
+  isSiegeRunning,
+  siegeProgress,
+  isAnalyticsOpen,
+  onToggleAnalytics,
+  onTidyLayout,
+  onRunTest,
+  onAutoWire,
+  onResetMission,
+  onOpenBrief,
   onOpenCodex,
   onOpenIaC,
   onOpenCustomMission,
@@ -31,171 +50,387 @@ export function Header({
   onToggleMute,
   onUnlockAll
 }) {
+  const [missionMenuOpen, setMissionMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const missionRef = useRef(null);
+  const toolsRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (missionRef.current && !missionRef.current.contains(e.target)) {
+        setMissionMenuOpen(false);
+      }
+      if (toolsRef.current && !toolsRef.current.contains(e.target)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') {
+        setMissionMenuOpen(false);
+        setToolsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
+
   const mission = missions[currentMission];
   const costPct = Math.min(100, Math.round((metrics.totalCost / mission.budget) * 100));
   const powerPct = Math.min(100, Math.round((metrics.totalPower / mission.maxPower) * 100));
   const isOverBudget = metrics.totalCost > mission.budget;
   const isOverPower = metrics.totalPower > mission.maxPower;
 
+  const latencyHealthy = metrics.latencyMs <= 50;
+  const latencyWarn = metrics.latencyMs > 50 && metrics.latencyMs <= 120;
+
   return (
-    <header className="h-14 bg-[#0e1117] border-b-2 border-[#1f2430] px-3 flex items-center justify-between gap-2 z-30 select-none">
-      {/* Left: Compact Game Emblem + Rank + Mission Selector (No Wrapping!) */}
-      <div className="flex items-center gap-2.5 min-w-0 shrink-0">
-        {/* Game Logo */}
-        <div className="flex items-center gap-2 bg-[#151922] border border-amber-500/30 rounded-md px-2.5 py-1 shrink-0">
-          <div className="w-7 h-7 rounded bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
-            <Shield className="w-4 h-4 text-amber-400" />
+    <header className="h-14 bg-[#F5F4F0] border-b border-slate-300 px-3.5 flex items-center justify-between gap-2.5 z-30 select-none shrink-0">
+      {/* Left: Brand Mark + Click-Toggled Mission Picker */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 pr-2.5 border-r border-slate-300 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-blue-600 border-2 border-slate-900 shadow-[0_2px_0_#93C5FD] flex items-center justify-center">
+            <Layers className="w-4 h-4 text-white" />
           </div>
-          <div className="leading-tight whitespace-nowrap">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-black tracking-wider text-amber-400 uppercase">
-                ARCH ARSENAL
-              </span>
-              <span className="text-[9px] font-mono font-bold px-1 py-0.2 rounded bg-amber-500 text-black">
-                LVL {userLevel.level}
-              </span>
-            </div>
-            <div className="text-[10px] font-mono text-neutral-400 flex items-center gap-1.5">
-              <Award className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
-              <span>{userLevel.title}</span>
-              <span className="text-amber-400 font-bold">★ {starsTotal}</span>
+          <div className="hidden sm:block leading-tight">
+            <div className="text-xs font-extrabold tracking-tight text-slate-900">ArchArsenal</div>
+            <div className="text-[10px] font-mono text-slate-600 flex items-center gap-1.5">
+              <span>Lvl {userLevel.level}</span>
+              <span className="text-amber-600 font-bold">★ {starsTotal}</span>
             </div>
           </div>
         </div>
 
-        {/* Mission Selector Dropdown */}
-        <div className="relative group shrink-0">
-          <button className="h-9 px-3 rounded-md bg-[#151922] hover:bg-[#1c222e] border-2 border-[#262d3d] hover:border-amber-500/50 text-xs font-bold text-neutral-100 flex items-center gap-2 transition-all whitespace-nowrap">
-            <span className="w-2 h-2 rounded-sm bg-amber-400 animate-pulse shrink-0" />
-            <span className="max-w-[210px] truncate">{mission.title}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+        {/* Mission Selector */}
+        <div className="relative" ref={missionRef}>
+          <button
+            type="button"
+            onClick={() => {
+              setMissionMenuOpen(v => !v);
+              setToolsMenuOpen(false);
+            }}
+            className="h-9 px-3 rounded-xl bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-xs font-semibold text-slate-900 flex items-center gap-2 transition-colors"
+          >
+            <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white font-mono text-[10px] font-bold">
+              M{currentMission + 1}
+            </span>
+            <span className="max-w-[140px] md:max-w-[200px] truncate">
+              {mission.title.replace(/^Mission \d+:\s*/i, '')}
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
+                missionMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
           </button>
 
-          <div className="absolute top-full left-0 mt-1 w-80 max-h-96 overflow-y-auto bg-[#12161f] border-2 border-amber-500/40 rounded-md shadow-2xl py-1 hidden group-hover:block z-50">
-            {missions.map((m, idx) => (
+          {missionMenuOpen && (
+            <div className="absolute top-full left-0 mt-1.5 w-80 max-h-[70vh] overflow-y-auto bg-[#FAF8F4] border-2 border-slate-800 rounded-xl shadow-[0_6px_0_#93C5FD] p-1.5 z-50">
+              <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                Choose Learning Scenario
+              </div>
+              {missions.map((m, idx) => {
+                const earned = bestStarsByMission[m.id] || 0;
+                const isActive = idx === currentMission;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectMission(idx);
+                      setMissionMenuOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors ${
+                      isActive
+                        ? 'bg-blue-100 text-blue-950 border border-blue-300'
+                        : 'text-slate-800 hover:bg-slate-200/60 border border-transparent'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold flex items-center gap-1.5">
+                        <span className="font-mono text-[10px] text-slate-500">#{idx + 1}</span>
+                        <span className="truncate">{m.title.replace(/^Mission \d+:\s*/i, '')}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate mt-0.5">{m.concept}</div>
+                    </div>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      {[1, 2, 3].map(s => (
+                        <Star
+                          key={s}
+                          className={`w-3 h-3 ${
+                            s <= earned ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Center: Vibrant Telemetry Pills */}
+      <div className="hidden xl:flex items-center gap-2">
+        <div
+          className={`h-9 px-3 rounded-xl border flex items-center gap-2 ${
+            isOverBudget ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-[#FAF8F4]'
+          }`}
+          title="Hardware Budget Used"
+        >
+          <Coins className={`w-3.5 h-3.5 ${isOverBudget ? 'text-rose-600' : 'text-amber-500'}`} />
+          <div className="w-24">
+            <div className="flex justify-between text-[10px] font-mono leading-none mb-1">
+              <span className="text-slate-500">Cost</span>
+              <span className={isOverBudget ? 'text-rose-700 font-bold' : 'text-slate-900 font-bold'}>
+                ${metrics.totalCost}/{mission.budget}
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  isOverBudget ? 'bg-rose-500' : 'bg-amber-500'
+                }`}
+                style={{ width: `${costPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div
+          className={`h-9 px-3 rounded-xl border flex items-center gap-2 ${
+            isOverPower ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-[#FAF8F4]'
+          }`}
+          title="Data Center Power Limit"
+        >
+          <Zap className={`w-3.5 h-3.5 ${isOverPower ? 'text-rose-600' : 'text-sky-600'}`} />
+          <div className="w-20">
+            <div className="flex justify-between text-[10px] font-mono leading-none mb-1">
+              <span className="text-slate-500">MW</span>
+              <span className={isOverPower ? 'text-rose-700 font-bold' : 'text-slate-900 font-bold'}>
+                {metrics.totalPower}/{mission.maxPower}
+              </span>
+            </div>
+            <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  isOverPower ? 'bg-rose-500' : 'bg-sky-500'
+                }`}
+                style={{ width: `${powerPct}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div
+          className="h-9 px-3 rounded-xl bg-[#FAF8F4] border border-slate-300 flex items-center gap-1.5 text-xs font-mono"
+          title="Estimated Response Time (Target < 60ms)"
+        >
+          <Activity
+            className={`w-3.5 h-3.5 ${
+              latencyHealthy ? 'text-emerald-600' : latencyWarn ? 'text-amber-600' : 'text-rose-600'
+            }`}
+          />
+          <span
+            className={`font-bold ${
+              latencyHealthy ? 'text-emerald-700' : latencyWarn ? 'text-amber-700' : 'text-rose-700'
+            }`}
+          >
+            {metrics.latencyMs >= 999 ? 'ERR' : `${metrics.latencyMs}ms`}
+          </span>
+        </div>
+      </div>
+
+      {/* Right: Studio Controls + Primary Tactile CTA */}
+      <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={onToggleAnalytics}
+          className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+            isAnalyticsOpen
+              ? 'bg-indigo-600 border-indigo-800 text-white'
+              : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
+          }`}
+          title="Live Graphs & AI Coach Panel"
+        >
+          <BarChart3 className={`w-3.5 h-3.5 ${isAnalyticsOpen ? 'text-white' : 'text-indigo-600'}`} />
+          <span className="hidden md:inline">Analytics</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onTidyLayout}
+          className="h-9 px-2.5 rounded-xl bg-[#FAF8F4] hover:bg-emerald-50 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition-colors"
+          title="Auto-arrange components Left-to-Right"
+        >
+          <LayoutGrid className="w-3.5 h-3.5 text-emerald-600" />
+          <span className="hidden lg:inline">Tidy</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onAutoWire}
+          className="h-9 px-2.5 rounded-xl bg-[#FAF8F4] hover:bg-sky-50 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition-colors"
+          title="Automatically connect components Left-to-Right"
+        >
+          <GitBranch className="w-3.5 h-3.5 text-sky-600" />
+          <span className="hidden sm:inline">Wire</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenBrief}
+          className="h-9 px-2.5 rounded-xl bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition-colors"
+          title="View Scenario Brief"
+        >
+          <FileText className="w-3.5 h-3.5 text-blue-600" />
+          <span className="hidden lg:inline">Brief</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={isSiegeRunning}
+          onClick={onRunTest}
+          className="tactile-btn-blue h-9 px-4 rounded-xl disabled:opacity-60 font-bold text-xs flex items-center gap-1.5"
+        >
+          <Play className="w-3.5 h-3.5 fill-current" />
+          <span>{isSiegeRunning ? `Wave ${siegeProgress?.wave}/3` : 'Test Design'}</span>
+        </button>
+
+        {/* Tools Menu */}
+        <div className="relative" ref={toolsRef}>
+          <button
+            type="button"
+            onClick={() => {
+              setToolsMenuOpen(v => !v);
+              setMissionMenuOpen(false);
+            }}
+            className="h-9 w-9 rounded-xl bg-[#FAF8F4] hover:bg-slate-200/70 border border-slate-300 text-slate-800 flex items-center justify-center transition-colors"
+            title="Tools, Guide & Export"
+            aria-label="Tools and Settings"
+          >
+            <Wrench className="w-4 h-4" />
+          </button>
+
+          {toolsMenuOpen && (
+            <div className="absolute top-full right-0 mt-1.5 w-60 bg-[#FAF8F4] border-2 border-slate-800 rounded-xl shadow-[0_6px_0_#93C5FD] p-1.5 z-50 text-xs">
+              <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                Learning & Utilities
+              </div>
+
               <button
-                key={m.id}
-                onClick={() => onSelectMission(idx)}
-                className={`w-full text-left px-3 py-2 text-xs flex flex-col gap-0.5 transition-colors ${
-                  idx === currentMission
-                    ? 'bg-amber-500/15 text-amber-300 border-l-4 border-amber-400'
-                    : 'text-neutral-300 hover:bg-[#1a202c]'
-                }`}
+                type="button"
+                onClick={() => {
+                  onOpenCodex();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
               >
-                <span className="font-bold">{m.title}</span>
-                <span className="text-[10px] font-mono text-neutral-400 truncate">{m.concept}</span>
+                <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Component Guide</span>
               </button>
-            ))}
-          </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenCalculator();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-amber-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+              >
+                <Calculator className="w-3.5 h-3.5 text-amber-600" />
+                <span>Traffic Estimator</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenCustomMission();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-indigo-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+              >
+                <Plus className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Custom Scenario</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenIaC();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-sky-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+              >
+                <Code2 className="w-3.5 h-3.5 text-sky-600" />
+                <span>Export Docker / Terraform</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenLeaderboard();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-amber-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+              >
+                <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                <span>Leaderboard</span>
+              </button>
+
+              <div className="my-1 border-t border-slate-200" />
+
+              <button
+                type="button"
+                onClick={() => {
+                  onResetMission();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-200/60 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                <span>Reset Canvas</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onUnlockAll();
+                  setToolsMenuOpen(false);
+                }}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-blue-50 text-blue-700 flex items-center justify-between text-left font-bold"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Unlock className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Sandbox (Unlock All)</span>
+                </span>
+                <Check className="w-3 h-3 opacity-60" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onToggleMute()}
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-200/60 text-slate-800 flex items-center justify-between text-left font-medium"
+              >
+                <span className="flex items-center gap-2.5">
+                  {isMuted ? (
+                    <VolumeX className="w-3.5 h-3.5 text-rose-600" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+                  )}
+                  <span>Sound Effects</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-500">
+                  {isMuted ? 'OFF' : 'ON'}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
-      </div>
-
-      {/* Center: Tactical Resource Gauges (Single-Line No-Wrap!) */}
-      <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-        {/* Gold Credits Gauge */}
-        <div className="h-9 px-3 rounded-md bg-[#141820] border border-[#252b38] flex items-center gap-2.5 whitespace-nowrap">
-          <Coins className="w-4 h-4 text-amber-400 shrink-0" />
-          <div className="w-36">
-            <div className="flex items-center justify-between text-[10px] font-mono leading-none mb-1">
-              <span className="text-neutral-400 font-bold">CREDITS</span>
-              <span className={isOverBudget ? 'text-rose-400 font-bold' : 'text-amber-300 font-bold'}>
-                ${metrics.totalCost} <span className="text-neutral-500">/ ${mission.budget}</span>
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-[#090b0e] rounded-sm overflow-hidden border border-neutral-800">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  isOverBudget ? 'bg-rose-500' : 'bg-amber-400'
-                }`}
-                style={{ width: `${Math.min(100, costPct)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Power Core Gauge */}
-        <div className="h-9 px-3 rounded-md bg-[#141820] border border-[#252b38] flex items-center gap-2.5 whitespace-nowrap">
-          <Zap className="w-4 h-4 text-emerald-400 shrink-0" />
-          <div className="w-36">
-            <div className="flex items-center justify-between text-[10px] font-mono leading-none mb-1">
-              <span className="text-neutral-400 font-bold">REACTOR</span>
-              <span className={isOverPower ? 'text-rose-400 font-bold' : 'text-emerald-300 font-bold'}>
-                {metrics.totalPower} <span className="text-neutral-500">/ {mission.maxPower} MW</span>
-              </span>
-            </div>
-            <div className="w-full h-1.5 bg-[#090b0e] rounded-sm overflow-hidden border border-neutral-800">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  isOverPower ? 'bg-rose-500' : 'bg-emerald-400'
-                }`}
-                style={{ width: `${Math.min(100, powerPct)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Right: Tactical Command Deck Buttons */}
-      <div className="flex items-center gap-1.5 shrink-0">
-        <button
-          onClick={onOpenCalculator}
-          className="h-8 px-2.5 rounded bg-[#161a23] hover:bg-[#1f2532] border border-[#2a3142] text-[11px] font-bold text-amber-300 flex items-center gap-1.5 transition-all whitespace-nowrap"
-          title="Back-of-the-Envelope Estimator"
-        >
-          <Calculator className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span className="hidden xl:inline">Estimator</span>
-        </button>
-
-        <button
-          onClick={onOpenCustomMission}
-          className="h-8 px-2.5 rounded bg-[#161a23] hover:bg-[#1f2532] border border-[#2a3142] text-[11px] font-bold text-neutral-200 flex items-center gap-1.5 transition-all whitespace-nowrap"
-          title="Create Custom Scenario"
-        >
-          <Plus className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span className="hidden xl:inline">Custom</span>
-        </button>
-
-        <button
-          onClick={onOpenIaC}
-          className="h-8 px-2.5 rounded bg-[#161a23] hover:bg-[#1f2532] border border-[#2a3142] text-[11px] font-bold text-neutral-200 flex items-center gap-1.5 transition-all whitespace-nowrap"
-          title="Export Terraform / Docker Compose"
-        >
-          <Code2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span className="hidden xl:inline">IaC</span>
-        </button>
-
-        <button
-          onClick={onOpenCodex}
-          className="h-8 px-2.5 rounded bg-[#161a23] hover:bg-[#1f2532] border border-[#2a3142] text-[11px] font-bold text-neutral-200 flex items-center gap-1.5 transition-all whitespace-nowrap"
-          title="System Design Codex"
-        >
-          <BookOpen className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span className="hidden md:inline">Codex</span>
-        </button>
-
-        <button
-          onClick={onOpenLeaderboard}
-          className="h-8 w-8 rounded bg-[#161a23] hover:bg-[#1f2532] border border-[#2a3142] text-amber-400 flex items-center justify-center transition-colors shrink-0"
-          title="Leaderboard"
-        >
-          <Trophy className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          onClick={onUnlockAll}
-          className="h-8 w-8 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-400 flex items-center justify-center transition-colors shrink-0"
-          title="Unlock All Components (Sandbox Mode)"
-        >
-          <Unlock className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          onClick={onToggleMute}
-          className="h-8 w-8 rounded bg-[#161a23] hover:bg-[#1f2532] border border-[#2a3142] text-neutral-300 flex items-center justify-center transition-colors shrink-0"
-          title={isMuted ? 'Unmute SFX' : 'Mute SFX'}
-        >
-          {isMuted ? <VolumeX className="w-3.5 h-3.5 text-rose-400" /> : <Volume2 className="w-3.5 h-3.5 text-amber-400" />}
-        </button>
       </div>
     </header>
   );

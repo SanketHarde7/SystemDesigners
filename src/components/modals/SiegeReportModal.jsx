@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -6,303 +6,385 @@ import {
   ArrowRight,
   Activity,
   FileText,
-  Terminal,
   Server,
   Database,
-  ShieldAlert
+  ShieldAlert,
+  HelpCircle,
+  Lock,
+  Star,
+  Wrench
 } from 'lucide-react';
 
+function LoadMeterBar({ pct }) {
+  const clamped = Math.min(100, Math.max(4, pct));
+  const color =
+    pct > 105 ? 'bg-rose-500' : pct > 80 ? 'bg-amber-500' : 'bg-emerald-500';
+  return (
+    <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1">
+      <div className={`h-full rounded-full ${color}`} style={{ width: `${clamped}%` }} />
+    </div>
+  );
+}
+
 export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLastMission }) {
-  const [activeTab, setActiveTab] = useState('telemetry'); // 'telemetry' | 'docs'
+  const [activeTab, setActiveTab] = useState('telemetry');
+  const [selectedOption, setSelectedOption] = useState(null);
+  const [quizPassed, setQuizPassed] = useState(false);
+
+  useEffect(() => {
+    setSelectedOption(null);
+    setQuizPassed(!mission?.quiz);
+    setActiveTab('telemetry');
+  }, [report, mission]);
 
   if (!report) return null;
 
   const isSuccess = report.success;
   const learnings = mission?.learnings;
+  const quiz = mission?.quiz;
 
   const gradeBadgeStyle = {
-    S: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30',
-    A: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-    B: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-    C: 'bg-orange-500/10 text-orange-400 border-orange-500/30',
-    F: 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+    S: 'bg-indigo-600 text-white border-indigo-800',
+    A: 'bg-emerald-600 text-white border-emerald-800',
+    B: 'bg-amber-500 text-white border-amber-700',
+    C: 'bg-orange-500 text-white border-orange-700',
+    F: 'bg-rose-600 text-white border-rose-800'
   };
 
-  // Calculate peak metrics for engineering documentation
   const maxServerLoad = Math.max(...report.waveResults.map(w => Math.round((w.serverLoad || 0) * 100)));
   const maxDbLoad = Math.max(...report.waveResults.map(w => Math.round((w.dbLoad || 0) * 100)));
   const peakRps = Math.max(...report.waveResults.map(w => w.testRps));
 
+  const handleSelectQuizOption = (idx) => {
+    setSelectedOption(idx);
+    if (quiz && idx === quiz.correctIndex) {
+      setQuizPassed(true);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 select-none">
-      <div className="w-full max-w-2xl bg-[#121215] border border-zinc-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-        {/* Top Status Header */}
-        <div className="p-5 border-b border-zinc-800/80 flex items-center justify-between bg-[#09090b]">
+    <div
+      onClick={onRetry}
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50 select-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#93C5FD] overflow-hidden flex flex-col max-h-[90vh]"
+      >
+        <div className="p-4 border-b border-slate-300 flex items-center justify-between gap-4 bg-[#ECEAE3]">
           <div className="flex items-center gap-3">
             <div
-              className={`w-10 h-10 rounded-lg border flex items-center justify-center ${
+              className={`w-10 h-10 rounded-xl border-2 flex items-center justify-center ${
                 isSuccess
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                  ? 'bg-emerald-100 border-emerald-600 text-emerald-700'
+                  : 'bg-rose-100 border-rose-600 text-rose-700'
               }`}
             >
               {isSuccess ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-zinc-100">
-                  {isSuccess ? 'SLA Benchmark Passed' : 'SLA Violation Detected'}
+                <h2 className="text-sm font-bold text-slate-900">
+                  {isSuccess ? 'Architecture Passed!' : 'Bottleneck Detected'}
                 </h2>
                 <span
-                  className={`text-[10px] font-mono px-2 py-0.5 rounded border font-semibold ${
+                  className={`text-[10px] font-mono px-2 py-0.5 rounded-md border font-bold ${
                     gradeBadgeStyle[report.grade] || gradeBadgeStyle.F
                   }`}
                 >
                   GRADE {report.grade}
                 </span>
               </div>
-              <p className="text-xs text-zinc-500 mt-0.5">
-                Automated Load Testing & Chaos Resilience Verification Report
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                3-Wave Traffic Stress Test · Peak {peakRps.toLocaleString()} req/s
               </p>
             </div>
           </div>
 
-          {/* Score & Latency Summary */}
-          <div className="flex items-center gap-5 text-right font-mono">
+          <div className="flex items-center gap-4 text-right font-mono">
             <div>
-              <span className="text-[10px] text-zinc-500 block uppercase">P99 Latency</span>
+              <span className="text-[10px] text-slate-500 block">AVG PING</span>
               <span
-                className={`text-sm font-semibold ${
+                className={`text-sm font-bold ${
                   report.avgLatency <= 45
-                    ? 'text-emerald-400'
+                    ? 'text-emerald-700'
                     : report.avgLatency <= 100
-                    ? 'text-amber-400'
-                    : 'text-rose-400'
+                    ? 'text-amber-700'
+                    : 'text-rose-700'
                 }`}
               >
                 {report.avgLatency} ms
               </span>
             </div>
-            <div className="pl-4 border-l border-zinc-800">
-              <span className="text-[10px] text-zinc-500 block uppercase">Rating</span>
-              <span className="text-sm font-semibold text-zinc-200">{report.stars} / 3 pts</span>
+            <div className="pl-3 border-l border-slate-300 flex items-center gap-0.5">
+              {[1, 2, 3].map(s => (
+                <Star
+                  key={s}
+                  className={`w-4 h-4 ${
+                    s <= report.stars ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
+                  }`}
+                />
+              ))}
             </div>
           </div>
         </div>
 
-        {/* Navigation Tabs: Telemetry vs Post-Mission Engineering Docs */}
-        <div className="px-5 pt-3 bg-[#0c0c0e] border-b border-zinc-800/80 flex gap-6 text-xs">
+        <div className="px-4 pt-2.5 bg-[#ECEAE3] border-b border-slate-300 flex gap-5 text-xs">
           <button
+            type="button"
             onClick={() => setActiveTab('telemetry')}
-            className={`pb-2.5 font-medium flex items-center gap-1.5 border-b-2 transition-colors ${
+            className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
               activeTab === 'telemetry'
-                ? 'border-indigo-500 text-zinc-100'
-                : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                ? 'border-blue-600 text-blue-700'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             <Activity className="w-3.5 h-3.5" />
-            <span>Benchmark Telemetry</span>
+            <span>Results & Quick Check</span>
           </button>
           <button
+            type="button"
             onClick={() => setActiveTab('docs')}
-            className={`pb-2.5 font-medium flex items-center gap-1.5 border-b-2 transition-colors ${
+            className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
               activeTab === 'docs'
-                ? 'border-indigo-500 text-zinc-100'
-                : 'border-transparent text-zinc-500 hover:text-zinc-300'
+                ? 'border-blue-600 text-blue-700'
+                : 'border-transparent text-slate-500 hover:text-slate-900'
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>Post-Mission Engineering Docs</span>
+            <span>Why This Works (Learn)</span>
           </button>
         </div>
 
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+        <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
           {activeTab === 'telemetry' ? (
             <>
-              {/* 3-Wave Load Test Table */}
-              <div>
-                <div className="text-[11px] font-medium text-zinc-400 mb-2.5 flex items-center justify-between">
-                  <span>Stress Test Phases</span>
-                  <span className="font-mono text-[10px] text-zinc-500">
-                    PEAK TRAFFIC: {peakRps.toLocaleString()} RPS
-                  </span>
-                </div>
-                <div className="border border-zinc-800/90 rounded-lg overflow-hidden bg-[#09090b]">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-zinc-800/80 text-[10px] font-mono text-zinc-500 uppercase bg-zinc-900/40">
-                        <th className="py-2 px-3">Phase</th>
-                        <th className="py-2 px-3">Load</th>
-                        <th className="py-2 px-3">Compute CPU</th>
-                        <th className="py-2 px-3">Storage I/O</th>
-                        <th className="py-2 px-3">Latency</th>
-                        <th className="py-2 px-3 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800/60 font-mono text-[11px]">
-                      {report.waveResults.map((w) => (
-                        <tr key={w.wave} className="hover:bg-zinc-900/30">
-                          <td className="py-2.5 px-3 font-sans font-medium text-zinc-200">
-                            {w.name}
-                          </td>
-                          <td className="py-2.5 px-3 text-zinc-400">
-                            {w.testRps.toLocaleString()} rps
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className={w.serverLoad > 1.05 ? 'text-rose-400' : 'text-zinc-300'}>
-                              {Math.min(999, Math.round(w.serverLoad * 100))}%
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className={w.dbLoad > 1.15 ? 'text-rose-400' : 'text-zinc-300'}>
-                              {Math.min(999, Math.round(w.dbLoad * 100))}%
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3 text-zinc-300">{w.latencyMs}ms</td>
-                          <td className="py-2.5 px-3 text-right">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                w.passed
-                                  ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                                  : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                              }`}
-                            >
-                              {w.passed ? 'PASS' : 'FAIL'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Root-Cause Diagnostics */}
-              <div>
-                <div className="text-[11px] font-medium text-zinc-400 mb-2">
-                  Root-Cause Analysis & Telemetry Logs
-                </div>
-                <div className="space-y-1.5 font-mono text-[11px]">
-                  {report.diagnostics.map((diag, idx) => {
-                    const isError = diag.includes('❌');
-                    const cleanText = diag.replace(/[❌✅]/g, '').trim();
-                    return (
-                      <div
-                        key={idx}
-                        className={`p-3 rounded-lg border flex items-start gap-2.5 ${
-                          isError
-                            ? 'bg-rose-950/10 border-rose-500/20 text-rose-300'
-                            : 'bg-emerald-950/10 border-emerald-500/20 text-emerald-300'
-                        }`}
-                      >
-                        <Terminal className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
-                        <span className="font-sans leading-relaxed">{cleanText}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {report.waveResults.map(w => {
+                  const srvPct = Math.min(999, Math.round(w.serverLoad * 100));
+                  const dbPct = Math.min(999, Math.round(w.dbLoad * 100));
+                  return (
+                    <div
+                      key={w.wave}
+                      className={`p-3 rounded-xl border-2 space-y-2.5 ${
+                        w.passed
+                          ? 'bg-[#FAF8F4] border-slate-300'
+                          : 'bg-rose-50 border-rose-300'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono text-[10px] font-bold text-slate-600">
+                          WAVE {w.wave}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                            w.passed
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-rose-200 text-rose-800'
+                          }`}
+                        >
+                          {w.passed ? 'PASS' : 'FAIL'}
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          ) : (
-            /* Post-Mission Engineering Documentation Tab */
-            <div className="space-y-4">
-              <div className="p-4 rounded-lg bg-[#09090b] border border-zinc-800 space-y-2">
-                <div className="text-[10px] font-mono uppercase text-indigo-400 tracking-wider">
-                  1. Architectural Post-Mortem Summary
-                </div>
-                <p className="text-zinc-300 leading-relaxed">
-                  During this benchmark, the topology was subjected to a peak surge of{' '}
-                  <span className="font-mono text-zinc-100 font-semibold">{peakRps.toLocaleString()} RPS</span>{' '}
-                  (1.35x baseline). Compute utilization peaked at{' '}
-                  <span className="font-mono text-zinc-100 font-semibold">{Math.min(999, maxServerLoad)}%</span> and storage I/O reached{' '}
-                  <span className="font-mono text-zinc-100 font-semibold">{Math.min(999, maxDbLoad)}%</span>.
-                </p>
+
+                      <div className="text-[11px] font-mono text-indigo-700 font-bold">
+                        {w.testRps.toLocaleString()} req/s · {w.latencyMs}ms
+                      </div>
+
+                      <div className="space-y-2 text-[10px] font-mono">
+                        <div>
+                          <div className="flex justify-between text-slate-600">
+                            <span>Compute</span>
+                            <span className={srvPct > 105 ? 'text-rose-600 font-bold' : 'text-slate-800 font-bold'}>
+                              {srvPct}%
+                            </span>
+                          </div>
+                          <LoadMeterBar pct={srvPct} />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-slate-600">
+                            <span>Storage</span>
+                            <span className={dbPct > 110 ? 'text-rose-600 font-bold' : 'text-slate-800 font-bold'}>
+                              {dbPct}%
+                            </span>
+                          </div>
+                          <LoadMeterBar pct={dbPct} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
 
-              {learnings && (
-                <div className="p-4 rounded-lg bg-[#09090b] border border-zinc-800 space-y-3">
-                  <div className="text-[10px] font-mono uppercase text-emerald-400 tracking-wider">
-                    2. Deep Dive: {learnings.issueTitle}
+              <div className="space-y-1.5">
+                {report.diagnostics.map((diag, idx) => {
+                  const isError = !diag.includes('[PASS]') && !diag.includes('SLA Benchmark Passed');
+                  const cleanText = diag.replace('[FAIL]', '').replace('[PASS]', '').trim();
+                  return (
+                    <div
+                      key={idx}
+                      className={`p-3 rounded-xl border flex items-start gap-2.5 ${
+                        isError
+                          ? 'bg-rose-50 border-rose-200 text-rose-900'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                      }`}
+                    >
+                      {isError ? (
+                        <Wrench className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                      )}
+                      <span className="leading-relaxed font-medium">{cleanText}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {isSuccess && quiz && (
+                <div className="p-4 rounded-xl bg-blue-50 border-2 border-blue-300 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-blue-900 font-bold text-xs">
+                      <HelpCircle className="w-4 h-4 text-blue-600" />
+                      <span>Quick Check to Unlock Next Level</span>
+                    </div>
+                    {quizPassed && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10px] font-bold">
+                        VERIFIED
+                      </span>
+                    )}
                   </div>
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold text-zinc-200">What Happened:</span>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">{learnings.whatWasTheIssue}</p>
+
+                  <p className="text-slate-900 font-semibold leading-relaxed">{quiz.question}</p>
+
+                  <div className="space-y-1.5">
+                    {quiz.options.map((opt, idx) => {
+                      const isPicked = selectedOption === idx;
+                      const isCorrect = idx === quiz.correctIndex;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => handleSelectQuizOption(idx)}
+                          className={`w-full text-left p-2.5 rounded-xl border-2 text-[11px] transition-all flex items-start gap-2.5 ${
+                            isPicked
+                              ? isCorrect
+                                ? 'bg-emerald-50 border-emerald-600 text-emerald-950 font-semibold'
+                                : 'bg-rose-50 border-rose-500 text-rose-900'
+                              : 'bg-[#FAF8F4] hover:bg-blue-50 border-slate-300 text-slate-800'
+                          }`}
+                        >
+                          <span className="font-mono font-bold text-blue-700">
+                            {String.fromCharCode(65 + idx)}.
+                          </span>
+                          <span className="leading-relaxed">{opt}</span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="space-y-1">
-                    <span className="text-[11px] font-semibold text-zinc-200">Real-World Production Fix:</span>
-                    <p className="text-[11px] text-zinc-400 leading-relaxed">{learnings.realWorldFix}</p>
-                  </div>
-                  {learnings.howToIdentify && (
-                    <div className="space-y-1">
-                      <span className="text-[11px] font-semibold text-zinc-200">How Engineers Identify This in Production:</span>
-                      <ul className="list-disc list-inside text-[11px] text-zinc-400 space-y-1">
-                        {learnings.howToIdentify.map((item, i) => (
-                          <li key={i}>{item}</li>
-                        ))}
-                      </ul>
+
+                  {selectedOption !== null && (
+                    <div
+                      className={`p-3 rounded-lg text-[11px] leading-relaxed font-medium ${
+                        quizPassed
+                          ? 'bg-emerald-100 border border-emerald-300 text-emerald-950'
+                          : 'bg-rose-100 border border-rose-300 text-rose-900'
+                      }`}
+                    >
+                      {quizPassed
+                        ? `Correct! ${quiz.explanation}`
+                        : 'Not quite — think about bottlenecks or consistency and try another option.'}
                     </div>
                   )}
                 </div>
               )}
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <div className="p-3 rounded-lg bg-[#09090b] border border-zinc-800 space-y-1">
-                  <div className="flex items-center gap-1.5 text-zinc-200 font-medium">
-                    <Server className="w-3.5 h-3.5 text-indigo-400" />
-                    <span>Compute Layer</span>
+            </>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
+                  <div className="flex items-center gap-1.5 text-slate-900 font-bold">
+                    <Server className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Compute</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
                     {maxServerLoad <= 85
-                      ? 'Optimal headroom maintained (<85% CPU). Queuing delay remained linear.'
-                      : "Saturation detected (>85% CPU). According to Little's Law, M/M/1 queueing latency grows exponentially near 100% utilization."}
+                      ? `Peak ${maxServerLoad}% — smooth queue times.`
+                      : `Peak ${maxServerLoad}% — saturated CPU causes exponential delays.`}
                   </p>
                 </div>
 
-                <div className="p-3 rounded-lg bg-[#09090b] border border-zinc-800 space-y-1">
-                  <div className="flex items-center gap-1.5 text-zinc-200 font-medium">
-                    <Database className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Data & IOPS Layer</span>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
+                  <div className="flex items-center gap-1.5 text-slate-900 font-bold">
+                    <Database className="w-3.5 h-3.5 text-blue-600" />
+                    <span>Storage</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
                     {maxDbLoad <= 80
-                      ? 'Database disk locks avoided. Read/Write throughput operated within safe IOPS thresholds.'
-                      : 'Storage contention observed. Offload hot reads via Redis Cache-Aside or buffer writes via Kafka queues.'}
+                      ? `Peak ${maxDbLoad}% — safe disk & lock margin.`
+                      : `Peak ${maxDbLoad}% — offload reads with Redis or buffer writes with Kafka.`}
                   </p>
                 </div>
 
-                <div className="p-3 rounded-lg bg-[#09090b] border border-zinc-800 space-y-1">
-                  <div className="flex items-center gap-1.5 text-zinc-200 font-medium">
-                    <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Fault Tolerance</span>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
+                  <div className="flex items-center gap-1.5 text-slate-900 font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Resilience</span>
                   </div>
-                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
                     {report.waveResults.some(w => w.spof)
-                      ? 'Single Point of Failure (SPOF) triggered outage during Wave 3 testing.'
-                      : 'N+1 Redundancy verified. Traffic seamlessly failed over during Wave 3 testing.'}
+                      ? 'Single point of failure or wiring issue found.'
+                      : 'Redundant copies kept traffic alive during faults.'}
                   </p>
                 </div>
               </div>
+
+              {learnings && (
+                <div className="p-4 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
+                  <div className="text-xs font-bold text-indigo-700">{learnings.issueTitle}</div>
+                  <p className="text-[11px] text-slate-700 leading-relaxed">
+                    <strong className="text-slate-900">Core Issue: </strong>
+                    {learnings.whatWasTheIssue}
+                  </p>
+                  <p className="text-[11px] text-slate-700 leading-relaxed">
+                    <strong className="text-emerald-700">Real-World Fix: </strong>
+                    {learnings.realWorldFix}
+                  </p>
+                  {learnings.howToIdentify && (
+                    <ul className="list-disc list-inside text-[11px] text-slate-600 space-y-1 pt-1">
+                      {learnings.howToIdentify.map((item, i) => (
+                        <li key={i}>{item}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Footer Controls */}
-        <div className="p-4 border-t border-zinc-800/80 bg-[#09090b] flex items-center justify-end gap-2.5">
+        <div className="p-3.5 border-t border-slate-300 bg-[#ECEAE3] flex items-center justify-end gap-2.5">
           <button
+            type="button"
             onClick={onRetry}
-            className="h-8 px-3.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition-colors"
+            className="tactile-btn h-9 px-3.5 rounded-xl bg-[#FAF8F4] text-xs font-bold text-slate-800 flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Modify Topology</span>
+            <span>Edit Design</span>
           </button>
 
           {isSuccess && !isLastMission && (
             <button
+              type="button"
+              disabled={!quizPassed}
               onClick={onNextMission}
-              className="h-8 px-4 rounded-md bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white flex items-center gap-1.5 shadow-sm transition-colors"
+              className={`h-9 px-4 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                quizPassed
+                  ? 'tactile-btn-blue'
+                  : 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed'
+              }`}
             >
-              <span>Next Scenario</span>
+              {!quizPassed && <Lock className="w-3.5 h-3.5" />}
+              <span>{quizPassed ? 'Next Mission' : 'Answer Quick Check Above'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}

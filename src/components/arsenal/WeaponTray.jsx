@@ -1,49 +1,9 @@
-import React from 'react';
-import {
-  Cpu,
-  Database,
-  Shuffle,
-  Zap,
-  Globe,
-  Layers,
-  ShieldAlert,
-  Boxes,
-  Search,
-  HardDrive,
-  GitMerge,
-  Lock
-} from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { Lock, Plus } from 'lucide-react';
 import { WEAPON_REGISTRY } from '../../constants/weapons';
+import { ARCHITECTURE_STAGES, getComponentMeta } from '../../constants/architectureSymbols';
+import { ComponentIcon } from '../shared/VisualSymbols';
 import { sfx } from '../../engine/audioManager';
-
-const ICONS = {
-  Cpu,
-  Database,
-  Shuffle,
-  Zap,
-  Globe,
-  Layers,
-  ShieldAlert,
-  Boxes,
-  Search,
-  HardDrive,
-  GitMerge
-};
-
-const BEGINNER_BADGES = {
-  SERVER: 'Runs App Logic',
-  LAMBDA: 'Auto-Scales Spikes',
-  API_GATEWAY: 'Auth & Routing',
-  LOAD_BALANCER: 'Splits Traffic',
-  DATABASE: 'SQL Storage',
-  CACHE: '85% Read Speedup',
-  CDN: 'Caches Static/Edge',
-  MESSAGE_QUEUE: 'Buffers Writes',
-  FIREWALL: 'Blocks DDoS Bots',
-  SHARD_DB: 'Massive Write DB',
-  SEARCH_ENGINE: 'Fast Text Search',
-  OBJECT_STORAGE: 'Media/File Store'
-};
 
 export function WeaponTray({
   unlockedWeapons,
@@ -53,19 +13,71 @@ export function WeaponTray({
   maxPower,
   budget
 }) {
-  const allWeapons = Object.values(WEAPON_REGISTRY);
+  const [stageFilter, setStageFilter] = useState('ALL');
+
+  const filteredWeapons = useMemo(() => {
+    const all = Object.values(WEAPON_REGISTRY);
+    const byStage =
+      stageFilter === 'ALL'
+        ? all
+        : all.filter(w => getComponentMeta(w.id).stage === stageFilter);
+
+    return [...byStage].sort((a, b) => {
+      const aUnlocked = unlockedWeapons.includes(a.id) ? 0 : 1;
+      const bUnlocked = unlockedWeapons.includes(b.id) ? 0 : 1;
+      return aUnlocked - bUnlocked;
+    });
+  }, [stageFilter, unlockedWeapons]);
 
   return (
-    <div className="h-28 bg-[#080d1a] border-t border-indigo-500/20 px-4 flex items-center gap-4 overflow-x-auto z-20 select-none shadow-2xl">
-      <div className="flex-shrink-0 pr-3 border-r border-slate-800">
-        <div className="text-xs font-bold text-white uppercase tracking-wider">Arsenal Dock</div>
-        <div className="text-[10px] text-cyan-400 font-medium mt-0.5">Click card to deploy</div>
+    <div className="bg-[#F5F4F0] border-t border-slate-300 px-3.5 py-2 flex flex-col gap-2 z-20 select-none shrink-0">
+      {/* Stage Filter Strip with Vibrant Dots */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setStageFilter('ALL')}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap border ${
+              stageFilter === 'ALL'
+                ? 'bg-blue-600 text-white border-blue-800'
+                : 'bg-[#FAF8F4] text-slate-700 hover:text-slate-900 border-slate-300'
+            }`}
+          >
+            All Parts
+          </button>
+
+          {ARCHITECTURE_STAGES.map(stage => {
+            const active = stageFilter === stage.id;
+            return (
+              <button
+                key={stage.id}
+                type="button"
+                onClick={() => setStageFilter(stage.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap border ${
+                  active
+                    ? 'bg-blue-100 text-blue-900 border-blue-500'
+                    : 'bg-[#FAF8F4] text-slate-700 hover:text-slate-900 border-slate-300'
+                }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${stage.dotClass}`} />
+                <span>
+                  {stage.step}. {stage.shortTitle}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <span className="hidden md:inline text-[10px] font-mono text-slate-500 whitespace-nowrap">
+          Click a card to add it to the whiteboard
+        </span>
       </div>
 
-      <div className="flex items-center gap-2.5 py-2">
-        {allWeapons.map(weapon => {
+      {/* Vibrant 3D Tactile Component Cards */}
+      <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+        {filteredWeapons.map(weapon => {
           const isUnlocked = unlockedWeapons.includes(weapon.id);
-          const IconComp = ICONS[weapon.icon] || Cpu;
+          const meta = getComponentMeta(weapon.id);
           const canAfford =
             currentCredits + weapon.cost <= budget &&
             currentPower + weapon.power <= maxPower;
@@ -73,47 +85,61 @@ export function WeaponTray({
           return (
             <button
               key={weapon.id}
+              type="button"
               disabled={!isUnlocked || !canAfford}
               onClick={() => {
                 sfx.playTurretUpgrade();
                 onDeployWeapon(weapon.id);
               }}
               style={{
-                borderColor: isUnlocked && canAfford ? `${weapon.color}55` : undefined
+                boxShadow: isUnlocked && canAfford ? `0 3px 0 ${meta.shadowColor}` : undefined
               }}
-              className={`flex-shrink-0 w-48 h-20 rounded-2xl px-3 py-2 flex flex-col justify-between border-2 transition-all text-left relative overflow-hidden ${
+              title={
                 !isUnlocked
-                  ? 'border-slate-900 bg-slate-950/50 opacity-40 cursor-not-allowed'
+                  ? `Unlocks in a later mission (or enable Sandbox in Tools)`
                   : !canAfford
-                  ? 'border-rose-900/40 bg-slate-900/40 opacity-50 cursor-not-allowed'
-                  : 'bg-[#0f172a] hover:bg-[#16203a] hover:-translate-y-1 cursor-pointer shadow-lg'
+                  ? `Requires $${weapon.cost} and ${weapon.power} MW`
+                  : `Add ${meta.shortName} (${weapon.realName})`
+              }
+              className={`group flex-shrink-0 w-44 rounded-xl px-2.5 py-2 flex flex-col gap-1.5 text-left relative transition-transform ${
+                !isUnlocked
+                  ? 'border border-slate-300 bg-slate-200/70 opacity-50 cursor-not-allowed'
+                  : !canAfford
+                  ? 'border border-rose-300 bg-rose-50 opacity-70 cursor-not-allowed'
+                  : 'bg-[#FAF8F4] hover:-translate-y-0.5 active:translate-y-0.5 border-2 border-slate-800 cursor-pointer'
               }`}
             >
-              <div className="flex items-center justify-between gap-1">
+              <div className="flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <div
-                    className="w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0"
-                    style={{ backgroundColor: `${weapon.color}22` }}
+                    className="w-6 h-6 rounded-md border flex items-center justify-center shrink-0"
+                    style={{
+                      backgroundColor: isUnlocked ? meta.iconBg : '#E2E8F0',
+                      borderColor: isUnlocked ? meta.iconBorder : '#CBD5E1'
+                    }}
                   >
-                    <IconComp
+                    <ComponentIcon
+                      iconName={weapon.icon}
+                      color={isUnlocked ? meta.accent : '#94A3B8'}
                       className="w-3.5 h-3.5"
-                      style={{ color: isUnlocked ? weapon.color : '#64748b' }}
                     />
                   </div>
-                  <span className="text-xs font-bold text-white truncate">
-                    {weapon.name}
+                  <span className="text-xs font-bold text-slate-900 truncate">
+                    {meta.shortName}
                   </span>
                 </div>
-                {!isUnlocked && <Lock className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />}
+                {!isUnlocked ? (
+                  <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 shrink-0 transition-colors" />
+                )}
               </div>
 
-              <div className="text-[10px] text-slate-300 font-medium truncate">
-                ✨ {BEGINNER_BADGES[weapon.id] || weapon.category}
-              </div>
-
-              <div className="flex items-center justify-between text-[10px] font-mono pt-1 border-t border-slate-800/80">
-                <span className="text-amber-300 font-bold">${weapon.cost}</span>
-                <span className="text-cyan-400 font-semibold">{weapon.power} MW</span>
+              <div className="flex items-center justify-between gap-2 text-[10px]">
+                <span className="text-slate-600 truncate">{meta.roleSummary}</span>
+                <span className="font-mono text-amber-700 font-bold shrink-0">
+                  ${weapon.cost}
+                </span>
               </div>
             </button>
           );

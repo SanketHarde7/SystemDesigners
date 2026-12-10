@@ -1,8 +1,53 @@
 import React from 'react';
 
+function formatCompactRps(val) {
+  if (!val || val <= 0) return '0/s';
+  if (val >= 1000) {
+    return `${(val / 1000).toFixed(1).replace('.0', '')}k/s`;
+  }
+  return `${Math.round(val)}/s`;
+}
+
+/**
+ * Computes a clean cubic Bezier curve between two ports,
+ * including adaptive arcing if the target is dragged to the left of the source.
+ */
+function buildBezierWire(x1, y1, x2, y2) {
+  const dxRaw = x2 - x1;
+  if (dxRaw >= 20) {
+    const dx = Math.min(200, Math.max(45, dxRaw * 0.45));
+    const c1x = x1 + dx;
+    const c1y = y1;
+    const c2x = x2 - dx;
+    const c2y = y2;
+    return {
+      d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
+      midX: 0.125 * x1 + 0.375 * c1x + 0.375 * c2x + 0.125 * x2,
+      midY: 0.125 * y1 + 0.375 * c1y + 0.375 * c2y + 0.125 * y2
+    };
+  }
+
+  // Adaptive loop-around when target is placed to the left or vertically aligned
+  const horiz = Math.min(180, Math.max(70, Math.abs(dxRaw) * 0.45 + 60));
+  const vertDiff = y2 - y1;
+  const arcOffset = Math.abs(vertDiff) < 90 ? (vertDiff >= 0 ? -95 : 95) : 0;
+  const c1x = x1 + horiz;
+  const c1y = y1 + arcOffset;
+  const c2x = x2 - horiz;
+  const c2y = y2 + arcOffset;
+  return {
+    d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
+    midX: 0.125 * x1 + 0.375 * c1x + 0.375 * c2x + 0.125 * x2,
+    midY: 0.125 * y1 + 0.375 * c1y + 0.375 * c2y + 0.125 * y2
+  };
+}
+
 export function ConnectionLines({
   nodes,
   connections,
+  ingressPos = { x: 16, y: 185 },
+  pan = { x: 0, y: 0 },
+  zoom = 1,
   isSiegeRunning,
   activeWire,
   onRemoveConnection,
@@ -14,18 +59,18 @@ export function ConnectionLines({
     nodeMap[n.id] = n;
   });
 
-  // Determine entry nodes (nodes that have no incoming wires, or Edge/Routing nodes)
   const nodesWithIncoming = new Set(connections.map(c => c.to));
   let entryNodes = nodes.filter(n => !nodesWithIncoming.has(n.id));
   if (entryNodes.length === 0 && nodes.length > 0) {
     entryNodes = [nodes[0]];
   }
 
-  // Ingress Portal output coordinates (matches CanvasGrid Ingress box)
-  const ingressX = 172;
-  const ingressY = 230;
+  // Exact outer port coordinates for Users card (136x112) & TurretNode (192x116)
+  const ingressX = ingressPos.x + 136;
+  const ingressY = ingressPos.y + 56;
+  const NODE_WIDTH = 192;
+  const PORT_CENTER_Y = 58;
 
-  // Helper to compute realistic RPS label and particle color for each wire
   const getLinkTelemetry = (source, target) => {
     const netRps = metrics?.netIncomingRps || 1200;
     const hitRate = metrics?.cacheHitRate || 0;
@@ -34,18 +79,18 @@ export function ConnectionLines({
     if (target.type === 'CACHE' || target.type === 'SEARCH_ENGINE') {
       const cacheRps = Math.round(netRps * (profile.read || 0.7));
       return {
-        label: `${cacheRps.toLocaleString()} rps (${Math.round(hitRate * 100)}% HIT)`,
-        color: '#f59e0b', // Amber Cache
-        secondaryColor: '#10b981'
+        label: `${formatCompactRps(cacheRps)} · ${Math.round(hitRate * 100)}% hit`,
+        color: '#D97706',
+        markerId: 'arrow-amber'
       };
     }
 
     if (target.type === 'MESSAGE_QUEUE' || source.type === 'MESSAGE_QUEUE') {
       const writeRps = Math.round(netRps * (profile.write || 0.3));
       return {
-        label: `${writeRps.toLocaleString()} write/s`,
-        color: '#a855f7', // Purple Write Queue
-        secondaryColor: '#c084fc'
+        label: `${formatCompactRps(writeRps)} queue`,
+        color: '#7C3AED',
+        markerId: 'arrow-violet'
       };
     }
 
@@ -54,202 +99,189 @@ export function ConnectionLines({
       const writeRps = netRps * (profile.write || 0.3) * (metrics?.writeBufferActive ? 0.45 : 1);
       const dbTotal = Math.round(readMissRps + writeRps);
       return {
-        label: `${dbTotal.toLocaleString()} db iops`,
-        color: '#3b82f6', // Blue Storage
-        secondaryColor: '#60a5fa'
+        label: `${formatCompactRps(dbTotal)} db`,
+        color: '#2563EB',
+        markerId: 'arrow-blue'
       };
     }
 
     if (source.type === 'CDN' || target.type === 'OBJECT_STORAGE') {
-      const edgeRps = Math.round((metrics?.staticOffloaded || netRps * 0.25));
+      const edgeRps = Math.round(metrics?.staticOffloaded || netRps * 0.25);
       return {
-        label: `${edgeRps.toLocaleString()} edge rps`,
-        color: '#06b6d4', // Cyan CDN
-        secondaryColor: '#22d3ee'
+        label: `${formatCompactRps(edgeRps)} edge`,
+        color: '#0284C7',
+        markerId: 'arrow-sky'
       };
     }
 
     if (source.type === 'FIREWALL') {
       return {
-        label: `${Math.round(netRps).toLocaleString()} clean rps`,
-        color: '#10b981',
-        secondaryColor: '#ef4444'
+        label: `${formatCompactRps(netRps)} clean`,
+        color: '#059669',
+        markerId: 'arrow-green'
       };
     }
 
     return {
-      label: `${Math.round(netRps).toLocaleString()} rps`,
-      color: '#6366f1', // Indigo Compute/Routing
-      secondaryColor: '#10b981'
+      label: formatCompactRps(netRps),
+      color: '#4F46E5',
+      markerId: 'arrow-indigo'
     };
   };
 
   return (
-    <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
+    <svg className="absolute inset-0 w-full h-full pointer-events-none z-0 overflow-hidden">
       <defs>
-        <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="3" result="blur" />
-          <feComposite in="SourceGraphic" in2="blur" operator="over" />
-        </filter>
+        {[
+          { id: 'arrow-indigo', color: '#4F46E5' },
+          { id: 'arrow-amber', color: '#D97706' },
+          { id: 'arrow-violet', color: '#7C3AED' },
+          { id: 'arrow-blue', color: '#2563EB' },
+          { id: 'arrow-sky', color: '#0284C7' },
+          { id: 'arrow-green', color: '#059669' },
+          { id: 'arrow-rose', color: '#E11D48' }
+        ].map(m => (
+          <marker
+            key={m.id}
+            id={m.id}
+            viewBox="0 0 10 10"
+            refX="8"
+            refY="5"
+            markerWidth="5.5"
+            markerHeight="5.5"
+            orient="auto-start-reverse"
+          >
+            <path d="M 0 1 L 10 5 L 0 9 z" fill={m.color} />
+          </marker>
+        ))}
       </defs>
 
-      {/* 1. Automated Ingress-to-Entry-Nodes Traffic Beams */}
-      {entryNodes.map((target, i) => {
-        const x2 = target.x;
-        const y2 = target.y + 54;
-        const dx = Math.max(40, Math.abs(x2 - ingressX) * 0.45);
-        const ingressPathId = `ingress-wire-${target.id}-${i}`;
-        const pathData = `M ${ingressX} ${ingressY} C ${ingressX + dx} ${ingressY}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-        const hasBots = (trafficProfile?.bot || 0) > 0;
+      {/* Single world-transform group so wires never clip anywhere (-Infinity to +Infinity) */}
+      <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
+        {/* 1. Ingress-to-Entry Traffic Lines */}
+        {entryNodes.map((target, i) => {
+          const x2 = target.x - 5;
+          const y2 = target.y + PORT_CENTER_Y;
+          const { d } = buildBezierWire(ingressX, ingressY, x2, y2);
+          const hasBots = (trafficProfile?.bot || 0) > 0;
+          const strokeColor = hasBots ? '#E11D48' : '#2563EB';
+          const marker = hasBots ? 'url(#arrow-rose)' : 'url(#arrow-blue)';
 
-        return (
-          <g key={ingressPathId}>
-            <path
-              id={ingressPathId}
-              d={pathData}
-              fill="none"
-              stroke="#1e293b"
-              strokeWidth="2.5"
-              strokeDasharray="4 4"
-            />
-            <path
-              d={pathData}
-              fill="none"
-              stroke={hasBots ? '#ef4444' : '#38bdf8'}
-              strokeWidth="1.5"
-              strokeDasharray="6 6"
-              className={isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
-              opacity="0.65"
-            />
-            {/* Moving Traffic Particle from Ingress */}
-            <circle r="3.5" fill={hasBots ? '#ef4444' : '#38bdf8'} filter="url(#glow)">
-              <animateMotion
-                dur={isSiegeRunning ? '0.7s' : '1.6s'}
-                repeatCount="indefinite"
-                path={pathData}
+          return (
+            <g key={`ingress-wire-${target.id}-${i}`}>
+              <path d={d} fill="none" stroke={strokeColor} strokeWidth="2.2" opacity="0.28" />
+              <path
+                d={d}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth="2.2"
+                strokeDasharray="6 6"
+                markerEnd={marker}
+                className={isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
               />
-            </circle>
-          </g>
-        );
-      })}
-
-      {/* 2. Player-Wired Component Data Pipelines */}
-      {connections.map((conn, idx) => {
-        const source = nodeMap[conn.from];
-        const target = nodeMap[conn.to];
-        if (!source || !target) return null;
-
-        // Right Output Port of Source (width 192px, center height 54px)
-        const x1 = source.x + 192;
-        const y1 = source.y + 54;
-
-        // Left Input Port of Target (left 0px, center height 54px)
-        const x2 = target.x;
-        const y2 = target.y + 54;
-
-        const dx = Math.max(45, Math.abs(x2 - x1) * 0.45);
-        const pathData = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-        const midX = (x1 + x2) / 2;
-        const midY = (y1 + y2) / 2 - 10;
-
-        const telemetry = getLinkTelemetry(source, target);
-
-        return (
-          <g
-            key={`${conn.from}-${conn.to}-${idx}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (onRemoveConnection) onRemoveConnection(conn.from, conn.to);
-            }}
-            className="pointer-events-auto cursor-pointer group"
-          >
-            {/* Wide invisible hit-box for easy wire deletion */}
-            <path d={pathData} fill="none" stroke="transparent" strokeWidth="18" />
-
-            {/* Outer Glow Conduit */}
-            <path
-              d={pathData}
-              fill="none"
-              stroke="#1e293b"
-              strokeWidth="3.5"
-              className="group-hover:stroke-rose-500/80 transition-colors"
-              strokeLinecap="round"
-            />
-
-            {/* Animated Laser Data Stream */}
-            <path
-              d={pathData}
-              fill="none"
-              stroke={telemetry.color}
-              strokeWidth={isSiegeRunning ? '2.5' : '1.8'}
-              strokeDasharray="6 6"
-              className={
-                isSiegeRunning
-                  ? 'animate-flow-fast'
-                  : 'animate-flow-line group-hover:stroke-rose-400'
-              }
-            />
-
-            {/* Primary Traffic Particle */}
-            <circle r={isSiegeRunning ? '4.5' : '3.5'} fill={telemetry.color} filter="url(#glow)">
-              <animateMotion
-                dur={isSiegeRunning ? '0.55s' : '1.3s'}
-                repeatCount="indefinite"
-                path={pathData}
-              />
-            </circle>
-
-            {/* Secondary Staggered Traffic Particle */}
-            <circle r="3" fill={telemetry.secondaryColor} filter="url(#glow)">
-              <animateMotion
-                dur={isSiegeRunning ? '0.55s' : '1.3s'}
-                begin="0.65s"
-                repeatCount="indefinite"
-                path={pathData}
-              />
-            </circle>
-
-            {/* Per-Wire Live RPS Telemetry Badge */}
-            <g transform={`translate(${midX}, ${midY})`}>
-              <rect
-                x="-52"
-                y="-10"
-                width="104"
-                height="19"
-                rx="6"
-                fill="#090d1a"
-                stroke={telemetry.color}
-                strokeWidth="1"
-                strokeOpacity="0.5"
-                className="group-hover:stroke-rose-500"
-              />
-              <text
-                x="0"
-                y="3"
-                textAnchor="middle"
-                fill="#e2e8f0"
-                fontSize="9.5"
-                fontFamily="JetBrains Mono, monospace"
-                fontWeight="600"
-              >
-                {telemetry.label}
-              </text>
             </g>
-          </g>
-        );
-      })}
+          );
+        })}
 
-      {/* 3. Live Wire Being Dragged by Player */}
-      {activeWire && nodeMap[activeWire.fromId] && (
-        <path
-          d={`M ${nodeMap[activeWire.fromId].x + 192} ${nodeMap[activeWire.fromId].y + 54} L ${activeWire.toX} ${activeWire.toY}`}
-          fill="none"
-          stroke="#38bdf8"
-          strokeWidth="2.5"
-          strokeDasharray="5 5"
-          className="animate-flow-fast"
-        />
-      )}
+        {/* 2. Component Data Pipelines (Zero-Reset CSS Flow + Exact Port Lock) */}
+        {connections.map((conn, idx) => {
+          const source = nodeMap[conn.from];
+          const target = nodeMap[conn.to];
+          if (!source || !target) return null;
+
+          const x1 = source.x + NODE_WIDTH;
+          const y1 = source.y + PORT_CENTER_Y;
+          const x2 = target.x - 5;
+          const y2 = target.y + PORT_CENTER_Y;
+
+          const { d, midX, midY } = buildBezierWire(x1, y1, x2, y2);
+          const telemetry = getLinkTelemetry(source, target);
+          const pillWidth = Math.max(54, telemetry.label.length * 6 + 14);
+
+          return (
+            <g
+              key={`${conn.from}-${conn.to}-${idx}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onRemoveConnection) onRemoveConnection(conn.from, conn.to);
+              }}
+              className="pointer-events-auto cursor-pointer group"
+            >
+              <title>Click connection to remove</title>
+              <path d={d} fill="none" stroke="transparent" strokeWidth="18" />
+
+              {/* Soft base rail */}
+              <path
+                d={d}
+                fill="none"
+                stroke={telemetry.color}
+                strokeWidth={isSiegeRunning ? '2.6' : '2.2'}
+                opacity="0.28"
+                className="group-hover:stroke-rose-500 transition-colors"
+              />
+
+              {/* Continuous non-resetting animated flow dashes */}
+              <path
+                d={d}
+                fill="none"
+                stroke={telemetry.color}
+                strokeWidth={isSiegeRunning ? '2.6' : '2.2'}
+                strokeDasharray="6 6"
+                markerEnd={`url(#${telemetry.markerId})`}
+                className={`${
+                  isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'
+                } group-hover:stroke-rose-600 transition-colors`}
+              />
+
+              {/* Crisp Telemetry Pill centered accurately on the Bezier curve */}
+              <g transform={`translate(${midX}, ${midY})`}>
+                <rect
+                  x={-pillWidth / 2}
+                  y="-10"
+                  width={pillWidth}
+                  height="20"
+                  rx="6"
+                  fill="#FAF8F4"
+                  stroke={telemetry.color}
+                  strokeWidth="1.5"
+                  className="group-hover:stroke-rose-600 transition-colors"
+                />
+                <text
+                  x="0"
+                  y="3.5"
+                  textAnchor="middle"
+                  fill="#0F172A"
+                  fontSize="9.5"
+                  fontFamily="JetBrains Mono, monospace"
+                  fontWeight="700"
+                >
+                  {telemetry.label}
+                </text>
+              </g>
+            </g>
+          );
+        })}
+
+        {/* 3. Active Wire Dragging */}
+        {activeWire && nodeMap[activeWire.fromId] && (
+          <path
+            d={
+              buildBezierWire(
+                nodeMap[activeWire.fromId].x + NODE_WIDTH,
+                nodeMap[activeWire.fromId].y + PORT_CENTER_Y,
+                activeWire.toX,
+                activeWire.toY
+              ).d
+            }
+            fill="none"
+            stroke="#2563EB"
+            strokeWidth="2.5"
+            strokeDasharray="6 6"
+            markerEnd="url(#arrow-blue)"
+            className="animate-flow-fast"
+          />
+        )}
+      </g>
     </svg>
   );
 }

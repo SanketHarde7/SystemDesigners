@@ -1,7 +1,7 @@
 import { solveNetworkTopology } from './simulation';
 
 export async function runSiegeEvaluation({ mission, nodes, connections, onProgress }) {
-  const isChaosMission = mission.id === 4 || mission.id === 8;
+  const isChaosMission = mission.id === 4 || mission.id === 8 || mission.id === 10;
 
   const steps = [
     { wave: 1, name: 'Wave 1: Baseline Traffic Surge (1.0x)', mult: 1.0, chaos: null },
@@ -109,32 +109,32 @@ export async function runSiegeEvaluation({ mission, nodes, connections, onProgre
   const diagnostics = [];
   if (budgetFailed) {
     diagnostics.push(
-      '❌ Budget Exceeded: Total hardware cost exceeded the mission budget. Try using caching, queues, or lower-tier horizontal replicas.'
+      '[FAIL] Budget Exceeded: Total hardware cost exceeded the mission budget. Try using caching, queues, or lower-tier horizontal replicas.'
     );
   }
   if (powerFailed) {
     diagnostics.push(
-      '❌ Power Limit Exceeded: Total MW power draw surpassed the mission envelope.'
+      '[FAIL] Power Limit Exceeded: Total MW power draw surpassed the mission envelope.'
     );
   }
   collectedErrors.forEach(err => {
-    diagnostics.push(`❌ ${err}`);
+    diagnostics.push(`[FAIL] ${err}`);
   });
   if (waveResults.some(w => w.serverLoad > 1.10)) {
     const peakSrv = Math.max(...waveResults.map(w => Math.round(w.serverLoad * 100)));
     diagnostics.push(
-      `❌ Compute Bottleneck (Peak ${peakSrv}% CPU): Upgrade Server tier (e.g., Tier 2/3), scale out replicas, add Serverless Lambda, or offload traffic via CDN/WAF/Cache.`
+      `[FAIL] Compute Bottleneck (Peak ${peakSrv}% CPU): Upgrade Server tier (e.g., Tier 2/3), scale out replicas, add Serverless Lambda, or offload traffic via CDN/WAF/Cache.`
     );
   }
   if (waveResults.some(w => w.dbLoad > 1.15)) {
     const peakDb = Math.max(...waveResults.map(w => Math.round(w.dbLoad * 100)));
     diagnostics.push(
-      `❌ Storage I/O Bottleneck (Peak ${peakDb}% DB Load): Upgrade Database tier, scale out DB replicas, add Redis Cache for reads, or add a Message Queue / Sharded DB for writes.`
+      `[FAIL] Storage I/O Bottleneck (Peak ${peakDb}% DB Load): Upgrade Database tier, scale out DB replicas, add Redis Cache for reads, or add a Message Queue / Sharded DB for writes.`
     );
   }
   if (allPassed) {
     diagnostics.push(
-      `✅ SLA Benchmark Passed! Average P99 latency maintained at ${avgLatency}ms across all 3 waves.`
+      `[PASS] SLA Benchmark Passed! Average P99 latency maintained at ${avgLatency}ms across all 3 waves.`
     );
   }
 

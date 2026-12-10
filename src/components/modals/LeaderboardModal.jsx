@@ -27,52 +27,66 @@ export function LeaderboardModal({ onClose }) {
   }, []);
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 select-none">
-      <div className="w-full max-w-lg bg-[#121215] border border-zinc-800 rounded-xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="p-4 border-b border-zinc-800/80 flex items-center justify-between bg-[#09090b]">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50 select-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#FCD34D] overflow-hidden flex flex-col"
+      >
+        <div className="p-4 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center">
-              <Trophy className="w-4 h-4 text-zinc-300" />
+            <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center">
+              <Trophy className="w-4 h-4 text-amber-600" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">Architect Leaderboard</h2>
-              <div className="text-[11px] text-zinc-500">Global benchmark rankings by latency & score</div>
+              <h2 className="text-sm font-bold text-slate-900">Architect Leaderboard</h2>
+              <div className="text-[11px] text-slate-600">Top designs by score & speed</div>
             </div>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={fetchLeaderboard} className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-400">
+            <button
+              type="button"
+              onClick={fetchLeaderboard}
+              className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-900"
+            >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <button onClick={onClose} className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-400">
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-900"
+            >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto text-xs">
+        <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto text-xs bg-[#EDF1F7]">
           {leaders.map((player, idx) => (
             <div
               key={idx}
-              className="p-3 rounded-lg bg-[#09090b] border border-zinc-800/90 flex items-center justify-between"
+              className="p-3 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_2px_0_#93C5FD] flex items-center justify-between"
             >
               <div className="flex items-center gap-3">
-                <span className="w-6 text-center font-mono text-zinc-500 font-semibold">
+                <span className="w-6 text-center font-mono text-blue-700 font-bold">
                   #{idx + 1}
                 </span>
                 <div>
-                  <div className="font-medium text-zinc-200">{player.username}</div>
-                  <div className="text-[11px] text-zinc-500">{player.rank}</div>
+                  <div className="font-bold text-slate-900">{player.username}</div>
+                  <div className="text-[11px] text-slate-500">{player.rank}</div>
                 </div>
               </div>
 
               <div className="flex items-center gap-5 font-mono text-xs">
                 <div className="text-right">
-                  <span className="text-[10px] text-zinc-500 block">SCORE</span>
-                  <span className="text-zinc-200 font-medium">{player.stars} pts</span>
+                  <span className="text-[10px] text-slate-500 block">STARS</span>
+                  <span className="text-amber-600 font-bold">★ {player.stars}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] text-zinc-500 block">P99</span>
-                  <span className="text-emerald-400 font-medium">{player.avgLatency}ms</span>
+                  <span className="text-[10px] text-slate-500 block">PING</span>
+                  <span className="text-emerald-700 font-bold">{player.avgLatency}ms</span>
                 </div>
               </div>
             </div>

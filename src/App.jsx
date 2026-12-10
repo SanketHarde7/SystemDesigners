@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MISSIONS as INITIAL_MISSIONS } from './constants/levels';
 import { WEAPON_REGISTRY } from './constants/weapons';
+import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
 import { runSiegeEvaluation } from './engine/judge';
 import { sfx } from './engine/audioManager';
@@ -8,6 +9,7 @@ import { Header } from './components/layout/Header';
 import { CanvasGrid } from './components/battlefield/CanvasGrid';
 import { WeaponTray } from './components/arsenal/WeaponTray';
 import { TurretInspector } from './components/arsenal/TurretInspector';
+import { AnalyticsPanel } from './components/analytics/AnalyticsPanel';
 import { SiegeReportModal } from './components/modals/SiegeReportModal';
 import { UnlockCelebrationModal } from './components/modals/UnlockCelebrationModal';
 import { ConceptCodexModal } from './components/modals/ConceptCodexModal';
@@ -15,18 +17,7 @@ import { IaCExportModal } from './components/modals/IaCExportModal';
 import { CustomMissionModal } from './components/modals/CustomMissionModal';
 import { LeaderboardModal } from './components/modals/LeaderboardModal';
 import { ProblemBriefModal } from './components/modals/ProblemBriefModal';
-import {
-  Play,
-  GitBranch,
-  HelpCircle,
-  ChevronUp,
-  ChevronDown,
-  Activity,
-  FileText,
-  RotateCcw,
-  Calculator,
-  X
-} from 'lucide-react';
+import { Calculator, X } from 'lucide-react';
 
 function buildAutoConnections(nodeList) {
   const newConns = [];
@@ -72,8 +63,12 @@ export default function App() {
 
   const [nodes, setNodes] = useState(mission.initialNodes);
   const [connections, setConnections] = useState(mission.initialConnections);
+  const [ingressPos, setIngressPos] = useState({ x: 16, y: 185 });
   const [selectedNodeId, setSelectedNodeId] = useState(null);
-  const [showWalkthrough, setShowWalkthrough] = useState(true);
+  const [isInspectorOpen, setIsInspectorOpen] = useState(false);
+  const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
+  const [fitTrigger, setFitTrigger] = useState(0);
+  const viewportCenterRef = useRef(null);
 
   const [unlockedWeapons, setUnlockedWeapons] = useState(mission.unlockedAtStart);
   const [bestStarsByMission, setBestStarsByMission] = useState({});
@@ -98,7 +93,9 @@ export default function App() {
   useEffect(() => {
     setNodes(mission.initialNodes);
     setConnections(mission.initialConnections);
+    setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
+    setIsInspectorOpen(false);
     setSiegeReport(null);
     setUnlockedWeapons(prev => Array.from(new Set([...prev, ...mission.unlockedAtStart])));
   }, [currentMissionIdx, missions]);
@@ -112,14 +109,15 @@ export default function App() {
       nodes,
       connections,
       targetRps: mission.targetRps,
-      trafficProfile: mission.trafficProfile
+      trafficProfile: mission.trafficProfile,
+      requiresStrongConsistency: Boolean(mission.requiresStrongConsistency)
     });
   }, [nodes, connections, mission]);
 
   const userRank = useMemo(() => {
-    if (starsTotal >= 18) return { level: 5, title: 'Principal Architect' };
-    if (starsTotal >= 12) return { level: 4, title: 'Staff Systems Engineer' };
-    if (starsTotal >= 7)  return { level: 3, title: 'Senior Cloud Engineer' };
+    if (starsTotal >= 22) return { level: 5, title: 'Principal Architect' };
+    if (starsTotal >= 15) return { level: 4, title: 'Staff Systems Engineer' };
+    if (starsTotal >= 9)  return { level: 3, title: 'Senior Cloud Engineer' };
     if (starsTotal >= 3)  return { level: 2, title: 'Systems Engineer' };
     return { level: 1, title: 'Associate Architect' };
   }, [starsTotal]);
@@ -210,16 +208,35 @@ export default function App() {
     );
   };
 
+  const handleUpdateNodeConfig = (id, key, value) => {
+    setNodes(prev => prev.map(n => (n.id === id ? { ...n, [key]: value } : n)));
+  };
+
   const handleDeleteNode = (id) => {
     if (!id) return;
     sfx.playLaserShot();
     setNodes(prev => prev.filter(n => n.id !== id));
     setConnections(prev => prev.filter(c => c.from !== id && c.to !== id));
-    setSelectedNodeId(prev => (prev === id ? null : prev));
+    if (selectedNodeId === id) {
+      setSelectedNodeId(null);
+      setIsInspectorOpen(false);
+    }
   };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsInspectorOpen(false);
+        setIsBriefOpen(false);
+        setIsCodexOpen(false);
+        setIsIaCOpen(false);
+        setIsCustomMissionOpen(false);
+        setIsLeaderboardOpen(false);
+        setIsCalculatorOpen(false);
+        setUnlockedPopupWeapon(null);
+        return;
+      }
+
       if (!selectedNodeId) return;
       const tag = document.activeElement?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
@@ -238,7 +255,10 @@ export default function App() {
     sfx.playTurretUpgrade();
     setNodes(mission.initialNodes);
     setConnections(mission.initialConnections);
+    setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
+    setIsInspectorOpen(false);
+    setFitTrigger(t => t + 1);
   };
 
   const handleAddConnection = (fromId, toId) => {
@@ -257,8 +277,16 @@ export default function App() {
     setConnections(prev => prev.filter(c => !(c.from === fromId && c.to === toId)));
   };
 
+  // Spawns new component near current visible viewport center with subtle stagger so cards don't overlap
   const handleDeployWeapon = (weaponType) => {
     const reg = WEAPON_REGISTRY[weaponType];
+    const center = viewportCenterRef.current ? viewportCenterRef.current() : { x: 450, y: 240 };
+    const baseX = center.x - 96;
+    const baseY = center.y - 58;
+    const nearby = nodes.filter(n => Math.abs(n.x - baseX) < 120 && Math.abs(n.y - baseY) < 120).length;
+    const targetX = Math.round(baseX + (nearby % 3) * 28);
+    const targetY = Math.round(baseY + (nearby % 3) * 28);
+
     const newId = `${weaponType.toLowerCase()}-${Date.now().toString().slice(-4)}`;
     const newNode = {
       id: newId,
@@ -266,18 +294,54 @@ export default function App() {
       tier: 1,
       count: 1,
       stateful: reg ? reg.stateType === 'STATEFUL' : false,
-      x: 280 + Math.floor(Math.random() * 140),
-      y: 120 + Math.floor(Math.random() * 140)
+      routingAlgo: 'LEAST_CONN',
+      evictionPolicy: 'LRU',
+      cacheStrategy: 'CACHE_ASIDE',
+      consistencyMode: 'STRONG',
+      deliveryGuarantee: 'AT_LEAST_ONCE',
+      x: targetX,
+      y: targetY
     };
-    const updatedNodes = [...nodes, newNode];
-    setNodes(updatedNodes);
-    setConnections(buildAutoConnections(updatedNodes));
+    setNodes(prev => [...prev, newNode]);
     setSelectedNodeId(newId);
   };
 
   const handleSmartAutoWire = () => {
     sfx.playTurretUpgrade();
     setConnections(buildAutoConnections(nodes));
+  };
+
+  // Auto-arranges nodes cleanly Left-to-Right across active stages on the open whiteboard
+  const handleTidyLayout = () => {
+    sfx.playTurretUpgrade();
+    setIngressPos({ x: 16, y: 185 });
+    const activeStages = ARCHITECTURE_STAGES.filter(st =>
+      nodes.some(n => getComponentMeta(n.type).stage === st.id)
+    );
+    const updatedPositions = {};
+    const CENTER_Y = 185;
+    const X_START = 205;
+    const X_STEP = 250;
+    const Y_GAP = 148;
+
+    activeStages.forEach((st, colIdx) => {
+      const stageNodes = nodes.filter(n => getComponentMeta(n.type).stage === st.id);
+      const colX = X_START + colIdx * X_STEP;
+      const totalHeight = (stageNodes.length - 1) * Y_GAP;
+      const startY = Math.max(55, CENTER_Y - totalHeight / 2);
+
+      stageNodes.forEach((n, rowIdx) => {
+        updatedPositions[n.id] = {
+          x: colX,
+          y: Math.round(startY + rowIdx * Y_GAP)
+        };
+      });
+    });
+
+    setNodes(prev =>
+      prev.map(n => (updatedPositions[n.id] ? { ...n, ...updatedPositions[n.id] } : n))
+    );
+    setTimeout(() => setFitTrigger(t => t + 1), 30);
   };
 
   const handleAddCustomMission = async (customMission) => {
@@ -353,15 +417,36 @@ export default function App() {
     365
   ).toFixed(1);
 
+  const activeAlerts = [
+    ...(metrics.configErrors || []),
+    ...(metrics.spofWarnings || [])
+  ];
+
+  const showInspectorDrawer = Boolean(selectedNodeId && isInspectorOpen);
+  const showAnalyticsDrawer = Boolean(!showInspectorDrawer && isAnalyticsOpen);
+
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#060913] text-zinc-100 overflow-hidden select-none">
+    <div className="flex flex-col h-screen w-screen bg-[#EDF1F7] text-slate-900 overflow-hidden select-none">
       <Header
         missions={missions}
         currentMission={currentMissionIdx}
         onSelectMission={(idx) => setCurrentMissionIdx(idx)}
+        bestStarsByMission={bestStarsByMission}
         metrics={metrics}
         userLevel={userRank}
         starsTotal={starsTotal}
+        isSiegeRunning={isSiegeRunning}
+        siegeProgress={siegeProgress}
+        isAnalyticsOpen={isAnalyticsOpen}
+        onToggleAnalytics={() => {
+          setIsInspectorOpen(false);
+          setIsAnalyticsOpen(v => !v);
+        }}
+        onTidyLayout={handleTidyLayout}
+        onRunTest={handleInitiateSiege}
+        onAutoWire={handleSmartAutoWire}
+        onResetMission={handleResetMission}
+        onOpenBrief={() => setIsBriefOpen(true)}
         onOpenCodex={() => setIsCodexOpen(true)}
         onOpenIaC={() => setIsIaCOpen(true)}
         onOpenCustomMission={() => setIsCustomMissionOpen(true)}
@@ -372,109 +457,22 @@ export default function App() {
         onUnlockAll={() => setUnlockedWeapons(Object.keys(WEAPON_REGISTRY))}
       />
 
-      <div className="h-12 px-4 bg-[#0b1120] border-b border-slate-800/90 flex items-center justify-between gap-4 z-20">
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="px-2.5 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-500/40 font-mono text-[11px] text-indigo-300 font-semibold whitespace-nowrap">
-            🎯 {mission.concept}
-          </span>
-          <p className="text-xs text-slate-300 font-medium truncate">
-            {mission.objective}
-          </p>
-          <div className="hidden xl:flex items-center gap-1.5 pl-3 border-l border-slate-800 text-xs font-mono">
-            <Activity className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="text-slate-400">Est. Ping:</span>
-            <span
-              className={
-                metrics.latencyMs <= 50
-                  ? 'text-emerald-400 font-bold'
-                  : metrics.latencyMs <= 120
-                  ? 'text-amber-400 font-bold'
-                  : 'text-rose-400 font-bold'
-              }
-            >
-              {metrics.latencyMs}ms
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            onClick={() => setIsBriefOpen(true)}
-            className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-          >
-            <FileText className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Mission Brief</span>
-          </button>
-
-          <button
-            onClick={() => setShowWalkthrough(!showWalkthrough)}
-            className={`h-8 px-3 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
-              showWalkthrough
-                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-800'
-            }`}
-          >
-            <HelpCircle className="w-3.5 h-3.5 text-amber-400" />
-            <span>Quest Hints</span>
-            {showWalkthrough ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </button>
-
-          <button
-            onClick={handleResetMission}
-            title="Reset Map to Initial State"
-            className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline">Reset</span>
-          </button>
-
-          <button
-            onClick={handleSmartAutoWire}
-            className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-500/30 hover:border-cyan-400 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-          >
-            <GitBranch className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Auto-Wire</span>
-          </button>
-
-          <button
-            disabled={isSiegeRunning}
-            onClick={handleInitiateSiege}
-            className="h-8 px-4 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-1.5 shadow-lg shadow-indigo-600/30 transition-all active:scale-[0.98]"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>
-              {isSiegeRunning ? `Wave ${siegeProgress?.wave}/3 Incoming...` : 'Launch Siege Test'}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {showWalkthrough && mission.guidance && (
-        <div className="bg-[#080d1a] border-b border-indigo-500/20 px-4 py-2.5 z-20">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {mission.guidance.map((step, i) => (
-              <div
-                key={i}
-                className="p-2.5 rounded-xl bg-[#0f172a] border border-slate-800 flex items-start gap-2.5"
-              >
-                <span className="w-5 h-5 rounded-lg bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 font-mono text-[11px] font-bold flex items-center justify-center flex-shrink-0 mt-0.5">
-                  {i + 1}
-                </span>
-                <p className="text-[11px] text-slate-300 leading-relaxed">
-                  {step}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="flex-1 flex overflow-hidden relative">
         <CanvasGrid
+          mission={mission}
           nodes={nodes}
           connections={connections}
+          ingressPos={ingressPos}
+          onMoveIngress={(x, y) => setIngressPos({ x, y })}
           selectedNodeId={selectedNodeId}
-          onSelectNode={(id) => setSelectedNodeId(id)}
+          onSelectNode={(id) => {
+            setSelectedNodeId(id);
+            if (!id) setIsInspectorOpen(false);
+          }}
+          onDoubleClickNode={(id) => {
+            setSelectedNodeId(id);
+            setIsInspectorOpen(true);
+          }}
           metrics={metrics}
           trafficProfile={mission.trafficProfile}
           isSiegeRunning={isSiegeRunning}
@@ -485,22 +483,43 @@ export default function App() {
           onDowngradeTier={handleDowngradeTier}
           onUpdateCount={handleUpdateCount}
           onDeleteNode={handleDeleteNode}
+          onAutoWire={handleSmartAutoWire}
+          activeAlerts={activeAlerts}
+          fitTrigger={fitTrigger}
+          viewportCenterRef={viewportCenterRef}
         />
 
-        {selectedNodeId && (
+        {showInspectorDrawer && (
           <TurretInspector
             selectedNode={nodes.find(n => n.id === selectedNodeId)}
-            onClose={() => setSelectedNodeId(null)}
-            onUpgradeTier={handleUpgradeTier}
-            onDowngradeTier={handleDowngradeTier}
+            onClose={() => setIsInspectorOpen(false)}
+            onOpenAnalytics={() => {
+              setIsInspectorOpen(false);
+              setIsAnalyticsOpen(true);
+            }}
             onSetTier={handleSetTier}
             onUpdateCount={handleUpdateCount}
             onToggleStateful={handleToggleStateful}
+            onUpdateNodeConfig={handleUpdateNodeConfig}
             onDeleteNode={handleDeleteNode}
             budget={mission.budget}
             currentCost={metrics.totalCost}
             maxPower={mission.maxPower}
             currentPower={metrics.totalPower}
+          />
+        )}
+
+        {showAnalyticsDrawer && (
+          <AnalyticsPanel
+            mission={mission}
+            nodes={nodes}
+            connections={connections}
+            metrics={metrics}
+            selectedNodeId={selectedNodeId}
+            onOpenInspector={() => {
+              if (selectedNodeId) setIsInspectorOpen(true);
+            }}
+            onClose={() => setIsAnalyticsOpen(false)}
           />
         )}
       </div>
@@ -514,78 +533,93 @@ export default function App() {
         maxPower={mission.maxPower}
       />
 
+      {/* Traffic & Scale Estimator Modal */}
       {isCalculatorOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="w-full max-w-lg bg-[#0d1326] border border-indigo-500/40 rounded-2xl shadow-2xl overflow-hidden">
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-[#080d1a]">
-              <div className="flex items-center gap-2">
-                <Calculator className="w-4 h-4 text-cyan-400" />
-                <h2 className="text-sm font-bold text-white">
-                  Back-of-the-Envelope System Estimator
-                </h2>
+        <div
+          onClick={() => setIsCalculatorOpen(false)}
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#93C5FD] overflow-hidden"
+          >
+            <div className="p-4 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center">
+                  <Calculator className="w-4 h-4 text-amber-600" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Traffic & Scale Estimator</h2>
+                  <div className="text-[11px] text-slate-600">
+                    Translate daily users into live requests/sec
+                  </div>
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsCalculatorOpen(false)}
-                className="p-1 text-slate-400 hover:text-white"
+                className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-900"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 space-y-4 text-xs">
-              <p className="text-slate-400 leading-relaxed">
-                In real interviews, you estimate traffic & storage before placing components. Adjust the inputs below to see how DAU translates into RPS and Storage:
-              </p>
-
               <div className="grid grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-[#080d1a] border border-slate-800">
-                  <label className="text-[10px] text-slate-400 block mb-1">Daily Active Users (M)</label>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300">
+                  <label className="text-[10px] text-slate-600 font-semibold block mb-1">
+                    Daily Users (M)
+                  </label>
                   <input
                     type="number"
                     min="1"
                     value={calcDauMillions}
                     onChange={(e) => setCalcDauMillions(Math.max(1, Number(e.target.value)))}
-                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono text-sm"
+                    className="w-full bg-[#F5F4F0] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono text-sm"
                   />
                 </div>
-                <div className="p-3 rounded-xl bg-[#080d1a] border border-slate-800">
-                  <label className="text-[10px] text-slate-400 block mb-1">Actions / User / Day</label>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300">
+                  <label className="text-[10px] text-slate-600 font-semibold block mb-1">
+                    Actions / Day
+                  </label>
                   <input
                     type="number"
                     min="1"
                     value={calcReqPerUser}
                     onChange={(e) => setCalcReqPerUser(Math.max(1, Number(e.target.value)))}
-                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono text-sm"
+                    className="w-full bg-[#F5F4F0] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono text-sm"
                   />
                 </div>
-                <div className="p-3 rounded-xl bg-[#080d1a] border border-slate-800">
-                  <label className="text-[10px] text-slate-400 block mb-1">Avg Payload (KB)</label>
+                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300">
+                  <label className="text-[10px] text-slate-600 font-semibold block mb-1">
+                    Payload (KB)
+                  </label>
                   <input
                     type="number"
                     min="1"
                     value={calcPayloadKb}
                     onChange={(e) => setCalcPayloadKb(Math.max(1, Number(e.target.value)))}
-                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white font-mono text-sm"
+                    className="w-full bg-[#F5F4F0] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono text-sm"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-2 font-mono">
-                <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30">
-                  <span className="text-[10px] text-indigo-300 block">AVERAGE QPS (DAU × Req / 86,400s)</span>
-                  <span className="text-lg font-bold text-white">{avgQps.toLocaleString()} RPS</span>
+              <div className="grid grid-cols-2 gap-3 font-mono">
+                <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+                  <span className="text-[10px] text-indigo-700 font-bold block">AVERAGE TRAFFIC</span>
+                  <span className="text-lg font-bold text-slate-900">{avgQps.toLocaleString()} req/s</span>
                 </div>
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
-                  <span className="text-[10px] text-amber-300 block">PEAK LOAD (2.5x Surge)</span>
-                  <span className="text-lg font-bold text-amber-300">{peakQps.toLocaleString()} RPS</span>
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                  <span className="text-[10px] text-amber-700 font-bold block">PEAK SURGE (2.5×)</span>
+                  <span className="text-lg font-bold text-amber-800">{peakQps.toLocaleString()} req/s</span>
                 </div>
-                <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30">
-                  <span className="text-[10px] text-cyan-300 block">INGRESS BANDWIDTH</span>
-                  <span className="text-base font-bold text-cyan-300">{bandwidthMbps.toLocaleString()} Mbps</span>
+                <div className="p-3 rounded-xl bg-sky-50 border border-sky-200">
+                  <span className="text-[10px] text-sky-700 font-bold block">BANDWIDTH</span>
+                  <span className="text-base font-bold text-sky-900">{bandwidthMbps.toLocaleString()} Mbps</span>
                 </div>
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                  <span className="text-[10px] text-emerald-300 block">1-YEAR WRITE STORAGE</span>
-                  <span className="text-base font-bold text-emerald-300">{storageTbPerYear} TB / yr</span>
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                  <span className="text-[10px] text-emerald-700 font-bold block">1-YEAR STORAGE</span>
+                  <span className="text-base font-bold text-emerald-900">{storageTbPerYear} TB / yr</span>
                 </div>
               </div>
             </div>
@@ -611,7 +645,14 @@ export default function App() {
         />
       )}
 
-      {isBriefOpen && <ProblemBriefModal mission={mission} onClose={() => setIsBriefOpen(false)} />}
+      {isBriefOpen && (
+        <ProblemBriefModal
+          mission={mission}
+          nodes={nodes}
+          metrics={metrics}
+          onClose={() => setIsBriefOpen(false)}
+        />
+      )}
       {isCodexOpen && <ConceptCodexModal onClose={() => setIsCodexOpen(false)} />}
       {isIaCOpen && <IaCExportModal nodes={nodes} onClose={() => setIsIaCOpen(false)} />}
       {isCustomMissionOpen && (

@@ -1,7 +1,8 @@
 import React from 'react';
-import { X, FileText, AlertTriangle, CheckCircle2, Activity, Coins, Zap } from 'lucide-react';
+import { X, FileText, AlertTriangle, CheckCircle2, Activity, Coins, Zap, Info } from 'lucide-react';
+import { ArchitectureMiniFlow, TrafficMixBar } from '../shared/VisualSymbols';
 
-export function ProblemBriefModal({ mission, onClose }) {
+export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose }) {
   if (!mission) return null;
   const brief = mission.problemBrief || {
     scenario: mission.story,
@@ -9,125 +10,114 @@ export function ProblemBriefModal({ mission, onClose }) {
     goal: mission.objective
   };
 
-  const profile = mission.trafficProfile || { read: 0.7, write: 0.3, static: 0, bot: 0 };
+  const peakRps = Math.round(mission.targetRps * 1.35);
 
   return (
-    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 select-none">
-      <div className="w-full max-w-2xl bg-[#121215] border border-zinc-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-        {/* Header */}
-        <div className="p-4 border-b border-zinc-800 flex items-center justify-between bg-[#09090b]">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center">
-              <FileText className="w-4 h-4 text-indigo-400" />
+    <div
+      onClick={onClose}
+      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50 select-none"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-2xl bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#93C5FD] overflow-hidden flex flex-col max-h-[88vh]"
+      >
+        <div className="p-4 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-blue-100 border border-blue-300 flex items-center justify-center">
+              <FileText className="w-4 h-4 text-blue-700" />
             </div>
             <div>
-              <div className="text-[10px] font-mono uppercase tracking-wider text-indigo-400">
-                ARCHITECTURAL PROBLEM STATEMENT & SLA BRIEF
+              <div className="text-[10px] font-mono uppercase tracking-wider text-blue-700 font-bold">
+                Scenario Overview · {mission.concept}
               </div>
-              <h2 className="text-sm font-semibold text-zinc-100">{mission.title}</h2>
+              <h2 className="text-sm font-bold text-slate-900">{mission.title}</h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200"
+            className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Body */}
         <div className="p-5 space-y-4 overflow-y-auto text-xs">
-          {/* Core Concept Pill */}
-          <div className="flex items-center justify-between p-3 rounded-lg bg-[#09090b] border border-zinc-800/80">
-            <div>
-              <div className="text-[10px] font-mono text-zinc-500 uppercase">Primary System Design Concept</div>
-              <div className="text-sm font-semibold text-zinc-100 mt-0.5">{mission.concept}</div>
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-slate-600 font-bold">
+              Current Architecture Flow
             </div>
-            <div className="text-right font-mono">
-              <div className="text-[10px] text-zinc-500 uppercase">Peak Siege Load (1.35x)</div>
-              <div className="text-sm font-semibold text-indigo-400">
-                {Math.round(mission.targetRps * 1.35).toLocaleString()} RPS
+            <ArchitectureMiniFlow nodes={nodes} metrics={metrics} targetRps={mission.targetRps} />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono">
+            <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200">
+              <div className="text-[10px] text-indigo-700 font-bold">PEAK TRAFFIC</div>
+              <div className="text-sm font-bold text-indigo-950 mt-0.5">
+                {peakRps.toLocaleString()} /s
               </div>
             </div>
-          </div>
-
-          {/* 1. Business Context & Scenario */}
-          <div className="p-3.5 rounded-lg bg-zinc-900/50 border border-zinc-800/80 space-y-1">
-            <div className="text-[11px] font-semibold text-zinc-200 uppercase tracking-wide">
-              1. System Context & Workload
-            </div>
-            <p className="text-xs text-zinc-400 leading-relaxed">{brief.scenario}</p>
-          </div>
-
-          {/* 2. Current Bottleneck */}
-          <div className="p-3.5 rounded-lg bg-rose-950/20 border border-rose-500/30 space-y-1">
-            <div className="text-[11px] font-semibold text-rose-300 flex items-center gap-1.5 uppercase tracking-wide">
-              <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-              <span>2. Root-Cause Bottleneck (Why It Fails Now)</span>
-            </div>
-            <p className="text-xs text-zinc-300 leading-relaxed">{brief.bottleneck}</p>
-          </div>
-
-          {/* 3. What You Need to Achieve */}
-          <div className="p-3.5 rounded-lg bg-emerald-950/20 border border-emerald-500/30 space-y-1">
-            <div className="text-[11px] font-semibold text-emerald-300 flex items-center gap-1.5 uppercase tracking-wide">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>3. Target Architecture Objective</span>
-            </div>
-            <p className="text-xs text-zinc-300 leading-relaxed">{brief.goal}</p>
-          </div>
-
-          {/* 4. Traffic Breakdown & SLA Constraints */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 rounded-lg bg-[#09090b] border border-zinc-800/80 space-y-2">
-              <div className="text-[10px] font-mono uppercase text-zinc-500">Incoming Traffic Breakdown</div>
-              <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">Read Queries:</span>
-                  <span className="text-zinc-100 font-semibold">{Math.round((profile.read || 0) * 100)}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">Write Queries:</span>
-                  <span className="text-zinc-100 font-semibold">{Math.round((profile.write || 0) * 100)}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">Static Media:</span>
-                  <span className="text-zinc-100 font-semibold">{Math.round((profile.static || 0) * 100)}%</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-rose-400">Hostile Bots:</span>
-                  <span className="text-rose-400 font-semibold">{Math.round((profile.bot || 0) * 100)}%</span>
-                </div>
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+              <div className="text-[10px] text-amber-800 font-bold flex items-center gap-1">
+                <Coins className="w-3 h-3 text-amber-600" /> BUDGET
               </div>
+              <div className="text-sm font-bold text-slate-900 mt-0.5">${mission.budget}</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+              <div className="text-[10px] text-sky-800 font-bold flex items-center gap-1">
+                <Zap className="w-3 h-3 text-sky-600" /> POWER CAP
+              </div>
+              <div className="text-sm font-bold text-slate-900 mt-0.5">{mission.maxPower} MW</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+              <div className="text-[10px] text-emerald-800 font-bold flex items-center gap-1">
+                <Activity className="w-3 h-3 text-emerald-600" /> TARGET PING
+              </div>
+              <div className="text-sm font-bold text-emerald-900 mt-0.5">&lt; 60 ms</div>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
+            <div className="text-[10px] font-mono uppercase text-slate-500 font-bold">
+              Traffic Composition
+            </div>
+            <TrafficMixBar trafficProfile={mission.trafficProfile} />
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5">
+            <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
+              <div className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
+                <Info className="w-3.5 h-3.5 text-blue-600" />
+                <span>Situation</span>
+              </div>
+              <p className="text-xs text-slate-700 leading-relaxed">{brief.scenario}</p>
             </div>
 
-            <div className="p-3 rounded-lg bg-[#09090b] border border-zinc-800/80 space-y-2">
-              <div className="text-[10px] font-mono uppercase text-zinc-500">SLA & Resource Constraints</div>
-              <div className="space-y-1 font-mono text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-400 flex items-center gap-1"><Coins className="w-3 h-3" /> Max Budget:</span>
-                  <span className="text-zinc-100 font-semibold">${mission.budget}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-400 flex items-center gap-1"><Zap className="w-3 h-3" /> Power Envelope:</span>
-                  <span className="text-zinc-100 font-semibold">{mission.maxPower} MW</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-400 flex items-center gap-1"><Activity className="w-3 h-3" /> Target Latency:</span>
-                  <span className="text-emerald-400 font-semibold">&lt; 60 ms (S-Rank &lt; 35ms)</span>
-                </div>
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
+              <div className="text-[11px] font-bold text-rose-800 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                <span>Why It Fails Right Now</span>
               </div>
+              <p className="text-xs text-rose-950 leading-relaxed">{brief.bottleneck}</p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+              <div className="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>How to Solve It</span>
+              </div>
+              <p className="text-xs text-emerald-950 leading-relaxed">{brief.goal}</p>
             </div>
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="p-3 border-t border-zinc-800 bg-[#09090b] flex justify-end">
+        <div className="p-3.5 border-t border-slate-300 bg-[#ECEAE3] flex justify-end">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors"
+            className="tactile-btn-blue h-9 px-5 rounded-xl text-xs font-bold"
           >
-            Got It — Return to Architecture Canvas
+            Back to Whiteboard
           </button>
         </div>
       </div>
