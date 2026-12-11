@@ -4,6 +4,7 @@ import { WEAPON_REGISTRY } from './constants/weapons';
 import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
+import { buildAutoConnections } from './engine/graph';
 import { runSiegeEvaluation } from './engine/judge';
 import { sfx } from './engine/audioManager';
 import { Header } from './components/layout/Header';
@@ -40,40 +41,6 @@ function writeStorageJson(key, value) {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {}
-}
-
-export function buildAutoConnections(nodeList) {
-  const newConns = [];
-  const addEdge = (from, to) => {
-    if (from !== to && !newConns.some(c => c.from === from && c.to === to)) {
-      newConns.push({ from, to });
-    }
-  };
-
-  const edgeNodes = nodeList.filter(n => n.type === 'CDN' || n.type === 'FIREWALL');
-  const routingNodes = nodeList.filter(n => n.type === 'LOAD_BALANCER' || n.type === 'API_GATEWAY');
-  const computeNodes = nodeList.filter(n => n.type === 'SERVER' || n.type === 'LAMBDA');
-  const fastDataNodes = nodeList.filter(
-    n => n.type === 'CACHE' || n.type === 'SEARCH_ENGINE' || n.type === 'OBJECT_STORAGE'
-  );
-  const queueNodes = nodeList.filter(n => n.type === 'MESSAGE_QUEUE');
-  const dbNodes = nodeList.filter(n => n.type === 'DATABASE' || n.type === 'SHARD_DB');
-
-  if (routingNodes.length > 0) {
-    edgeNodes.forEach(e => routingNodes.forEach(r => addEdge(e.id, r.id)));
-    routingNodes.forEach(r => computeNodes.forEach(c => addEdge(r.id, c.id)));
-  } else {
-    edgeNodes.forEach(e => computeNodes.forEach(c => addEdge(e.id, c.id)));
-  }
-
-  computeNodes.forEach(s => {
-    fastDataNodes.forEach(c => addEdge(s.id, c.id));
-    dbNodes.forEach(d => addEdge(s.id, d.id));
-    queueNodes.forEach(q => addEdge(s.id, q.id));
-  });
-
-  queueNodes.forEach(q => dbNodes.forEach(d => addEdge(q.id, d.id)));
-  return newConns;
 }
 
 export default function App() {

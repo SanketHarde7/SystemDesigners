@@ -1,4 +1,4 @@
-import { solveNetworkTopology, CHAOS_ELIGIBLE_TYPES, getNodeCapacity } from './simulation';
+import { step, CHAOS_ELIGIBLE_TYPES, getNodeCapacity } from './simulation';
 
 function evaluateWaveTicks({
   nodes,
@@ -36,16 +36,19 @@ function evaluateWaveTicks({
   const queueStatsById = {};
 
   for (let sec = 0; sec < seconds; sec++) {
-    const metrics = solveNetworkTopology({
-      nodes,
-      connections,
-      targetRps: testRps,
-      trafficProfile: mission.trafficProfile,
-      requiresStrongConsistency: Boolean(mission.requiresStrongConsistency),
-      chaosVictimId,
+    const stepped = step(
       simState,
-      dt: 1
-    });
+      {
+        nodes,
+        connections,
+        targetRps: testRps,
+        trafficProfile: mission.trafficProfile,
+        requiresStrongConsistency: Boolean(mission.requiresStrongConsistency),
+        chaosVictimId
+      },
+      1
+    );
+    const metrics = stepped.metrics;
 
     totalCost = metrics.totalCost;
     totalPower = metrics.totalPower;
@@ -92,7 +95,7 @@ function evaluateWaveTicks({
     if (metrics.hasSPOF) anySpof = true;
     (metrics.configErrors || []).forEach(err => waveErrors.add(err));
 
-    simState = metrics.nextSimState;
+    simState = stepped.state;
   }
 
   // Fallback nominal buffer capacity if queues existed in design

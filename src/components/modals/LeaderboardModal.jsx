@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { X, Trophy, RefreshCw, User } from 'lucide-react';
+import { X, Trophy, RefreshCw, User, WifiOff } from 'lucide-react';
 import { API_BASE_URL } from '../../constants/api';
 
 export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsername, onClose }) {
   const [leaders, setLeaders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
   const [nameInput, setNameInput] = useState(username);
 
   useEffect(() => {
@@ -15,14 +16,13 @@ export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsernam
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE_URL}/api/leaderboard`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setLeaders(data);
+      setOffline(false);
+      setLeaders(Array.isArray(data) ? data : []);
     } catch (err) {
-      setLeaders([
-        { username: 'Principal_Neo', stars: 24, avgLatency: 14, rank: 'Principal Architect' },
-        { username: 'Cloud_Samurai', stars: 21, avgLatency: 22, rank: 'Principal Architect' },
-        { username: 'Local_Architect', stars: 15, avgLatency: 31, rank: 'Staff Systems Engineer' }
-      ]);
+      setOffline(true);
+      setLeaders([]);
     } finally {
       setLoading(false);
     }
@@ -100,7 +100,30 @@ export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsernam
         </form>
 
         <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto text-xs bg-[#EDF1F7]">
-          {leaders.map((player, idx) => (
+          {offline ? (
+            <div className="p-5 rounded-xl bg-[#FAF8F4] border-2 border-amber-400 text-center space-y-2.5">
+              <div className="w-10 h-10 mx-auto rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center">
+                <WifiOff className="w-5 h-5 text-amber-700" />
+              </div>
+              <div className="font-bold text-slate-900">Leaderboard Server Offline</div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                Could not connect to <span className="font-mono">{API_BASE_URL}</span>. Your mission stars,
+                unlocks, and custom scenarios remain saved locally in this browser.
+              </p>
+              <button
+                type="button"
+                onClick={fetchLeaderboard}
+                className="tactile-btn-blue px-3.5 py-1.5 rounded-lg text-[11px] font-bold"
+              >
+                Retry Connection
+              </button>
+            </div>
+          ) : !loading && leaders.length === 0 ? (
+            <div className="p-5 rounded-xl bg-[#FAF8F4] border border-slate-300 text-center text-slate-600">
+              No scores recorded yet. Pass a mission to claim the #1 spot!
+            </div>
+          ) : (
+            leaders.map((player, idx) => (
             <div
               key={idx}
               className={`p-3 rounded-xl bg-[#FAF8F4] border-2 ${
@@ -123,12 +146,13 @@ export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsernam
                   <span className="text-amber-600 font-bold">★ {player.stars}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] text-slate-500 block">PING</span>
+                  <span className="text-[10px] text-slate-500 block">AVG PEAK</span>
                   <span className="text-emerald-700 font-bold">{player.avgLatency}ms</span>
                 </div>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </div>

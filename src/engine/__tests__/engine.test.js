@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { solveNetworkTopology, getNodeCapacity } from '../simulation';
+import { solveNetworkTopology, getNodeCapacity, step } from '../simulation';
+import { buildAutoConnections } from '../graph';
 import { runSiegeEvaluation } from '../judge';
 import { MISSIONS } from '../../constants/levels';
-import { buildAutoConnections } from '../../App';
 import { applySiegeRecord } from '../../../server/leaderboard';
 
 describe('Architecture Simulation Engine & Judge', () => {
@@ -278,7 +278,26 @@ describe('Architecture Simulation Engine & Judge', () => {
       expect(queueDiags[0]).toContain('ingest limit');
       expect(queueDiags[0]).toContain('buffer');
       expect(report.waveResults[1].bufferCapacity).toBe(6000);
+      expect(report.waveResults[1].queueBacklogPeak).toBeLessThanOrEqual(
+        report.waveResults[1].bufferCapacity
+      );
       expect(report.waveResults[1].droppedWrites).toBeGreaterThan(0);
+
+      // Verify step() purity & bounded peak under overflow directly
+      const inputs = {
+        nodes: t1Nodes,
+        connections: t1Conns,
+        targetRps: m5.targetRps * 1.85,
+        trafficProfile: m5.trafficProfile,
+        requiresStrongConsistency: true
+      };
+      const initial = { queueDepths: {}, droppedWrites: 0, replicationLagMs: 0, elapsedSec: 0 };
+      const snap = JSON.stringify(initial);
+      const s1 = step(initial, inputs, 1);
+      expect(JSON.stringify(initial)).toBe(snap);
+      expect(s1.metrics.queueBacklogPeak).toBeLessThanOrEqual(6000);
+      const s1Repeat = step(initial, inputs, 1);
+      expect(s1Repeat).toEqual(s1);
     });
 
     it('reports burst absorption and Wave 3 drain cleanly on Mission 5 with Tier 2 Kafka', async () => {

@@ -96,7 +96,7 @@ export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLa
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 mt-0.5">
-                3-Wave Traffic Stress Test · Peak {peakRps.toLocaleString()} req/s
+                3-Wave Stress Test · Peak {peakRps.toLocaleString()} req/s · Teaching model (not a benchmark)
               </p>
             </div>
           </div>

@@ -104,7 +104,7 @@ export function AnalyticsPanel({
       <div className="p-3.5 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
         <div>
           <h2 className="text-sm font-bold text-slate-900">System Analytics</h2>
-          <div className="text-[11px] text-slate-600">Live graphs & bottleneck telemetry</div>
+          <div className="text-[11px] text-slate-600">Teaching model · approximate telemetry</div>
         </div>
         <div className="flex items-center gap-1.5">
           {selectedNodeId && (

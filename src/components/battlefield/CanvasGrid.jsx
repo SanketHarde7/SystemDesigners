@@ -437,7 +437,7 @@ export function CanvasGrid({
         <rect width="100%" height="100%" fill="url(#infinite-dot-grid)" />
       </svg>
 
-      {/* 1. Full-Viewport Infinite Connections Layer (Zero Clipping in any direction!) */}
+      {/* 1. Full-Viewport Infinite Connections Layer (Wires underneath cards) */}
       <ConnectionLines
         nodes={nodes}
         connections={connections}
@@ -449,6 +449,7 @@ export function CanvasGrid({
         onRemoveConnection={onRemoveConnection}
         metrics={metrics}
         trafficProfile={trafficProfile}
+        renderLayer="wires"
       />
 
       {/* 2. Origin-Anchored Infinite World Layer for Nodes & Users Card */}
@@ -522,6 +523,21 @@ export function CanvasGrid({
           ))}
         </div>
       </div>
+
+      {/* 2b. Wire Telemetry Labels Layer (Always above cards so labels never hide) */}
+      <ConnectionLines
+        nodes={nodes}
+        connections={connections}
+        ingressPos={ingressPos}
+        pan={pan}
+        zoom={zoom}
+        isSiegeRunning={isSiegeRunning}
+        activeWire={activeWire}
+        onRemoveConnection={onRemoveConnection}
+        metrics={metrics}
+        trafficProfile={trafficProfile}
+        renderLayer="labels"
+      />
 
       {/* 3. Top-Left Floating Mission Pill */}
       <div
@@ -634,6 +650,21 @@ export function CanvasGrid({
         </div>
       </div>
 
+      {/* 2b. Wire Telemetry Labels Layer (Always above cards so labels never hide) */}
+      <ConnectionLines
+        nodes={nodes}
+        connections={connections}
+        ingressPos={ingressPos}
+        pan={pan}
+        zoom={zoom}
+        isSiegeRunning={isSiegeRunning}
+        activeWire={activeWire}
+        onRemoveConnection={onRemoveConnection}
+        metrics={metrics}
+        trafficProfile={trafficProfile}
+        renderLayer="labels"
+      />
+
       {/* Safety "Back to Diagram" Pill when user pans away into infinite space */}
       {isDiagramOffscreen && (
         <div
@@ -657,10 +688,10 @@ export function CanvasGrid({
         onMouseDown={(e) => e.stopPropagation()}
         onMouseDownCapture={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className="hidden md:flex absolute bottom-3 left-3.5 z-10 items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF8F4]/95 border border-slate-300 shadow-[0_2px_0_#CBD5E1] text-[10px] font-mono text-slate-600"
+        className="hidden md:flex absolute bottom-3 left-3.5 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF8F4]/95 border border-slate-300 shadow-[0_2px_0_#CBD5E1] text-[10px] font-mono text-slate-600"
       >
         <span className="font-bold text-blue-700">Canvas:</span>
-        <span>Wheel = Zoom · Drag / Space+Drag = Pan · Drop wire anywhere on target card</span>
+        <span>Wheel = Zoom · Drag / Space+Drag = Pan · Teaching model (not a benchmark)</span>
       </div>
 
       {/* 5. Bottom-Right Cursor/Center Zoom & Fit Controls */}
@@ -668,7 +699,7 @@ export function CanvasGrid({
         onMouseDown={(e) => e.stopPropagation()}
         onMouseDownCapture={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className="absolute bottom-3 right-3.5 z-10 flex items-center gap-1 p-1 rounded-xl bg-[#FAF8F4]/95 border border-slate-300 shadow-[0_2px_0_#CBD5E1]"
+        className="absolute bottom-3 right-3.5 z-20 flex items-center gap-1 p-1 rounded-xl bg-[#FAF8F4]/95 border border-slate-300 shadow-[0_2px_0_#CBD5E1]"
       >
         <button
           type="button"
