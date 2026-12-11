@@ -97,6 +97,40 @@ export function computeLatencyMs({
   return latencyMs;
 }
 
+export function computeErrorRate({
+  targetRps,
+  serverLoad,
+  dbLoad,
+  lbLoad,
+  droppedWrites,
+  hasCompute,
+  hasStorage,
+  anyComputeMissingStorage,
+  wiredGroupCount,
+  hasCycle
+}) {
+  if (targetRps <= 0) return 0;
+  if (!hasCompute || !hasStorage || anyComputeMissingStorage || wiredGroupCount > 1 || hasCycle) {
+    return 1.0;
+  }
+
+  let errorRatio = 0;
+  if (serverLoad > 1.0) {
+    errorRatio = Math.max(errorRatio, 1 - 1 / serverLoad);
+  }
+  if (dbLoad > 1.0) {
+    errorRatio = Math.max(errorRatio, 1 - 1 / dbLoad);
+  }
+  if (lbLoad > 1.0) {
+    errorRatio = Math.max(errorRatio, 1 - 1 / lbLoad);
+  }
+  if (droppedWrites > 0) {
+    errorRatio = Math.max(errorRatio, Math.min(1, droppedWrites / targetRps));
+  }
+
+  return Math.min(1, Math.max(0, Number(errorRatio.toFixed(4))));
+}
+
 export function buildNodeStatusMap({
   nodes,
   reachableIds,

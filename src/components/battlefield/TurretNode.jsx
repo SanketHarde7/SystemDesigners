@@ -344,6 +344,13 @@ export function TurretNode({
               </>
             )}
           </span>
+          {node.type === 'MESSAGE_QUEUE' &&
+            status?.queueBacklog !== undefined &&
+            status?.bufferCapacity > 0 && (
+              <span className="font-mono text-[9px] font-bold text-violet-700">
+                {formatCompactCap(status.queueBacklog)}/{formatCompactCap(status.bufferCapacity)}
+              </span>
+            )}
         </div>
 
         <div className="w-full h-1.5 bg-slate-200/90 rounded-full overflow-hidden">

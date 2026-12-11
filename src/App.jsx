@@ -5,6 +5,7 @@ import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
 import { buildAutoConnections } from './engine/graph';
+import { createLiveSession, stepLiveSession, triggerLiveSpike } from './engine/liveSession';
 import { runSiegeEvaluation } from './engine/judge';
 import { sfx } from './engine/audioManager';
 import { Header } from './components/layout/Header';
@@ -12,6 +13,7 @@ import { CanvasGrid } from './components/battlefield/CanvasGrid';
 import { WeaponTray } from './components/arsenal/WeaponTray';
 import { TurretInspector } from './components/arsenal/TurretInspector';
 import { AnalyticsPanel } from './components/analytics/AnalyticsPanel';
+import { LiveTimelineBar } from './components/analytics/LiveTimelineBar';
 import { SiegeReportModal } from './components/modals/SiegeReportModal';
 import { UnlockCelebrationModal } from './components/modals/UnlockCelebrationModal';
 import { ConceptCodexModal } from './components/modals/ConceptCodexModal';
@@ -91,6 +93,9 @@ export default function App() {
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isBriefOpen, setIsBriefOpen] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+  const [liveSession, setLiveSession] = useState(() => createLiveSession(mission));
+  const liveInputsRef = useRef({ mission, nodes, connections });
+  liveInputsRef.current = { mission, nodes, connections };
 
   const [calcDauMillions, setCalcDauMillions] = useState(10);
   const [calcReqPerUser, setCalcReqPerUser] = useState(20);
@@ -141,8 +146,21 @@ export default function App() {
     setSelectedNodeId(null);
     setIsInspectorOpen(false);
     setSiegeReport(null);
+    setLiveSession(createLiveSession(mission));
     setUnlockedWeapons(prev => Array.from(new Set([...prev, ...mission.unlockedAtStart])));
   }, [currentMissionIdx, mission?.id]);
+
+  useEffect(() => {
+    if (!liveSession.isRunning) return;
+    const intervalMs = liveSession.speed === 5 ? 200 : 1000;
+    const timer = setInterval(() => {
+      setLiveSession(prev => {
+        if (!prev.isRunning) return prev;
+        return stepLiveSession(prev, liveInputsRef.current, 1).session;
+      });
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [liveSession.isRunning, liveSession.speed]);
 
   const starsTotal = useMemo(() => {
     return Object.values(bestStarsByMission).reduce((sum, s) => sum + s, 0);
@@ -157,6 +175,17 @@ export default function App() {
       requiresStrongConsistency: Boolean(mission.requiresStrongConsistency)
     });
   }, [nodes, connections, mission]);
+
+  const activeMetrics = useMemo(() => {
+    if ((liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.lastMetrics) {
+      return {
+        ...liveSession.lastMetrics,
+        totalCost: metrics.totalCost,
+        totalPower: metrics.totalPower
+      };
+    }
+    return metrics;
+  }, [liveSession.isRunning, liveSession.simTimeSec, liveSession.lastMetrics, metrics]);
 
   const userRank = useMemo(() => {
     if (starsTotal >= 22) return { level: 5, title: 'Principal Architect' };
@@ -302,7 +331,38 @@ export default function App() {
     setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
     setIsInspectorOpen(false);
+    setLiveSession(createLiveSession(mission));
     setFitTrigger(t => t + 1);
+  };
+
+  const handleToggleLiveRun = () => {
+    setLiveSession(prev => {
+      const nextRunning = !prev.isRunning;
+      if (nextRunning && prev.simTimeSec === 0 && prev.history.length === 0) {
+        const first = stepLiveSession(prev, liveInputsRef.current, 1).session;
+        return { ...first, isRunning: true };
+      }
+      return { ...prev, isRunning: nextRunning };
+    });
+  };
+
+  const handleStepLiveOnce = () => {
+    setLiveSession(prev => {
+      if (prev.isRunning) return prev;
+      return stepLiveSession(prev, liveInputsRef.current, 1).session;
+    });
+  };
+
+  const handleToggleLiveSpeed = () => {
+    setLiveSession(prev => ({ ...prev, speed: prev.speed === 5 ? 1 : 5 }));
+  };
+
+  const handleTriggerLiveSpike = () => {
+    setLiveSession(prev => triggerLiveSpike(prev, mission));
+  };
+
+  const handleResetLive = () => {
+    setLiveSession(createLiveSession(mission));
   };
 
   const handleAddConnection = (fromId, toId) => {
@@ -407,6 +467,7 @@ export default function App() {
   };
 
   const handleInitiateSiege = async () => {
+    setLiveSession(prev => (prev.isRunning ? { ...prev, isRunning: false } : prev));
     setIsSiegeRunning(true);
     sfx.playLaserShot();
 
@@ -466,17 +527,17 @@ export default function App() {
     365
   ).toFixed(1);
 
-  const queueAlertMessages = (metrics.queueAlerts || [])
-    .filter(q => q.status === 'ACCUMULATING' && !metrics.configErrors?.some(e => e.includes('Queue')))
+  const queueAlertMessages = (activeMetrics.queueAlerts || [])
+    .filter(q => q.status === 'ACCUMULATING' && !activeMetrics.configErrors?.some(e => e.includes('Queue')))
     .map(
       q =>
         `Queue Backlog Growing (+${q.growthRate.toLocaleString()}/s): ${q.backlog.toLocaleString()} / ${q.bufferCapacity.toLocaleString()} buffered`
     );
 
   const activeAlerts = [
-    ...(metrics.configErrors || []),
+    ...(activeMetrics.configErrors || []),
     ...queueAlertMessages,
-    ...(metrics.spofWarnings || [])
+    ...(activeMetrics.spofWarnings || [])
   ];
 
   const showInspectorDrawer = Boolean(selectedNodeId && isInspectorOpen);
@@ -489,7 +550,7 @@ export default function App() {
         currentMission={currentMissionIdx}
         onSelectMission={(idx) => setCurrentMissionIdx(idx)}
         bestStarsByMission={bestStarsByMission}
-        metrics={metrics}
+        metrics={activeMetrics}
         userLevel={userRank}
         username={username}
         onChangeUsername={handleUpdateUsername}
@@ -532,9 +593,9 @@ export default function App() {
             setSelectedNodeId(id);
             setIsInspectorOpen(true);
           }}
-          metrics={metrics}
+          metrics={activeMetrics}
           trafficProfile={mission.trafficProfile}
-          isSiegeRunning={isSiegeRunning}
+          isSiegeRunning={isSiegeRunning || liveSession.isRunning}
           onMoveNode={handleMoveNode}
           onAddConnection={handleAddConnection}
           onRemoveConnection={handleRemoveConnection}
@@ -573,7 +634,7 @@ export default function App() {
             mission={mission}
             nodes={nodes}
             connections={connections}
-            metrics={metrics}
+            metrics={activeMetrics}
             selectedNodeId={selectedNodeId}
             onOpenInspector={() => {
               if (selectedNodeId) setIsInspectorOpen(true);
@@ -582,6 +643,16 @@ export default function App() {
           />
         )}
       </div>
+
+      <LiveTimelineBar
+        liveSession={liveSession}
+        mission={mission}
+        onToggleRun={handleToggleLiveRun}
+        onStepOnce={handleStepLiveOnce}
+        onToggleSpeed={handleToggleLiveSpeed}
+        onTriggerSpike={handleTriggerLiveSpike}
+        onResetLive={handleResetLive}
+      />
 
       <WeaponTray
         unlockedWeapons={unlockedWeapons}

@@ -1,0 +1,350 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  Play,
+  Pause,
+  SkipForward,
+  RotateCcw,
+  Zap,
+  ChevronUp,
+  ChevronDown,
+  Activity
+} from 'lucide-react';
+
+function MiniTimelineChart({
+  title,
+  unit,
+  values,
+  color,
+  maxOverride = null,
+  threshold = null,
+  fillArea = false,
+  badgeText = null,
+  badgeTone = 'slate'
+}) {
+  const w = 220;
+  const h = 64;
+  const padX = 6;
+  const padTop = 8;
+  const padBot = 6;
+  const plotW = w - padX * 2;
+  const plotH = h - padTop - padBot;
+
+  const latest = values.length > 0 ? values[values.length - 1] : 0;
+  const rawMax = Math.max(
+    1,
+    maxOverride || 0,
+    threshold || 0,
+    ...values
+  );
+
+  const pts = values.map((v, i) => {
+    const x =
+      values.length <= 1
+        ? padX + plotW
+        : padX + (i / (values.length - 1)) * plotW;
+    const y = padTop + plotH - Math.min(1, Math.max(0, v / rawMax)) * plotH;
+    return [x, y];
+  });
+
+  const linePath =
+    pts.length === 0
+      ? ''
+      : pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+
+  const areaPath =
+    pts.length === 0
+      ? ''
+      : `${linePath} L ${pts[pts.length - 1][0].toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${pts[0][0].toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+  const thresholdY =
+    threshold && threshold > 0
+      ? padTop + plotH - Math.min(1, threshold / rawMax) * plotH
+      : null;
+
+  const badgeClass =
+    badgeTone === 'rose'
+      ? 'bg-rose-100 text-rose-700 border-rose-300'
+      : badgeTone === 'amber'
+        ? 'bg-amber-100 text-amber-800 border-amber-300'
+        : badgeTone === 'violet'
+          ? 'bg-violet-100 text-violet-800 border-violet-300'
+          : 'bg-slate-200 text-slate-700 border-slate-300';
+
+  return (
+    <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300 flex flex-col gap-1 min-w-0">
+      <div className="flex items-center justify-between gap-1 text-[10px]">
+        <span className="font-bold text-slate-700 truncate">{title}</span>
+        <div className="flex items-center gap-1 shrink-0 font-mono">
+          {badgeText && (
+            <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${badgeClass}`}>
+              {badgeText}
+            </span>
+          )}
+          <span className="font-bold text-slate-900">
+            {typeof latest === 'number' ? latest.toLocaleString() : latest}
+            {unit}
+          </span>
+        </div>
+      </div>
+
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="w-full h-14 bg-[#EDF1F7] rounded-lg border border-slate-200 overflow-hidden"
+      >
+        {thresholdY !== null && (
+          <line
+            x1={padX}
+            y1={thresholdY}
+            x2={w - padX}
+            y2={thresholdY}
+            stroke="#E11D48"
+            strokeWidth="1.2"
+            strokeDasharray="3 3"
+          />
+        )}
+        {fillArea && areaPath && (
+          <path d={areaPath} fill={color} opacity="0.18" />
+        )}
+        {linePath && (
+          <path
+            d={linePath}
+            fill="none"
+            stroke={color}
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        )}
+        {pts.length > 0 && (
+          <circle
+            cx={pts[pts.length - 1][0]}
+            cy={pts[pts.length - 1][1]}
+            r="3"
+            fill={color}
+            stroke="#FAF8F4"
+            strokeWidth="1.2"
+          />
+        )}
+      </svg>
+    </div>
+  );
+}
+
+export function LiveTimelineBar({
+  liveSession,
+  mission,
+  onToggleRun,
+  onStepOnce,
+  onToggleSpeed,
+  onTriggerSpike,
+  onResetLive
+}) {
+  const [expanded, setExpanded] = useState(() =>
+    Boolean(liveSession?.isRunning || (liveSession?.history?.length || 0) > 0)
+  );
+  const autoOpenedRef = useRef(expanded);
+
+  useEffect(() => {
+    const active = Boolean(liveSession.isRunning || liveSession.history.length > 0);
+    if (active && !autoOpenedRef.current) {
+      autoOpenedRef.current = true;
+      setExpanded(true);
+    } else if (!active && liveSession.simTimeSec === 0) {
+      autoOpenedRef.current = false;
+    }
+  }, [liveSession.isRunning, liveSession.history.length, liveSession.simTimeSec]);
+
+  const history = liveSession.history || [];
+  const latest = history[history.length - 1] || {
+    rps: mission?.targetRps || 0,
+    latencyMs: liveSession.lastMetrics?.latencyMs ?? 0,
+    errorRate: liveSession.lastMetrics?.errorRate ?? 0,
+    queueBacklog: 0,
+    bufferCapacity: 0,
+    droppedWrites: 0,
+    spikeActive: false
+  };
+
+  const rpsSeries = history.map(p => p.rps);
+  const latSeries = history.map(p => (p.latencyMs >= 999 ? 500 : p.latencyMs));
+  const errSeries = history.map(p => Math.round((p.errorRate || 0) * 1000) / 10);
+  const qSeries = history.map(p => p.queueBacklog || 0);
+  const maxBufferCap = Math.max(0, ...history.map(p => p.bufferCapacity || 0), latest.bufferCapacity || 0);
+
+  const errPct = Math.round((latest.errorRate || 0) * 1000) / 10;
+  const spikeActive = liveSession.spikeRemainingSec > 0;
+  const spikeMult = liveSession.spikeMult || mission?.burstMult || 1.85;
+
+  return (
+    <div className="bg-[#ECEAE3] border-t border-slate-300 px-3.5 py-1.5 flex flex-col gap-2 z-20 select-none shrink-0">
+      {/* Compact Live Simulation Controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onToggleRun}
+            aria-label={liveSession.isRunning ? 'Pause Live Simulation' : 'Run Live Simulation'}
+            className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
+              liveSession.isRunning
+                ? 'bg-amber-500 hover:bg-amber-600 border-amber-700 text-white'
+                : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-800 text-white'
+            }`}
+          >
+            {liveSession.isRunning ? (
+              <>
+                <Pause className="w-3 h-3 fill-current" />
+                <span>Pause</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3 h-3 fill-current" />
+                <span>Run</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={liveSession.isRunning}
+            onClick={onStepOnce}
+            title="Advance simulation by 1 second"
+            className="h-7 px-2.5 rounded-lg bg-[#FAF8F4] hover:bg-blue-50 disabled:opacity-45 border border-slate-300 text-slate-800 font-semibold text-[11px] flex items-center gap-1"
+          >
+            <SkipForward className="w-3 h-3 text-blue-600" />
+            <span>Step 1s</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSpeed}
+            title="Toggle simulation speed (1x / 5x)"
+            className={`h-7 px-2 rounded-lg border font-mono font-bold text-[11px] transition-colors ${
+              liveSession.speed === 5
+                ? 'bg-indigo-600 border-indigo-800 text-white'
+                : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
+            }`}
+          >
+            {liveSession.speed}x
+          </button>
+
+          <button
+            type="button"
+            onClick={onTriggerSpike}
+            title={`Inject ${spikeMult.toFixed(2)}x traffic spike`}
+            className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
+              spikeActive
+                ? 'bg-rose-600 border-rose-800 text-white animate-pulse'
+                : 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700'
+            }`}
+          >
+            <Zap className="w-3 h-3 fill-current" />
+            <span>
+              {spikeActive
+                ? `Spike ${Math.ceil(liveSession.spikeRemainingSec)}s (${spikeMult.toFixed(2)}x)`
+                : 'Traffic Spike'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetLive}
+            title="Reset timeline & queue depths"
+            className="h-7 px-2 rounded-lg bg-[#FAF8F4] hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-semibold flex items-center gap-1"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span className="hidden sm:inline">Reset</span>
+          </button>
+
+          <span className="ml-1 px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-mono text-[10px] font-bold text-slate-700">
+            t={Math.round(liveSession.simTimeSec)}s
+          </span>
+        </div>
+
+        {/* Live Telemetry Summary Pills + Expand Timeline Toggle */}
+        <div className="flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-2 font-mono text-[10px]">
+            <span className="px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 text-blue-700 font-bold">
+              {latest.rps.toLocaleString()} req/s
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
+                latest.latencyMs > 100 ? 'text-rose-600' : 'text-emerald-700'
+              }`}
+            >
+              {latest.latencyMs >= 999 ? 'ERR' : `${latest.latencyMs}ms`}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
+                errPct > 0 ? 'text-rose-600' : 'text-slate-700'
+              }`}
+            >
+              Err {errPct}%
+            </span>
+            {maxBufferCap > 0 && (
+              <span
+                className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
+                  latest.droppedWrites > 0 ? 'text-rose-600' : 'text-violet-700'
+                }`}
+              >
+                Queue {(latest.queueBacklog || 0).toLocaleString()}/{maxBufferCap.toLocaleString()}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setExpanded(v => !v)}
+            className="h-7 px-2.5 rounded-lg bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-slate-700 text-[11px] font-bold flex items-center gap-1"
+          >
+            <Activity className="w-3 h-3 text-indigo-600" />
+            <span>Timeline</span>
+            {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+          </button>
+        </div>
+      </div>
+
+      {/* Expandable 4-Metric Synchronized Timeline */}
+      {expanded && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-0.5">
+          <MiniTimelineChart
+            title="RPS"
+            unit="/s"
+            values={rpsSeries.length > 0 ? rpsSeries : [mission?.targetRps || 0]}
+            color="#2563EB"
+            badgeText={spikeActive ? `${spikeMult.toFixed(2)}x SPIKE` : 'Base'}
+            badgeTone={spikeActive ? 'rose' : 'slate'}
+          />
+          <MiniTimelineChart
+            title="Latency"
+            unit="ms"
+            values={latSeries.length > 0 ? latSeries : [latest.latencyMs || 0]}
+            color={latest.latencyMs > 100 ? '#E11D48' : '#D97706'}
+            threshold={100}
+            badgeText={latest.latencyMs > 100 ? 'High' : 'OK'}
+            badgeTone={latest.latencyMs > 100 ? 'rose' : 'slate'}
+          />
+          <MiniTimelineChart
+            title="Error Rate"
+            unit="%"
+            values={errSeries.length > 0 ? errSeries : [0]}
+            color="#E11D48"
+            maxOverride={100}
+            badgeText={latest.droppedWrites > 0 ? `-${latest.droppedWrites}/s dropped` : errPct > 0 ? 'Failing' : '0 drops'}
+            badgeTone={errPct > 0 ? 'rose' : 'slate'}
+          />
+          <MiniTimelineChart
+            title="Queue Backlog"
+            unit=""
+            values={qSeries.length > 0 ? qSeries : [0]}
+            color="#7C3AED"
+            threshold={maxBufferCap > 0 ? maxBufferCap : null}
+            maxOverride={maxBufferCap > 0 ? maxBufferCap : 100}
+            fillArea
+            badgeText={maxBufferCap > 0 ? `Cap ${maxBufferCap.toLocaleString()}` : 'No Queue'}
+            badgeTone={latest.droppedWrites > 0 ? 'rose' : 'violet'}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

@@ -16,7 +16,7 @@ import {
 } from './components';
 import { computeStorageCapacities, finalizeStorageMetrics } from './storage';
 import { computeQueueBatchAllocation, stepQueueNode } from './queue';
-import { evaluateChaosSpof, computeLatencyMs, buildNodeStatusMap } from './metrics';
+import { evaluateChaosSpof, computeLatencyMs, computeErrorRate, buildNodeStatusMap } from './metrics';
 
 /**
  * Pure discrete-time simulation step.
@@ -787,6 +787,19 @@ export function step(state = null, inputs = {}, dt = 1) {
     eventualLatencySave: maxEventualConsistencyLatencySave
   });
 
+  const errorRate = computeErrorRate({
+    targetRps,
+    serverLoad,
+    dbLoad,
+    lbLoad,
+    droppedWrites: totalDroppedWrites,
+    hasCompute: computeNodes.length > 0,
+    hasStorage: storageNodes.length > 0,
+    anyComputeMissingStorage,
+    wiredGroupCount: wiredGroups.length,
+    hasCycle
+  });
+
   const nodeStatus = buildNodeStatusMap({
     nodes,
     reachableIds,
@@ -826,6 +839,7 @@ export function step(state = null, inputs = {}, dt = 1) {
       dbLoad,
       lbLoad,
       latencyMs,
+      errorRate,
       cacheHitRate,
       botFiltered,
       staticOffloaded,
