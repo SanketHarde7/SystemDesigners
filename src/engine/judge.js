@@ -1,4 +1,5 @@
 import { step, CHAOS_ELIGIBLE_TYPES, getNodeCapacity } from './simulation';
+import { createInitialRetryState } from './retries';
 
 function evaluateWaveTicks({
   nodes,
@@ -13,7 +14,8 @@ function evaluateWaveTicks({
     queueDepths: {},
     droppedWrites: 0,
     replicationLagMs: 0,
-    elapsedSec: 0
+    elapsedSec: 0,
+    retryState: createInitialRetryState()
   };
 
   const startTotalBacklog = Object.values(simState.queueDepths || {}).reduce((a, b) => a + b, 0);
@@ -22,6 +24,14 @@ function evaluateWaveTicks({
   let peakDbLoad = 0;
   let peakLbLoad = 0;
   let peakLatencyMs = 0;
+  let endLatencyMs = 0;
+  let endServerLoad = 0;
+  let endDbLoad = 0;
+  let endSuccessRate = 1;
+  let endGoodput = 0;
+  let peakAttemptMult = 1;
+  let totalDuplicateCharges = 0;
+  let totalShedOrRejected = 0;
   let peakQueueBacklog = startTotalBacklog;
   let maxBufferCapacity = 0;
   let totalDroppedWrites = 0;
@@ -36,6 +46,14 @@ function evaluateWaveTicks({
   const queueStatsById = {};
 
   for (let sec = 0; sec < seconds; sec++) {
+    const elapsed = simState.elapsedSec || 0;
+    let faultForTick = {};
+    if (Array.isArray(mission?.faultSchedule)) {
+      const hit = mission.faultSchedule.find(
+        w => elapsed >= w.startSec && elapsed < w.endSec
+      );
+      if (hit) faultForTick = hit;
+    }
     const stepped = step(
       simState,
       {
@@ -44,7 +62,8 @@ function evaluateWaveTicks({
         targetRps: testRps,
         trafficProfile: mission.trafficProfile,
         requiresStrongConsistency: Boolean(mission.requiresStrongConsistency),
-        chaosVictimId
+        chaosVictimId,
+        faults: faultForTick
       },
       1
     );
@@ -57,6 +76,14 @@ function evaluateWaveTicks({
     peakDbLoad = Math.max(peakDbLoad, metrics.dbLoad);
     peakLbLoad = Math.max(peakLbLoad, metrics.lbLoad || 0);
     peakLatencyMs = Math.max(peakLatencyMs, metrics.latencyMs);
+    endLatencyMs = metrics.latencyMs;
+    endServerLoad = metrics.serverLoad;
+    endDbLoad = metrics.dbLoad;
+    endSuccessRate = metrics.successRate ?? 1;
+    endGoodput = metrics.goodput ?? testRps;
+    peakAttemptMult = Math.max(peakAttemptMult, metrics.attemptMultiplier || 1);
+    totalDuplicateCharges += metrics.duplicateCharges || 0;
+    totalShedOrRejected += (metrics.shedRps || 0) + (metrics.rejectedByBreakerRps || 0);
     peakQueueBacklog = Math.max(peakQueueBacklog, metrics.queueBacklogPeak || 0);
     maxBufferCapacity = Math.max(maxBufferCapacity, metrics.totalQueueBufferCapacity || 0);
     totalDroppedWrites += metrics.droppedWrites || 0;
@@ -115,6 +142,14 @@ function evaluateWaveTicks({
     dbLoad: peakDbLoad,
     lbLoad: peakLbLoad,
     latencyMs: peakLatencyMs,
+    endLatencyMs,
+    endServerLoad,
+    endDbLoad,
+    endSuccessRate,
+    endGoodput,
+    peakAttemptMult,
+    duplicateCharges: Math.round(totalDuplicateCharges),
+    shedOrRejectedTotal: Math.round(totalShedOrRejected),
     hasQueue,
     queueBacklogPeak: Math.round(peakQueueBacklog),
     bufferCapacity: Math.round(maxBufferCapacity),
@@ -227,7 +262,8 @@ export async function runSiegeEvaluation({
     queueDepths: {},
     droppedWrites: 0,
     replicationLagMs: 0,
-    elapsedSec: 0
+    elapsedSec: 0,
+    retryState: createInitialRetryState()
   };
 
   for (let i = 0; i < steps.length; i++) {

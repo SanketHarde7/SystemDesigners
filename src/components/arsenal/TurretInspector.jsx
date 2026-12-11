@@ -32,13 +32,14 @@ export function TurretInspector({
   budget,
   currentCost,
   maxPower,
-  currentPower
+  currentPower,
+  initialTab = 'scale'
 }) {
-  const [activeTab, setActiveTab] = useState('scale');
+  const [activeTab, setActiveTab] = useState(initialTab);
 
   useEffect(() => {
-    setActiveTab('scale');
-  }, [selectedNode?.id]);
+    setActiveTab(initialTab);
+  }, [selectedNode?.id, initialTab]);
 
   if (!selectedNode) return null;
   const reg = WEAPON_REGISTRY[selectedNode.type];
@@ -69,6 +70,7 @@ export function TurretInspector({
 
   const hasConfigurableRules = [
     'SERVER',
+    'LAMBDA',
     'LOAD_BALANCER',
     'API_GATEWAY',
     'CACHE',
@@ -76,6 +78,17 @@ export function TurretInspector({
     'DATABASE',
     'SHARD_DB',
     'MESSAGE_QUEUE'
+  ].includes(selectedNode.type);
+
+  const isCallerNode = ['SERVER', 'LAMBDA', 'LOAD_BALANCER', 'API_GATEWAY'].includes(
+    selectedNode.type
+  );
+  const supportsIdempotency = [
+    'SERVER',
+    'LAMBDA',
+    'MESSAGE_QUEUE',
+    'DATABASE',
+    'SHARD_DB'
   ].includes(selectedNode.type);
 
   return (
@@ -516,6 +529,168 @@ export function TurretInspector({
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {isCallerNode && (
+              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-3">
+                <div className="font-bold text-slate-900">Timeouts &amp; Retries</div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold text-slate-600">Request Timeout</div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[100, 250, 500, 2000].map(ms => {
+                      const active = (selectedNode.timeoutMs ?? 2000) === ms;
+                      return (
+                        <button
+                          key={ms}
+                          type="button"
+                          onClick={() => setConfig('timeoutMs', ms)}
+                          className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border ${
+                            active
+                              ? 'bg-blue-600 text-white border-blue-800'
+                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          {ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold text-slate-600">Max Retries</div>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[0, 1, 2, 3].map(r => {
+                      const active = (selectedNode.maxRetries ?? 0) === r;
+                      return (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setConfig('maxRetries', r)}
+                          className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border ${
+                            active
+                              ? r >= 3
+                                ? 'bg-amber-500 text-white border-amber-700'
+                                : 'bg-blue-600 text-white border-blue-800'
+                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300 hover:border-slate-500'
+                          }`}
+                        >
+                          {r}×
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold text-slate-600">Backoff Strategy</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { id: 'NONE', label: 'Fixed' },
+                      { id: 'EXPONENTIAL', label: 'Exp Backoff' },
+                      { id: 'EXPONENTIAL_JITTER', label: 'Exp + Jitter' }
+                    ].map(b => {
+                      const active = (selectedNode.backoffMode || 'NONE') === b.id;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => setConfig('backoffMode', b.id)}
+                          className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold border ${
+                            active
+                              ? 'bg-indigo-600 text-white border-indigo-800'
+                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {b.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-semibold text-slate-600">Retry Budget Cap</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { val: 0, label: 'Unlimited' },
+                      { val: 0.2, label: '20% Cap' },
+                      { val: 0.1, label: '10% Cap' }
+                    ].map(rb => {
+                      const active = (selectedNode.retryBudgetPct ?? 0) === rb.val;
+                      return (
+                        <button
+                          key={rb.label}
+                          type="button"
+                          onClick={() => setConfig('retryBudgetPct', rb.val)}
+                          className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold border ${
+                            active
+                              ? 'bg-emerald-600 text-white border-emerald-800'
+                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {rb.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfig('circuitBreaker', !selectedNode.circuitBreaker)}
+                    className={`p-2 rounded-xl border-2 text-left text-[10px] ${
+                      selectedNode.circuitBreaker
+                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
+                        : 'bg-[#F5F4F0] border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    <div className="font-bold">Circuit Breaker</div>
+                    <div className="font-mono opacity-80">
+                      {selectedNode.circuitBreaker ? 'ENABLED' : 'OFF'}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setConfig('loadShedding', !selectedNode.loadShedding)}
+                    className={`p-2 rounded-xl border-2 text-left text-[10px] ${
+                      selectedNode.loadShedding
+                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
+                        : 'bg-[#F5F4F0] border-slate-300 text-slate-700'
+                    }`}
+                  >
+                    <div className="font-bold">Load Shedding</div>
+                    <div className="font-mono opacity-80">
+                      {selectedNode.loadShedding ? 'ENABLED' : 'OFF'}
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {supportsIdempotency && (
+              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-slate-900 text-[11px]">Idempotency Key</div>
+                  <div className="text-[10px] text-slate-500">
+                    Deduplicates retried payments/writes
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConfig('idempotencyKey', !selectedNode.idempotencyKey)}
+                  className={`px-2.5 py-1.5 rounded-lg border-2 font-mono text-[10px] font-bold shrink-0 ${
+                    selectedNode.idempotencyKey
+                      ? 'bg-emerald-600 text-white border-emerald-800'
+                      : 'bg-slate-200 text-slate-700 border-slate-300'
+                  }`}
+                >
+                  {selectedNode.idempotencyKey ? 'KEY ON' : 'KEY OFF'}
+                </button>
               </div>
             )}
 

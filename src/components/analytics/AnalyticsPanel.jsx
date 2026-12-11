@@ -255,6 +255,58 @@ export function AnalyticsPanel({
                 </p>
               </div>
             )}
+
+            <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900">Goodput &amp; Retry Flow</span>
+                {metrics?.circuitBreakerState && metrics.circuitBreakerState !== 'CLOSED' && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-800 font-mono text-[9px] font-bold">
+                    BREAKER {metrics.circuitBreakerState}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                <div className="p-2 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                  <span className="text-[9px] text-slate-500 block">GOODPUT</span>
+                  <span className="font-bold text-emerald-700">
+                    {(metrics?.goodput ?? mission?.targetRps ?? 0).toLocaleString()}/s
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                  <span className="text-[9px] text-slate-500 block">SUCCESS RATE</span>
+                  <span className={`font-bold ${(metrics?.successRate ?? 1) < 0.9 ? 'text-rose-600' : 'text-slate-900'}`}>
+                    {Math.round((metrics?.successRate ?? 1) * 100)}%
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                  <span className="text-[9px] text-slate-500 block">ATTEMPTS</span>
+                  <span className={`font-bold ${(metrics?.attemptMultiplier ?? 1) > 1.2 ? 'text-rose-600' : 'text-slate-800'}`}>
+                    {(metrics?.attemptMultiplier ?? 1).toFixed(2)}× ({(metrics?.totalAttemptsRps ?? mission?.targetRps ?? 0).toLocaleString()}/s)
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                  <span className="text-[9px] text-slate-500 block">TIMEOUT / RETRIES</span>
+                  <span className="font-bold text-slate-800">
+                    {metrics?.timeoutMs ?? 2000}ms · {metrics?.maxRetries ?? 0}×
+                  </span>
+                </div>
+              </div>
+              {((metrics?.shedRps || 0) > 0 || (metrics?.rejectedByBreakerRps || 0) > 0 || (metrics?.duplicateCharges || 0) > 0) && (
+                <div className="text-[10px] font-mono space-y-0.5 pt-1 border-t border-slate-200">
+                  {(metrics?.shedRps || 0) > 0 && (
+                    <div className="text-amber-700">Load shed at door: {metrics.shedRps.toLocaleString()}/s</div>
+                  )}
+                  {(metrics?.rejectedByBreakerRps || 0) > 0 && (
+                    <div className="text-amber-700">Breaker rejected: {metrics.rejectedByBreakerRps.toLocaleString()}/s</div>
+                  )}
+                  {(metrics?.duplicateCharges || 0) > 0 && (
+                    <div className="text-rose-600 font-bold">
+                      Duplicate charges: {metrics.duplicateCharges.toLocaleString()}/s (missing Idempotency Key!)
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

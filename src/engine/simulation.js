@@ -17,6 +17,7 @@ import {
 import { computeStorageCapacities, finalizeStorageMetrics } from './storage';
 import { computeQueueBatchAllocation, stepQueueNode } from './queue';
 import { evaluateChaosSpof, computeLatencyMs, computeErrorRate, buildNodeStatusMap } from './metrics';
+import { extractRetryPolicy, evaluateTimeoutAndRetries } from './retries';
 
 /**
  * Pure discrete-time simulation step.
@@ -229,6 +230,7 @@ export function step(state = null, inputs = {}, dt = 1) {
   let peakServerLoad = 0;
   let readsToDatabase = 0;
   let writesToDatabase = 0;
+  let totalEffectiveComputeCapacity = 0;
   let effectiveCacheHitWeightedSum = 0;
   let totalReadIntoCacheOrCompute = 0;
   let queueBacklogPeak = 0;
@@ -508,6 +510,7 @@ export function step(state = null, inputs = {}, dt = 1) {
 
       const weightedBotCompute = flow.bot * 2.0;
       const computeWork = Math.max(0, totalIn - objOffloadedHere + (weightedBotCompute - flow.bot));
+      totalEffectiveComputeCapacity += effCap;
       const ratio = effCap > 0 ? computeWork / effCap : 999;
       perNodeLoadRatio[id] = ratio;
       peakServerLoad = Math.max(peakServerLoad, ratio);
@@ -744,11 +747,62 @@ export function step(state = null, inputs = {}, dt = 1) {
       ? effectiveCacheHitWeightedSum / totalReadIntoCacheOrCompute
       : 0;
 
-  const serverLoad = computeNodes.length > 0 ? peakServerLoad : 999;
-  const readLoad = dbReadCapacity > 0 ? readsToDatabase / dbReadCapacity : 999;
-  const writeLoad = dbWriteCapacity > 0 ? writesToDatabase / dbWriteCapacity : 999;
-  const dbLoad = storageNodes.length > 0 ? Math.max(readLoad, writeLoad) : 999;
+  const baseServerLoad = computeNodes.length > 0 ? peakServerLoad : 999;
+  const baseReadLoad = dbReadCapacity > 0 ? readsToDatabase / dbReadCapacity : 999;
+  const baseWriteLoad = dbWriteCapacity > 0 ? writesToDatabase / dbWriteCapacity : 999;
+  const baseDbLoad = storageNodes.length > 0 ? Math.max(baseReadLoad, baseWriteLoad) : 999;
   const lbLoad = routingNodes.length > 0 ? peakLbLoad : 0;
+
+  const retryPolicy = extractRetryPolicy(activeNodes);
+  const dbAttemptCap =
+    storageNodes.length > 0 && baseDbLoad > 0 && baseDbLoad < 999 && netIncomingRps > 0
+      ? netIncomingRps / baseDbLoad
+      : dbReadCapacity + dbWriteCapacity;
+
+  const retryOutcome =
+    computeNodes.length > 0 && storageNodes.length > 0 && !anyComputeMissingStorage
+      ? evaluateTimeoutAndRetries({
+          prevState: state,
+          policy: retryPolicy,
+          userRps: netIncomingRps,
+          writeRps: writesToDatabase,
+          computeCap: totalEffectiveComputeCapacity,
+          dbAttemptCap,
+          faults: inputs.faults,
+          dt: nextTickStep,
+          requiresStrongConsistency
+        })
+      : evaluateTimeoutAndRetries({
+          prevState: state,
+          policy: retryPolicy,
+          userRps: 0,
+          writeRps: 0,
+          computeCap: 1,
+          dbAttemptCap: 1,
+          faults: inputs.faults,
+          dt: nextTickStep,
+          requiresStrongConsistency
+        });
+
+  if (retryOutcome.active) {
+    computeNodes.forEach(n => {
+      if (perNodeLoadRatio[n.id] !== undefined) {
+        perNodeLoadRatio[n.id] *= retryOutcome.effectiveComputeRpsScale;
+      }
+    });
+    storageNodes.forEach(n => {
+      if (perNodeLoadRatio[n.id] !== undefined) {
+        perNodeLoadRatio[n.id] *= retryOutcome.effectiveDbRpsScale;
+      }
+    });
+    retryOutcome.configErrors.forEach(err => configErrors.push(err));
+  }
+
+  const serverLoad =
+    computeNodes.length > 0 ? baseServerLoad * retryOutcome.effectiveComputeRpsScale : 999;
+  const readLoad = baseReadLoad * retryOutcome.effectiveDbRpsScale;
+  const writeLoad = baseWriteLoad * retryOutcome.effectiveDbRpsScale;
+  const dbLoad = storageNodes.length > 0 ? Math.max(readLoad, writeLoad) : 999;
 
   const chaosSpofFailed = evaluateChaosSpof({
     chaosVictimId,
@@ -775,7 +829,7 @@ export function step(state = null, inputs = {}, dt = 1) {
     chaosSpofFailed ||
     configErrors.length > 0;
 
-  const latencyMs = computeLatencyMs({
+  const baseLatencyMs = computeLatencyMs({
     serverLoad,
     dbLoad,
     maxQueueIngestRatio,
@@ -787,7 +841,16 @@ export function step(state = null, inputs = {}, dt = 1) {
     eventualLatencySave: maxEventualConsistencyLatencySave
   });
 
-  const errorRate = computeErrorRate({
+  const latencyMs =
+    !computeNodes.length || !storageNodes.length || anyComputeMissingStorage
+      ? 999
+      : retryOutcome.circuitBreakerState === 'OPEN'
+        ? 8
+        : retryOutcome.active
+          ? Math.max(baseLatencyMs, retryOutcome.attemptLatencyMs)
+          : baseLatencyMs;
+
+  const baseErrorRate = computeErrorRate({
     targetRps,
     serverLoad,
     dbLoad,
@@ -799,6 +862,10 @@ export function step(state = null, inputs = {}, dt = 1) {
     wiredGroupCount: wiredGroups.length,
     hasCycle
   });
+
+  const errorRate = retryOutcome.active
+    ? Math.max(baseErrorRate, 1 - retryOutcome.successRate)
+    : baseErrorRate;
 
   const nodeStatus = buildNodeStatusMap({
     nodes,
@@ -823,8 +890,17 @@ export function step(state = null, inputs = {}, dt = 1) {
     queueDepths: nextQueueDepths,
     droppedWrites: totalDroppedWrites,
     replicationLagMs,
-    elapsedSec: (state?.elapsedSec || 0) + nextTickStep
+    elapsedSec: (state?.elapsedSec || 0) + nextTickStep,
+    retryState: retryOutcome.nextRetryState
   };
+
+  const successRate =
+    computeNodes.length === 0 || storageNodes.length === 0 || anyComputeMissingStorage
+      ? 0
+      : Number((1 - errorRate).toFixed(4));
+  const goodput = Math.round(
+    retryOutcome.active ? Math.min(retryOutcome.goodput, targetRps * successRate) : targetRps * successRate
+  );
 
   return {
     state: nextState,
@@ -840,6 +916,22 @@ export function step(state = null, inputs = {}, dt = 1) {
       lbLoad,
       latencyMs,
       errorRate,
+      successRate,
+      goodput,
+      timeoutMs: retryOutcome.timeoutMs,
+      maxRetries: retryOutcome.maxRetries,
+      attemptMultiplier: retryOutcome.attemptMultiplier,
+      totalAttemptsRps: retryOutcome.active
+        ? retryOutcome.totalAttemptsRps
+        : Math.round(netIncomingRps),
+      timeoutRate: retryOutcome.timeoutRate,
+      shedRps: retryOutcome.shedRps,
+      rejectedByBreakerRps: retryOutcome.rejectedByBreakerRps,
+      duplicateCharges: retryOutcome.duplicateCharges,
+      cumulativeDuplicateCharges: Math.round(
+        retryOutcome.nextRetryState?.duplicateChargesTotal || 0
+      ),
+      circuitBreakerState: retryOutcome.circuitBreakerState,
       cacheHitRate,
       botFiltered,
       staticOffloaded,

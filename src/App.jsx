@@ -5,7 +5,12 @@ import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
 import { buildAutoConnections } from './engine/graph';
-import { createLiveSession, stepLiveSession, triggerLiveSpike } from './engine/liveSession';
+import {
+  createLiveSession,
+  stepLiveSession,
+  triggerLiveSpike,
+  triggerLiveSlowdown
+} from './engine/liveSession';
 import { runSiegeEvaluation } from './engine/judge';
 import { sfx } from './engine/audioManager';
 import { Header } from './components/layout/Header';
@@ -361,6 +366,10 @@ export default function App() {
     setLiveSession(prev => triggerLiveSpike(prev, mission));
   };
 
+  const handleTriggerLiveSlowdown = () => {
+    setLiveSession(prev => triggerLiveSlowdown(prev, 3, 350));
+  };
+
   const handleResetLive = () => {
     setLiveSession(createLiveSession(mission));
   };
@@ -651,6 +660,7 @@ export default function App() {
         onStepOnce={handleStepLiveOnce}
         onToggleSpeed={handleToggleLiveSpeed}
         onTriggerSpike={handleTriggerLiveSpike}
+        onTriggerSlowdown={handleTriggerLiveSlowdown}
         onResetLive={handleResetLive}
       />
 

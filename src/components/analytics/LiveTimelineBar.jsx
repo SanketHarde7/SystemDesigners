@@ -7,7 +7,8 @@ import {
   Zap,
   ChevronUp,
   ChevronDown,
-  Activity
+  Activity,
+  Turtle
 } from 'lucide-react';
 
 function MiniTimelineChart({
@@ -137,6 +138,7 @@ export function LiveTimelineBar({
   onStepOnce,
   onToggleSpeed,
   onTriggerSpike,
+  onTriggerSlowdown,
   onResetLive
 }) {
   const [expanded, setExpanded] = useState(() =>
@@ -173,6 +175,7 @@ export function LiveTimelineBar({
 
   const errPct = Math.round((latest.errorRate || 0) * 1000) / 10;
   const spikeActive = liveSession.spikeRemainingSec > 0;
+  const slowdownActive = (liveSession.slowdownRemainingSec || 0) > 0;
   const spikeMult = liveSession.spikeMult || mission?.burstMult || 1.85;
 
   return (
@@ -245,6 +248,26 @@ export function LiveTimelineBar({
             </span>
           </button>
 
+          {onTriggerSlowdown && (
+            <button
+              type="button"
+              onClick={onTriggerSlowdown}
+              title="Inject a temporary 3s database slowdown (350ms) to test timeouts and retries"
+              className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
+                slowdownActive
+                  ? 'bg-amber-600 border-amber-800 text-white animate-pulse'
+                  : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
+              }`}
+            >
+              <Turtle className="w-3 h-3" />
+              <span>
+                {slowdownActive
+                  ? `Slow DB ${Math.ceil(liveSession.slowdownRemainingSec)}s`
+                  : 'Slow DB'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onResetLive}
@@ -266,6 +289,17 @@ export function LiveTimelineBar({
             <span className="px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 text-blue-700 font-bold">
               {latest.rps.toLocaleString()} req/s
             </span>
+            <span
+              className="px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 text-emerald-700 font-bold"
+              title="Useful completed requests/sec"
+            >
+              Good {(latest.goodput ?? latest.rps).toLocaleString()}/s
+            </span>
+            {(latest.attemptMultiplier || 1) > 1.05 && (
+              <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-800 font-bold">
+                {(latest.attemptMultiplier || 1).toFixed(1)}× att
+              </span>
+            )}
             <span
               className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
                 latest.latencyMs > 100 ? 'text-rose-600' : 'text-emerald-700'
