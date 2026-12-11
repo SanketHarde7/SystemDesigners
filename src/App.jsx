@@ -6,13 +6,14 @@ import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureS
 import { solveNetworkTopology } from './engine/simulation';
 import { inheritServiceRetryConfig } from './engine/retries';
 import { buildAutoConnections } from './engine/graph';
+import { findNonOverlappingPosition, computeTidyPositions } from './engine/layout';
 import {
   createLiveSession,
   stepLiveSession,
   triggerLiveSpike,
   triggerLiveSlowdown
 } from './engine/liveSession';
-import { runSiegeEvaluation } from './engine/judge';
+import { runSiegeEvaluation, simulateIncidentTimeline } from './engine/judge';
 import { sfx } from './engine/audioManager';
 import { Header } from './components/layout/Header';
 import { CanvasGrid } from './components/battlefield/CanvasGrid';
@@ -108,6 +109,8 @@ export default function App() {
   const [revealedHintsCount, setRevealedHintsCount] = useState(0);
   const [incidentActions, setIncidentActions] = useState([]);
   const [incidentNotice, setIncidentNotice] = useState('');
+  const [incidentReplayIdx, setIncidentReplayIdx] = useState(0);
+  const [isReplayPlaying, setIsReplayPlaying] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [liveSession, setLiveSession] = useState(() => createLiveSession(mission));
   const liveInputsRef = useRef({ mission, nodes, connections });
@@ -169,7 +172,9 @@ export default function App() {
     setRevealedHintsCount(0);
     setIncidentActions([]);
     setIncidentNotice('');
-    setIsIncidentConsoleOpen(mission?.mode === 'INCIDENT');
+    setIsIncidentConsoleOpen(false);
+    setIncidentReplayIdx(0);
+    setIsReplayPlaying(mission?.mode === 'INCIDENT');
     const missionUnlocks =
       mission?.unlockedAtStart ||
       (mission?.mode === 'INCIDENT'
@@ -194,6 +199,9 @@ export default function App() {
     return Object.values(bestStarsByMission).reduce((sum, s) => sum + s, 0);
   }, [bestStarsByMission]);
 
+  const isIncidentMode = mission?.mode === 'INCIDENT';
+  const maxIncidentActions = mission?.maxActions ?? 4;
+
   const metrics = useMemo(() => {
     return solveNetworkTopology({
       nodes,
@@ -204,6 +212,11 @@ export default function App() {
     });
   }, [nodes, connections, mission]);
 
+  const incidentTimeline = useMemo(
+    () => (isIncidentMode ? simulateIncidentTimeline({ mission, nodes, connections }) : null),
+    [isIncidentMode, mission, nodes, connections]
+  );
+
   const activeMetrics = useMemo(() => {
     if ((liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.lastMetrics) {
       return {
@@ -212,8 +225,23 @@ export default function App() {
         totalPower: metrics.totalPower
       };
     }
+    if (isIncidentMode && incidentTimeline?.keyframes?.[incidentReplayIdx]?.frame?.metrics) {
+      return {
+        ...incidentTimeline.keyframes[incidentReplayIdx].frame.metrics,
+        totalCost: metrics.totalCost,
+        totalPower: metrics.totalPower
+      };
+    }
     return metrics;
-  }, [liveSession.isRunning, liveSession.simTimeSec, liveSession.lastMetrics, metrics]);
+  }, [
+    liveSession.isRunning,
+    liveSession.simTimeSec,
+    liveSession.lastMetrics,
+    isIncidentMode,
+    incidentTimeline,
+    incidentReplayIdx,
+    metrics
+  ]);
 
   const userRank = useMemo(() => {
     if (starsTotal >= 22) return { level: 5, title: 'Principal Architect' };
@@ -223,8 +251,13 @@ export default function App() {
     return { level: 1, title: 'Associate Architect' };
   }, [starsTotal]);
 
-  const isIncidentMode = mission?.mode === 'INCIDENT';
-  const maxIncidentActions = mission?.maxActions ?? 4;
+  useEffect(() => {
+    if (!isIncidentMode || !isReplayPlaying || liveSession.isRunning || isSiegeRunning) return;
+    const timer = setInterval(() => {
+      setIncidentReplayIdx(prev => (prev + 1) % 4);
+    }, 1800);
+    return () => clearInterval(timer);
+  }, [isIncidentMode, isReplayPlaying, liveSession.isRunning, isSiegeRunning]);
 
   const tryRecordIncidentAction = (label) => {
     if (!isIncidentMode) return true;
@@ -463,12 +496,13 @@ export default function App() {
       weaponType
     );
 
-    const center = viewportCenterRef.current ? viewportCenterRef.current() : { x: 450, y: 240 };
-    const baseX = center.x - 96;
-    const baseY = center.y - 58;
-    const nearby = nodes.filter(n => Math.abs(n.x - baseX) < 120 && Math.abs(n.y - baseY) < 120).length;
-    const targetX = Math.round(baseX + (nearby % 3) * 28);
-    const targetY = Math.round(baseY + (nearby % 3) * 28);
+    const center = viewportCenterRef.current ? viewportCenterRef.current() : { x: 485, y: 240 };
+    const { x: targetX, y: targetY } = findNonOverlappingPosition({
+      weaponType,
+      existingNodes: nodes,
+      ingressPos,
+      preferredCenter: center
+    });
 
     const newId = `${weaponType.toLowerCase()}-${Date.now().toString().slice(-4)}`;
     const newNode = {
@@ -499,29 +533,9 @@ export default function App() {
   // Auto-arranges nodes cleanly Left-to-Right across active stages on the open whiteboard
   const handleTidyLayout = () => {
     sfx.playTurretUpgrade();
-    setIngressPos({ x: 16, y: 185 });
-    const activeStages = ARCHITECTURE_STAGES.filter(st =>
-      nodes.some(n => getComponentMeta(n.type).stage === st.id)
-    );
-    const updatedPositions = {};
-    const CENTER_Y = 185;
-    const X_START = 205;
-    const X_STEP = 250;
-    const Y_GAP = 148;
-
-    activeStages.forEach((st, colIdx) => {
-      const stageNodes = nodes.filter(n => getComponentMeta(n.type).stage === st.id);
-      const colX = X_START + colIdx * X_STEP;
-      const totalHeight = (stageNodes.length - 1) * Y_GAP;
-      const startY = Math.max(55, CENTER_Y - totalHeight / 2);
-
-      stageNodes.forEach((n, rowIdx) => {
-        updatedPositions[n.id] = {
-          x: colX,
-          y: Math.round(startY + rowIdx * Y_GAP)
-        };
-      });
-    });
+    const cleanIngress = { x: 16, y: 185 };
+    setIngressPos(cleanIngress);
+    const updatedPositions = computeTidyPositions(nodes, cleanIngress);
 
     setNodes(prev =>
       prev.map(n => (updatedPositions[n.id] ? { ...n, ...updatedPositions[n.id] } : n))
@@ -548,11 +562,8 @@ export default function App() {
   };
 
   const handleInitiateSiege = async () => {
-    if (isIncidentMode && (selectedPredictionIdx === null || selectedPredictionIdx === undefined)) {
-      setIsIncidentConsoleOpen(true);
-      return;
-    }
     setIsIncidentConsoleOpen(false);
+    setIsReplayPlaying(false);
     setLiveSession(prev => (prev.isRunning ? { ...prev, isRunning: false } : prev));
     setIsSiegeRunning(true);
     sfx.playLaserShot();
@@ -705,6 +716,14 @@ export default function App() {
             const total = mission?.progressiveHints?.length || 0;
             setRevealedHintsCount(c => Math.min(total, c + 1));
           }}
+          incidentReplayKeyframes={incidentTimeline?.keyframes || []}
+          incidentReplayIdx={incidentReplayIdx}
+          isReplayPlaying={isReplayPlaying}
+          onSelectReplayStep={(idx) => {
+            setIsReplayPlaying(false);
+            setIncidentReplayIdx(idx);
+          }}
+          onToggleReplayPlay={() => setIsReplayPlaying(v => !v)}
         />
 
         {showInspectorDrawer && (

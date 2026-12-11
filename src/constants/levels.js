@@ -73,8 +73,8 @@ export const MISSIONS = [
       goal: 'Upgrade your Relational Database to Tier 2 (raising Primary write capacity to 1,500 RPS alongside Read Replicas), and either deploy a Load Balancer wired to 2x-3x Stateless EC2 instances OR upgrade EC2 to Tier 3.'
     },
     initialNodes: [
-      { id: 'srv-1', type: 'SERVER', tier: 2, count: 1, stateful: false, x: 350, y: 180 },
-      { id: 'db-1', type: 'DATABASE', tier: 1, count: 1, stateful: true, consistencyMode: 'STRONG', x: 600, y: 180 }
+      { id: 'srv-1', type: 'SERVER', tier: 2, count: 1, stateful: false, x: 240, y: 185 },
+      { id: 'db-1', type: 'DATABASE', tier: 1, count: 1, stateful: true, consistencyMode: 'STRONG', x: 520, y: 185 }
     ],
     initialConnections: [
       { from: 'srv-1', to: 'db-1' }
@@ -125,9 +125,9 @@ export const MISSIONS = [
       goal: 'Deploy an In-Memory Redis Cache, wire `EC2 -> Redis Cache`, and configure its tier/eviction policy to offload repetitive reads (or scale your Database & Compute layers).'
     },
     initialNodes: [
-      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 1, stateful: false, routingAlgo: 'LEAST_CONN', x: 190, y: 180 },
-      { id: 'srv-1', type: 'SERVER', tier: 2, count: 4, stateful: false, x: 420, y: 180 },
-      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 670, y: 230 }
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 1, stateful: false, routingAlgo: 'LEAST_CONN', x: 220, y: 185 },
+      { id: 'srv-1', type: 'SERVER', tier: 2, count: 4, stateful: false, x: 485, y: 185 },
+      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 750, y: 185 }
     ],
     initialConnections: [
       { from: 'lb-1', to: 'srv-1' },
@@ -180,10 +180,10 @@ export const MISSIONS = [
       goal: 'Ensure Load Balancer has `2x+` replicas, Database is upgraded to Tier 3 (`Multi-AZ Cluster` for 3,800 write RPS + auto-failover), and Compute has enough headroom for 12,825 RPS.'
     },
     initialNodes: [
-      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 1, stateful: false, routingAlgo: 'LEAST_CONN', x: 180, y: 180 },
-      { id: 'srv-1', type: 'SERVER', tier: 3, count: 2, stateful: false, x: 420, y: 180 },
-      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 670, y: 100 },
-      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 670, y: 250 }
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 1, stateful: false, routingAlgo: 'LEAST_CONN', x: 220, y: 185 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 2, stateful: false, x: 485, y: 185 },
+      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 750, y: 100 },
+      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 750, y: 270 }
     ],
     initialConnections: [
       { from: 'lb-1', to: 'srv-1' },
@@ -240,10 +240,10 @@ export const MISSIONS = [
       goal: 'Deploy an Event Streaming Queue (Kafka/SQS), wire `EC2 -> Queue -> Database` (or `EC2 -> Queue -> Worker -> Database`), upgrade Queue to Tier 2 (`30,000` msg buffer), and keep Database on Strong ACID Consistency.'
     },
     initialNodes: [
-      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 160, y: 180 },
-      { id: 'srv-1', type: 'SERVER', tier: 3, count: 4, stateful: false, x: 380, y: 180 },
-      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 640, y: 85 },
-      { id: 'db-1', type: 'DATABASE', tier: 3, count: 1, stateful: true, consistencyMode: 'STRONG', x: 640, y: 260 }
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 220, y: 185 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 4, stateful: false, x: 485, y: 185 },
+      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 750, y: 100 },
+      { id: 'db-1', type: 'DATABASE', tier: 3, count: 1, stateful: true, consistencyMode: 'STRONG', x: 750, y: 270 }
     ],
     initialConnections: [
       { from: 'lb-1', to: 'srv-1' },
@@ -296,10 +296,10 @@ export const MISSIONS = [
       goal: 'Deploy a "WAF & Rate Limiter" at the perimeter (`WAF -> Load Balancer -> EC2`) and upgrade it to drop 92%-99% of bots, OR scale out Compute/Lambda.'
     },
     initialNodes: [
-      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 250, y: 180 },
-      { id: 'srv-1', type: 'SERVER', tier: 3, count: 3, stateful: false, x: 470, y: 180 },
-      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 700, y: 100 },
-      { id: 'db-1', type: 'DATABASE', tier: 3, count: 1, stateful: true, consistencyMode: 'STRONG', x: 700, y: 250 }
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 220, y: 185 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 3, stateful: false, x: 485, y: 185 },
+      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 750, y: 100 },
+      { id: 'db-1', type: 'DATABASE', tier: 3, count: 1, stateful: true, consistencyMode: 'STRONG', x: 750, y: 270 }
     ],
     initialConnections: [
       { from: 'lb-1', to: 'srv-1' },
@@ -352,10 +352,10 @@ export const MISSIONS = [
       goal: 'Replace your single-master SQL node with a horizontally partitioned "Sharded NoSQL Cluster" (DynamoDB / Cassandra) upgraded to Tier 2 (or add shards; queues alone overflow under sustained overload!).'
     },
     initialNodes: [
-      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 3, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 170, y: 180 },
-      { id: 'srv-1', type: 'SERVER', tier: 3, count: 5, stateful: false, x: 400, y: 180 },
-      { id: 'cache-1', type: 'CACHE', tier: 3, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 650, y: 95 },
-      { id: 'db-1', type: 'DATABASE', tier: 3, count: 1, stateful: true, consistencyMode: 'STRONG', x: 650, y: 260 }
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 3, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 220, y: 185 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 5, stateful: false, x: 485, y: 185 },
+      { id: 'cache-1', type: 'CACHE', tier: 3, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 750, y: 100 },
+      { id: 'db-1', type: 'DATABASE', tier: 3, count: 1, stateful: true, consistencyMode: 'STRONG', x: 750, y: 270 }
     ],
     initialConnections: [
       { from: 'lb-1', to: 'srv-1' },
@@ -415,13 +415,13 @@ export const MISSIONS = [
       goal: 'Scale compute (`3x-4x+` EC2 or add Serverless Lambda / S3 Object Storage) and fine-tune component configurations so all layers survive Wave 2 peak and Wave 3 Chaos failover.'
     },
     initialNodes: [
-      { id: 'cdn-1', type: 'CDN', tier: 2, count: 1, stateful: false, x: 160, y: 95 },
-      { id: 'fw-1', type: 'FIREWALL', tier: 2, count: 1, stateful: false, x: 160, y: 255 },
-      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 3, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 360, y: 175 },
-      { id: 'srv-1', type: 'SERVER', tier: 3, count: 2, stateful: false, x: 560, y: 175 },
-      { id: 'cache-1', type: 'CACHE', tier: 3, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 770, y: 80 },
-      { id: 'queue-1', type: 'MESSAGE_QUEUE', tier: 2, count: 1, stateful: true, deliveryGuarantee: 'AT_LEAST_ONCE', x: 770, y: 270 },
-      { id: 'shard-1', type: 'SHARD_DB', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 960, y: 175 }
+      { id: 'cdn-1', type: 'CDN', tier: 2, count: 1, stateful: false, x: 220, y: 100 },
+      { id: 'fw-1', type: 'FIREWALL', tier: 2, count: 1, stateful: false, x: 220, y: 270 },
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 3, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 485, y: 185 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 2, stateful: false, x: 750, y: 185 },
+      { id: 'cache-1', type: 'CACHE', tier: 3, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 1015, y: 100 },
+      { id: 'queue-1', type: 'MESSAGE_QUEUE', tier: 2, count: 1, stateful: true, deliveryGuarantee: 'AT_LEAST_ONCE', x: 1015, y: 270 },
+      { id: 'shard-1', type: 'SHARD_DB', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 1280, y: 185 }
     ],
     initialConnections: [
       { from: 'cdn-1', to: 'lb-1' },
@@ -509,7 +509,7 @@ export const MISSIONS = [
       'To protect the DB AND keep users served during a 350ms lag (3 stars), ensure enough timeout headroom AND Server connection/Cache capacity (in-flight = rps x latency) along with a retry safeguard (Backoff+Jitter, Retry Budget, Breaker, or Load Shedding).'
     ],
     initialNodes: [
-      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 180, y: 185 },
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 220, y: 185 },
       {
         id: 'srv-1',
         type: 'SERVER',
@@ -523,10 +523,10 @@ export const MISSIONS = [
         circuitBreaker: false,
         loadShedding: false,
         idempotencyKey: true,
-        x: 440,
+        x: 485,
         y: 185
       },
-      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 700, y: 185 }
+      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 750, y: 185 }
     ],
     initialConnections: [
       { from: 'lb-1', to: 'srv-1' },

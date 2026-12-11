@@ -80,23 +80,46 @@ export function ConnectionLines({
     const profile = trafficProfile || { read: 0.7, write: 0.3, static: 0, bot: 0 };
 
     if (hasGraphMetrics && (!edgeData || edgeData.rps <= 0)) {
-      if (metrics?.circuitBreakerState === 'OPEN') {
+      if (edgeData?.circuitBreakerBlocked || metrics?.circuitBreakerState === 'OPEN') {
         return {
           label: '0/s breaker',
           color: '#D97706',
-          markerId: 'arrow-amber'
+          markerId: 'arrow-amber',
+          rps: 0,
+          failedRps: 0,
+          retryRps: 0,
+          attemptMultiplier: 1,
+          shedRps: edgeData?.shedRps || 0,
+          circuitBreakerBlocked: true
         };
       }
       return {
         label: '0/s idle',
         color: '#E11D48',
-        markerId: 'arrow-rose'
+        markerId: 'arrow-rose',
+        rps: 0,
+        failedRps: 0,
+        retryRps: 0,
+        attemptMultiplier: 1,
+        shedRps: edgeData?.shedRps || 0,
+        circuitBreakerBlocked: false
       };
     }
+
+    const commonMeta = {
+      rps: edgeData?.rps ?? netRps,
+      failedRps: edgeData?.failedRps || 0,
+      retryRps: edgeData?.retryRps || 0,
+      attemptMultiplier: edgeData?.attemptMultiplier || 1,
+      shedRps: edgeData?.shedRps || 0,
+      rejectedByBreakerRps: edgeData?.rejectedByBreakerRps || 0,
+      circuitBreakerBlocked: Boolean(edgeData?.circuitBreakerBlocked)
+    };
 
     if (target.type === 'CACHE' || target.type === 'SEARCH_ENGINE') {
       const cacheRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.read || 0.7));
       return {
+        ...commonMeta,
         label: `${formatCompactRps(cacheRps)} · ${Math.round(hitRate * 100)}% hit`,
         color: '#D97706',
         markerId: 'arrow-amber'
@@ -107,6 +130,7 @@ export function ConnectionLines({
       const qRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.write || 0.3));
       const suffix = target.type === 'MESSAGE_QUEUE' ? 'enq' : 'drain';
       return {
+        ...commonMeta,
         label: `${formatCompactRps(qRps)} ${suffix}`,
         color: '#7C3AED',
         markerId: 'arrow-violet'
@@ -118,6 +142,7 @@ export function ConnectionLines({
       const writeRps = netRps * (profile.write || 0.3);
       const dbTotal = Math.round(edgeData ? edgeData.rps : readMissRps + writeRps);
       return {
+        ...commonMeta,
         label: `${formatCompactRps(dbTotal)} db`,
         color: '#2563EB',
         markerId: 'arrow-blue'
@@ -127,6 +152,7 @@ export function ConnectionLines({
     if (source.type === 'CDN' || target.type === 'OBJECT_STORAGE') {
       const edgeRps = Math.round(edgeData ? edgeData.rps : metrics?.staticOffloaded || netRps * 0.25);
       return {
+        ...commonMeta,
         label: `${formatCompactRps(edgeRps)} edge`,
         color: '#0284C7',
         markerId: 'arrow-sky'
@@ -136,6 +162,7 @@ export function ConnectionLines({
     if (source.type === 'FIREWALL') {
       const cleanRps = Math.round(edgeData ? edgeData.rps : netRps);
       return {
+        ...commonMeta,
         label: `${formatCompactRps(cleanRps)} clean`,
         color: '#059669',
         markerId: 'arrow-green'
@@ -143,10 +170,120 @@ export function ConnectionLines({
     }
 
     return {
+      ...commonMeta,
       label: formatCompactRps(Math.round(edgeData ? edgeData.rps : netRps)),
       color: '#4F46E5',
       markerId: 'arrow-indigo'
     };
+  };
+
+  // Renders real-engine-driven moving dots along Bezier paths (normal, failed red, retry spawns, shed bounces)
+  const renderWireDots = ({ keyPrefix, pathD, x2, y2, telemetry, animSpeedFactor = 1 }) => {
+    const rps = telemetry?.rps || 0;
+    const failedRps = telemetry?.failedRps || 0;
+    const attemptMult = telemetry?.attemptMultiplier || 1;
+    const shedRps = telemetry?.shedRps || 0;
+    const breakerBlocked = Boolean(telemetry?.circuitBreakerBlocked);
+    const totalOffered = Math.max(1, rps + shedRps);
+    const failFraction = Math.min(1, failedRps / Math.max(1, rps));
+
+    if (breakerBlocked) {
+      // Breaker open: traffic stops at entry switch and bounces back
+      const rejPath = `M ${x2 - 42} ${y2} Q ${x2 - 14} ${y2} ${x2 - 26} ${y2 - 28}`;
+      return (
+        <g data-wire-breaker="OPEN">
+          <circle r="3.8" fill="#D97706" stroke="#78350F" strokeWidth="1" data-dot-kind="breaker-bounce">
+            <animateMotion dur="0.9s" repeatCount="indefinite" path={rejPath} />
+          </circle>
+        </g>
+      );
+    }
+
+    if (rps <= 0 && shedRps <= 0) return null;
+
+    const baseDotsCount = failFraction >= 0.85 ? 2 : 3;
+    const failDotsCount =
+      failedRps > 0 ? Math.min(baseDotsCount, Math.max(1, Math.round(failFraction * baseDotsCount))) : 0;
+    const okDotsCount = Math.max(0, baseDotsCount - failDotsCount);
+    const retryDotsCount =
+      attemptMult > 1.05 ? Math.min(6, Math.max(1, Math.round((attemptMult - 1) * 2))) : 0;
+    const shedDotsCount =
+      shedRps > 0 ? Math.min(3, Math.max(1, Math.round((shedRps / totalOffered) * 4))) : 0;
+
+    const baseDur = (1.5 / animSpeedFactor).toFixed(2);
+    const retryDur = (1.0 / animSpeedFactor).toFixed(2);
+    const bouncePath = `M ${x2 - 48} ${y2} Q ${x2 - 12} ${y2} ${x2 - 28} ${y2 + 34}`;
+
+    return (
+      <g>
+        {Array.from({ length: okDotsCount }).map((_, i) => (
+          <circle
+            key={`${keyPrefix}-ok-${i}`}
+            r="3.2"
+            fill={telemetry.color || '#2563EB'}
+            data-dot-kind="request"
+          >
+            <animateMotion
+              dur={`${baseDur}s`}
+              begin={`${((i / Math.max(1, baseDotsCount)) * Number(baseDur)).toFixed(2)}s`}
+              repeatCount="indefinite"
+              path={pathD}
+            />
+          </circle>
+        ))}
+        {Array.from({ length: failDotsCount }).map((_, i) => (
+          <circle
+            key={`${keyPrefix}-fail-${i}`}
+            r="3.8"
+            fill="#E11D48"
+            stroke="#FFF1F2"
+            strokeWidth="0.9"
+            data-dot-kind="failed"
+          >
+            <animateMotion
+              dur={`${baseDur}s`}
+              begin={`${(((okDotsCount + i) / Math.max(1, baseDotsCount)) * Number(baseDur)).toFixed(2)}s`}
+              repeatCount="indefinite"
+              path={pathD}
+            />
+          </circle>
+        ))}
+        {Array.from({ length: retryDotsCount }).map((_, i) => (
+          <circle
+            key={`${keyPrefix}-retry-${i}`}
+            r="3.4"
+            fill="#F97316"
+            stroke="#991B1B"
+            strokeWidth="1"
+            data-dot-kind="retry"
+          >
+            <animateMotion
+              dur={`${retryDur}s`}
+              begin={`${((i / Math.max(1, retryDotsCount)) * Number(retryDur)).toFixed(2)}s`}
+              repeatCount="indefinite"
+              path={pathD}
+            />
+          </circle>
+        ))}
+        {Array.from({ length: shedDotsCount }).map((_, i) => (
+          <circle
+            key={`${keyPrefix}-shed-${i}`}
+            r="3.5"
+            fill="#F59E0B"
+            stroke="#991B1B"
+            strokeWidth="1"
+            data-dot-kind="shed"
+          >
+            <animateMotion
+              dur="0.85s"
+              begin={`${(i * 0.26).toFixed(2)}s`}
+              repeatCount="indefinite"
+              path={bouncePath}
+            />
+          </circle>
+        ))}
+      </g>
+    );
   };
 
   const showWires = renderLayer === 'all' || renderLayer === 'wires';
@@ -193,6 +330,16 @@ export function ConnectionLines({
           const hasBots = (trafficProfile?.bot || 0) > 0;
           const strokeColor = hasBots ? '#E11D48' : '#2563EB';
           const marker = hasBots ? 'url(#arrow-rose)' : 'url(#arrow-blue)';
+          const entryTelemetry = {
+            rps: metrics?.netIncomingRps || 0,
+            failedRps: metrics?.failedRps || 0,
+            attemptMultiplier: 1,
+            shedRps: target.type === 'SERVER' || target.type === 'LAMBDA' ? metrics?.shedRps || 0 : 0,
+            color: strokeColor,
+            circuitBreakerBlocked:
+              (target.type === 'SERVER' || target.type === 'LAMBDA') &&
+              metrics?.circuitBreakerState === 'OPEN'
+          };
 
           return (
             <g key={`ingress-wire-${target.id}-${i}`}>
@@ -206,6 +353,14 @@ export function ConnectionLines({
                 markerEnd={marker}
                 className={isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
               />
+              {renderWireDots({
+                keyPrefix: `ing-${target.id}`,
+                pathD: d,
+                x2,
+                y2,
+                telemetry: entryTelemetry,
+                animSpeedFactor: isSiegeRunning ? 1.4 : 1
+              })}
             </g>
           );
         })}
@@ -261,6 +416,15 @@ export function ConnectionLines({
                       isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'
                     } group-hover:stroke-rose-600 transition-colors`}
                   />
+
+                  {renderWireDots({
+                    keyPrefix: `${conn.from}-${conn.to}`,
+                    pathD: d,
+                    x2,
+                    y2,
+                    telemetry,
+                    animSpeedFactor: isSiegeRunning ? 1.4 : 1
+                  })}
                 </>
               )}
 

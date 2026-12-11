@@ -11,7 +11,9 @@ import {
   Maximize2,
   X,
   ChevronRight,
-  Crosshair
+  Crosshair,
+  Play,
+  Pause
 } from 'lucide-react';
 
 const MIN_ZOOM = 0.2;
@@ -46,6 +48,11 @@ export function CanvasGrid({
   incidentPredictionSelected = false,
   incidentRevealedHintsCount = 0,
   onRevealIncidentHint,
+  incidentReplayKeyframes = [],
+  incidentReplayIdx = 0,
+  isReplayPlaying = false,
+  onSelectReplayStep,
+  onToggleReplayPlay,
 }) {
   const containerRef = useRef(null);
   const draggingNodeRef = useRef(null);
@@ -151,11 +158,11 @@ export function CanvasGrid({
     const contentWidth = Math.max(300, maxX - minX);
     const contentHeight = Math.max(200, maxY - minY);
 
-    const availW = Math.max(200, rect.width - 110);
-    const availH = Math.max(200, rect.height - 150);
+    const availW = Math.max(200, rect.width - 120);
+    const availH = Math.max(200, rect.height - 175);
 
     const nextZoom = Math.min(
-      1.1,
+      1.05,
       Math.max(0.25, Number(Math.min(availW / contentWidth, availH / contentHeight).toFixed(2)))
     );
 
@@ -163,7 +170,7 @@ export function CanvasGrid({
     const centerY = (minY + maxY) / 2;
     const nextPan = {
       x: Math.round(rect.width / 2 - centerX * nextZoom),
-      y: Math.round(rect.height / 2 - centerY * nextZoom + 12)
+      y: Math.round(rect.height / 2 - centerY * nextZoom + 26)
     };
 
     zoomRef.current = nextZoom;
@@ -569,21 +576,8 @@ export function CanvasGrid({
                 : mission?.objective}
             </span>
 
-            {mission?.mode === 'INCIDENT' && (
+            {mission?.mode === 'INCIDENT' ? (
               <>
-                {onOpenIncidentConsole && (
-                  <button
-                    type="button"
-                    onClick={onOpenIncidentConsole}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
-                      incidentPredictionSelected
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-                        : 'bg-rose-600 border-rose-800 text-white hover:bg-rose-700'
-                    }`}
-                  >
-                    <span>{incidentPredictionSelected ? 'Logs & Predict ✓' : 'Logs & Predict'}</span>
-                  </button>
-                )}
                 <span
                   className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
                     incidentActionsUsed >= (incidentMaxActions ?? mission?.maxActions ?? 4)
@@ -592,27 +586,33 @@ export function CanvasGrid({
                   }`}
                   title="Topology and configuration edits allowed for this incident"
                 >
-                  Actions left: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
+                  Actions: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
                 </span>
+                {onOpenIncidentConsole && (
+                  <button
+                    type="button"
+                    onClick={onOpenIncidentConsole}
+                    className="px-2.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border border-slate-800 bg-white hover:bg-blue-50 text-slate-900 transition-colors"
+                  >
+                    <HelpCircle className="w-3 h-3 text-blue-600" />
+                    <span>Why?</span>
+                  </button>
+                )}
               </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowHints(v => !v)}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
+                  showHints
+                    ? 'bg-amber-500 border-amber-700 text-white'
+                    : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <HelpCircle className="w-3 h-3" />
+                <span>Hints</span>
+              </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => setShowHints(v => !v)}
-              className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
-                showHints
-                  ? 'bg-amber-500 border-amber-700 text-white'
-                  : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
-              }`}
-            >
-              <HelpCircle className="w-3 h-3" />
-              <span>
-                {mission?.mode === 'INCIDENT'
-                  ? `Hints (${incidentRevealedHintsCount}/${mission?.progressiveHints?.length || 0})`
-                  : 'Hints'}
-              </span>
-            </button>
 
             {activeAlerts.length > 0 && (
               <button
@@ -628,47 +628,68 @@ export function CanvasGrid({
             )}
           </div>
 
-          {showHints && mission?.mode === 'INCIDENT' && (
-            <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#FCD34D] space-y-2 max-w-xl">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">
-                  Progressive Investigation Hints (-{mission?.hintCost ?? 1} ★ per hint)
-                </span>
-                <div className="flex items-center gap-2">
-                  {onRevealIncidentHint && incidentRevealedHintsCount < (mission?.progressiveHints?.length || 0) && (
-                    <button
-                      type="button"
-                      onClick={onRevealIncidentHint}
-                      className="px-2 py-0.5 rounded bg-amber-300 hover:bg-amber-400 border border-slate-800 text-slate-900 text-[10px] font-bold"
-                    >
-                      Reveal Hint (-{mission?.hintCost ?? 1} ★)
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowHints(false)}
-                    className="text-slate-400 hover:text-slate-800"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-              {incidentRevealedHintsCount === 0 ? (
-                <p className="text-xs text-slate-600">
-                  No hints unlocked yet. Check Logs &amp; Predict before spending a star on hints.
-                </p>
-              ) : (
-                <div className="space-y-1.5">
-                  {(mission.progressiveHints || []).slice(0, incidentRevealedHintsCount).map((step, i) => (
-                    <div key={i} className="flex items-start gap-2 text-xs text-slate-700">
-                      <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                        {i + 1}
-                      </span>
-                      <span className="leading-snug">{step}</span>
-                    </div>
-                  ))}
-                </div>
+          {mission?.mode === 'INCIDENT' && incidentReplayKeyframes.length > 0 && (
+            <div
+              data-incident-replay="true"
+              className="px-3 py-2 rounded-xl bg-[#FAF8F4]/95 backdrop-blur-sm border-2 border-slate-800 shadow-[0_3px_0_#93C5FD] flex flex-wrap items-center gap-2.5"
+            >
+              {onToggleReplayPlay && (
+                <button
+                  type="button"
+                  onClick={onToggleReplayPlay}
+                  aria-label={isReplayPlaying ? 'Pause Replay' : 'Play Replay'}
+                  className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] flex items-center gap-1 ${
+                    isReplayPlaying
+                      ? 'bg-amber-500 border-amber-700 text-white'
+                      : 'bg-blue-600 border-blue-800 text-white'
+                  }`}
+                >
+                  {isReplayPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
+                  <span>{isReplayPlaying ? 'Pause' : 'Replay'}</span>
+                </button>
               )}
+
+              <div className="flex items-center gap-1">
+                {incidentReplayKeyframes.map((kf, idx) => (
+                  <button
+                    key={kf.stepNum}
+                    type="button"
+                    onClick={() => onSelectReplayStep && onSelectReplayStep(idx)}
+                    className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors ${
+                      incidentReplayIdx === idx
+                        ? 'bg-slate-900 border-slate-900 text-white'
+                        : 'bg-white border-slate-300 text-slate-700 hover:border-slate-500'
+                    }`}
+                  >
+                    {kf.stepNum}. {kf.title}
+                  </button>
+                ))}
+              </div>
+
+              <span className="text-[11px] font-semibold text-slate-800" data-replay-caption="true">
+                {incidentReplayIdx === 0
+                  ? 'Normal traffic flows cleanly to the database.'
+                  : incidentReplayIdx === 1
+                    ? 'A 3-second database slowdown makes requests turn red.'
+                    : incidentReplayIdx === 2
+                      ? 'Failed requests spawn retry dots and crowd server slots.'
+                      : (metrics?.dbLoad ?? 0) > 1.05
+                        ? 'Even after the lag ends, retries keep the DB tank overflowing.'
+                        : metrics?.circuitBreakerState === 'OPEN'
+                          ? 'The open breaker switch lets the database tank drain.'
+                          : metrics?.poolExhausted
+                            ? 'Long waits exhausted every server connection slot.'
+                            : (metrics?.successRate ?? 1) >= 0.85
+                              ? 'Headroom plus controlled retries kept users served.'
+                              : 'Watch wire dots, server slots, and DB tank above.'}
+              </span>
+
+              <div className="hidden sm:flex items-center gap-2 ml-auto text-[10px] font-mono text-slate-600">
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-600" />Ok</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-600" />Fail</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-500" />Retry</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" />Shed</span>
+              </div>
             </div>
           )}
 

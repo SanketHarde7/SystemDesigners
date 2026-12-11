@@ -29,6 +29,8 @@ function evaluateWaveTicks({
   let endDbLoad = 0;
   let endSuccessRate = 1;
   let endGoodput = 0;
+  let endAttemptsRps = 0;
+  let peakAttemptsRps = 0;
   let peakAttemptMult = 1;
   let totalDuplicateCharges = 0;
   let totalShedRps = 0;
@@ -87,6 +89,8 @@ function evaluateWaveTicks({
     endDbLoad = metrics.dbLoad;
     endSuccessRate = metrics.successRate ?? 1;
     endGoodput = metrics.goodput ?? testRps;
+    endAttemptsRps = metrics.totalAttemptsRps ?? testRps;
+    peakAttemptsRps = Math.max(peakAttemptsRps, endAttemptsRps);
     peakAttemptMult = Math.max(peakAttemptMult, metrics.attemptMultiplier || 1);
     totalDuplicateCharges += metrics.duplicateCharges || 0;
     totalShedRps += metrics.shedRps || 0;
@@ -174,6 +178,8 @@ function evaluateWaveTicks({
     endConnectionPoolLoad,
     poolExhausted,
     endGoodput,
+    endAttemptsRps,
+    peakAttemptsRps,
     peakAttemptMult,
     duplicateCharges: Math.round(totalDuplicateCharges),
     shedTotal: Math.round(totalShedRps),
@@ -241,13 +247,134 @@ function isWorseChaosOutcome(candidate, currentWorst) {
   return (candidate.chaosVictimId || '').localeCompare(currentWorst.chaosVictimId || '') < 0;
 }
 
+function buildIncidentSnapshot(waveResults = [], targetRps = 2000) {
+  const baselineWave = waveResults[0] || {};
+  const faultWave = waveResults[1] || baselineWave;
+  const recoveryWave = waveResults[waveResults.length - 1] || faultWave;
+  const recoveryServedPct = Math.round((recoveryWave.endSuccessRate ?? 0) * 100);
+  const faultServedPct = Math.round((faultWave.avgSuccessRate ?? 0) * 100);
+  const overallServedPct = Math.round(
+    (((baselineWave.avgSuccessRate ?? 1) * 3 +
+      (faultWave.avgSuccessRate ?? 1) * 8 +
+      (recoveryWave.avgSuccessRate ?? 1) * 12) /
+      23) *
+      100
+  );
+  const attemptsRps = Math.round(
+    recoveryWave.endAttemptsRps ?? (recoveryWave.peakAttemptsRps || targetRps)
+  );
+  const peakAttemptsRps = Math.round(
+    Math.max(faultWave.peakAttemptsRps || 0, recoveryWave.peakAttemptsRps || 0, targetRps)
+  );
+  const attemptMult = Number(
+    Math.max(recoveryWave.endDbLoad > 1.2 ? (attemptsRps / Math.max(1, targetRps)) : 1, 1).toFixed(1)
+  );
+  const peakPoolPct = Math.round(
+    Math.max(
+      faultWave.peakConnectionPoolLoad || 0,
+      recoveryWave.peakConnectionPoolLoad || 0
+    ) * 100
+  );
+  const recoveryPoolPct = Math.round((recoveryWave.endConnectionPoolLoad || 0) * 100);
+  const recoveryDbPct = Math.round((recoveryWave.endDbLoad || 0) * 100);
+
+  return {
+    servedPct: recoveryServedPct,
+    faultServedPct,
+    overallServedPct,
+    attemptsRps,
+    peakAttemptsRps,
+    attemptMult,
+    poolPct: peakPoolPct,
+    recoveryPoolPct,
+    dbLoadPct: recoveryDbPct,
+    latencyMs: Math.round(recoveryWave.endLatencyMs ?? recoveryWave.latencyMs ?? 0)
+  };
+}
+
+/**
+ * Generates an exact per-second visual replay timeline from real engine step() calls
+ * across the incident's baseline -> fault lag -> recovery horizon.
+ */
+export function simulateIncidentTimeline({ mission, nodes, connections }) {
+  if (!mission) return { frames: [], keyframes: [] };
+  const targetRps = mission.targetRps || 2000;
+  const totalSeconds = 3 + (mission.burstSeconds ?? 8) + (mission.sustainedSeconds ?? 12);
+  let simState = {
+    queueDepths: {},
+    droppedWrites: 0,
+    replicationLagMs: 0,
+    elapsedSec: 0,
+    retryState: createInitialRetryState()
+  };
+
+  const frames = [];
+  for (let sec = 0; sec < totalSeconds; sec++) {
+    let faultForTick = {};
+    if (Array.isArray(mission?.faultSchedule)) {
+      const hit = mission.faultSchedule.find(
+        w => sec >= w.startSec && sec < w.endSec
+      );
+      if (hit) faultForTick = hit;
+    }
+
+    const { state: nextState, metrics } = step(
+      simState,
+      {
+        nodes,
+        connections,
+        targetRps,
+        trafficProfile: mission.trafficProfile,
+        requiresStrongConsistency: Boolean(mission.requiresStrongConsistency),
+        faults: faultForTick
+      },
+      1
+    );
+    simState = nextState;
+
+    const faultActive = Boolean(faultForTick.dbSlowdownMs || faultForTick.dbFailRate);
+    const phase =
+      sec < 3
+        ? 'baseline'
+        : faultActive
+          ? 'fault'
+          : sec < 3 + (mission.burstSeconds ?? 8)
+            ? 'cascade'
+            : 'recovery';
+
+    frames.push({
+      t: sec + 1,
+      phase,
+      faultActive,
+      slowdownMs: faultForTick.dbSlowdownMs || 0,
+      metrics
+    });
+  }
+
+  const fBaseline = frames[1] || frames[0];
+  const fFaultStart = frames.find(f => f.faultActive) || frames[3] || frames[0];
+  const fStorm = frames.find(f => f.t >= 5 && f.faultActive) || frames[4] || fFaultStart;
+  const fStuckOrRecover = frames[Math.min(frames.length - 1, 11)] || frames[frames.length - 1];
+
+  return {
+    frames,
+    keyframes: [
+      { stepNum: 1, title: 'Normal Flow', frame: fBaseline },
+      { stepNum: 2, title: 'DB Slowdown Hit', frame: fFaultStart },
+      { stepNum: 3, title: 'Retries Amplify', frame: fStorm },
+      { stepNum: 4, title: 'After Lag Ends', frame: fStuckOrRecover }
+    ]
+  };
+}
+
 export async function runSiegeEvaluation({
   mission,
   nodes,
   connections,
   onProgress,
   stepDelayMs = 600,
-  hintsUsed = 0
+  hintsUsed = 0,
+  _skipBeforeAfter = false
 }) {
   const isIncident = mission?.mode === 'INCIDENT';
   const isChaosMission = Boolean(mission?.chaos);
@@ -460,6 +587,8 @@ export async function runSiegeEvaluation({
       dbLoad: outcome.dbLoad,
       endDbLoad: outcome.endDbLoad,
       endGoodput: outcome.endGoodput,
+      endAttemptsRps: outcome.endAttemptsRps,
+      peakAttemptsRps: outcome.peakAttemptsRps,
       endSuccessRate: outcome.endSuccessRate,
       avgSuccessRate: outcome.avgSuccessRate,
       failedOrRejectedTotal: outcome.failedOrRejectedTotal,
@@ -656,6 +785,22 @@ export async function runSiegeEvaluation({
     );
   }
 
+  let beforeAfter = null;
+  if (isIncident && !_skipBeforeAfter && Array.isArray(mission?.initialNodes)) {
+    const baselineEval = await runSiegeEvaluation({
+      mission,
+      nodes: mission.initialNodes,
+      connections: mission.initialConnections || [],
+      stepDelayMs: 0,
+      hintsUsed: 0,
+      _skipBeforeAfter: true
+    });
+    beforeAfter = {
+      before: buildIncidentSnapshot(baselineEval.waveResults, mission.targetRps),
+      after: buildIncidentSnapshot(waveResults, mission.targetRps)
+    };
+  }
+
   return {
     success: allPassed,
     grade,
@@ -665,6 +810,7 @@ export async function runSiegeEvaluation({
     powerFailed,
     hintsUsed,
     tradeoffs,
+    beforeAfter,
     rejectedByBreakerTotal: totalBreakerRejected,
     shedTotal: totalShed,
     waveResults,

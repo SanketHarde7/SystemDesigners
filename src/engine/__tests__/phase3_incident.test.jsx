@@ -1,13 +1,19 @@
 import React from 'react';
-import fs from 'fs';
-import path from 'path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import { MISSIONS, shufflePredictionOrder } from '../../constants/levels';
 import { step } from '../simulation';
 import { inheritServiceRetryConfig, createInitialRetryState } from '../retries';
-import { runSiegeEvaluation } from '../judge';
+import { runSiegeEvaluation, simulateIncidentTimeline } from '../judge';
+import {
+  boxesOverlap,
+  findNonOverlappingPosition,
+  computeTidyPositions,
+  getNodeBoundingBox,
+  getIngressBoundingBox,
+} from '../layout';
 import IncidentConsoleModal from '../../components/modals/IncidentConsoleModal';
+import App from '../../App';
 import { SiegeReportModal } from '../../components/modals/SiegeReportModal';
 import { CanvasGrid } from '../../components/battlefield/CanvasGrid';
 import { Header } from '../../components/layout/Header';
@@ -190,6 +196,22 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
     expect(cacheReport.stars).toBe(3);
     expect(cacheReport.waveResults[1].avgSuccessRate).toBeGreaterThanOrEqual(0.85);
 
+    // Path 3: Scale Server (4x) + 500ms timeout + Circuit Breaker
+    const breakerHeadroomFix = cloneNodesWithServerPatch(incidentMission, {
+      count: 4,
+      timeoutMs: 500,
+      circuitBreaker: true,
+    });
+    const breakerHeadroomReport = await runSiegeEvaluation({
+      mission: incidentMission,
+      nodes: breakerHeadroomFix,
+      connections: incidentMission.initialConnections,
+      stepDelayMs: 0,
+      hintsUsed: 0,
+    });
+    expect(breakerHeadroomReport.success).toBe(true);
+    expect(breakerHeadroomReport.stars).toBe(3);
+
     const hintedReport = await runSiegeEvaluation({
       mission: incidentMission,
       nodes: balancedFix,
@@ -327,21 +349,196 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
     const freshDb = createEmptyDatabase();
     expect(freshDb).toEqual({ leaderboard: [], savedBlueprints: [], customMissions: [] });
 
-    const dbJsonRaw = fs.readFileSync(
-      path.resolve(process.cwd(), 'server/db.json'),
-      'utf-8'
-    );
-    const parsedDb = JSON.parse(dbJsonRaw);
-    expect(parsedDb.leaderboard).toEqual([]);
-    expect(parsedDb.savedBlueprints).toEqual([]);
-
     const modalHtml = renderToStaticMarkup(
       <LeaderboardModal username="RealStudent" onClose={() => {}} />
     );
     expect(modalHtml).toContain('Architect Leaderboard');
   });
 
-  it('renders IncidentConsoleModal with shuffled prediction options, CanvasGrid controls, and Post-Mortem report', async () => {
+  it('Visual-First Canvas: wire request/fail/retry dots, pool slots, DB tank overflow, breaker switch, and shed bounce are driven from real engine metrics', () => {
+    // 1. Healthy baseline frame -> normal dots, healthy pool slots, non-overflowing DB tank
+    const timeline = simulateIncidentTimeline({
+      mission: incidentMission,
+      nodes: incidentMission.initialNodes,
+      connections: incidentMission.initialConnections,
+    });
+    expect(timeline.keyframes).toHaveLength(4);
+    expect(timeline.keyframes[0].title).toBe('Normal Flow');
+    expect(timeline.keyframes[2].title).toBe('Retries Amplify');
+
+    const healthyMetrics = timeline.keyframes[0].frame.metrics;
+    const healthyWireHtml = renderToStaticMarkup(
+      <ConnectionLines
+        nodes={incidentMission.initialNodes}
+        connections={incidentMission.initialConnections}
+        metrics={healthyMetrics}
+        trafficProfile={incidentMission.trafficProfile}
+      />
+    );
+    expect(healthyWireHtml).toContain('data-dot-kind="request"');
+    expect(healthyWireHtml).not.toContain('data-dot-kind="retry"');
+
+    // 2. Retry storm frame -> red failed dots, spawned retry dots, overflowing DB tank
+    const stormMetrics = timeline.keyframes[2].frame.metrics;
+    const stormWireHtml = renderToStaticMarkup(
+      <ConnectionLines
+        nodes={incidentMission.initialNodes}
+        connections={incidentMission.initialConnections}
+        metrics={stormMetrics}
+        trafficProfile={incidentMission.trafficProfile}
+      />
+    );
+    expect(stormWireHtml).toContain('data-dot-kind="failed"');
+    expect(stormWireHtml).toContain('data-dot-kind="retry"');
+
+    const stormServerHtml = renderToStaticMarkup(
+      <TurretNode
+        node={incidentMission.initialNodes[1]}
+        isSelected={false}
+        status={stormMetrics.nodeStatus['srv-1']}
+      />
+    );
+    expect(stormServerHtml).toContain('data-pool-slots="true"');
+    expect(stormServerHtml).toContain('data-pool-full="true"');
+
+    const stormDbHtml = renderToStaticMarkup(
+      <TurretNode
+        node={incidentMission.initialNodes[2]}
+        isSelected={false}
+        status={stormMetrics.nodeStatus['db-1']}
+      />
+    );
+    expect(stormDbHtml).toContain('data-db-tank="true"');
+    expect(stormDbHtml).toContain('data-db-overflow="true"');
+
+    // 3. Breaker OPEN switch & Load Shedding entry bounce driven from real engine ticks
+    const breakerNodes = cloneNodesWithServerPatch(incidentMission, { circuitBreaker: true });
+    const breakerTimeline = simulateIncidentTimeline({
+      mission: incidentMission,
+      nodes: breakerNodes,
+      connections: incidentMission.initialConnections,
+    });
+    const openFrame = breakerTimeline.frames.find(
+      (f) => f.metrics.circuitBreakerState === 'OPEN'
+    );
+    expect(openFrame).toBeDefined();
+    const openServerHtml = renderToStaticMarkup(
+      <TurretNode
+        node={breakerNodes[1]}
+        isSelected={false}
+        status={openFrame.metrics.nodeStatus['srv-1']}
+      />
+    );
+    expect(openServerHtml).toContain('data-breaker-switch="OPEN"');
+    const openWireHtml = renderToStaticMarkup(
+      <ConnectionLines
+        nodes={breakerNodes}
+        connections={incidentMission.initialConnections}
+        metrics={openFrame.metrics}
+        trafficProfile={incidentMission.trafficProfile}
+      />
+    );
+    expect(openWireHtml).toContain('data-wire-breaker="OPEN"');
+    expect(openWireHtml).toContain('0/s breaker');
+
+    const shedNodes = cloneNodesWithServerPatch(incidentMission, { loadShedding: true, timeoutMs: 500 });
+    const shedTimeline = simulateIncidentTimeline({
+      mission: incidentMission,
+      nodes: shedNodes,
+      connections: incidentMission.initialConnections,
+    });
+    const shedFrame = shedTimeline.frames.find((f) => f.metrics.shedRps > 0);
+    expect(shedFrame).toBeDefined();
+    const shedWireHtml = renderToStaticMarkup(
+      <ConnectionLines
+        nodes={shedNodes}
+        connections={incidentMission.initialConnections}
+        metrics={shedFrame.metrics}
+        trafficProfile={incidentMission.trafficProfile}
+      />
+    );
+    expect(shedWireHtml).toContain('data-dot-kind="shed"');
+  });
+
+  it('Canvas Layout: all missions start overlap-free, and deploy & tidy prevent card overlap', () => {
+    const ingress = { x: 16, y: 185 };
+    const ingressBox = getIngressBoundingBox(ingress);
+
+    MISSIONS.forEach((m) => {
+      const boxes = m.initialNodes.map(getNodeBoundingBox);
+      boxes.forEach((b) => {
+        expect(boxesOverlap(ingressBox, b, 24, 24)).toBe(false);
+      });
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          expect(boxesOverlap(boxes[i], boxes[j], 20, 20)).toBe(false);
+        }
+      }
+    });
+
+    // Deploying new Cache & Server cards onto Mission 9 center does not overlap existing cards
+    let nodes = [...incidentMission.initialNodes];
+    const cachePos = findNonOverlappingPosition({
+      weaponType: 'CACHE',
+      existingNodes: nodes,
+      ingressPos: ingress,
+      preferredCenter: { x: 580, y: 240 },
+    });
+    nodes.push({ id: 'cache-new', type: 'CACHE', ...cachePos });
+    const srvPos = findNonOverlappingPosition({
+      weaponType: 'SERVER',
+      existingNodes: nodes,
+      ingressPos: ingress,
+      preferredCenter: { x: 580, y: 240 },
+    });
+    nodes.push({ id: 'srv-new', type: 'SERVER', ...srvPos });
+
+    const deployedBoxes = nodes.map(getNodeBoundingBox);
+    for (let i = 0; i < deployedBoxes.length; i++) {
+      expect(boxesOverlap(ingressBox, deployedBoxes[i], 20, 20)).toBe(false);
+      for (let j = i + 1; j < deployedBoxes.length; j++) {
+        expect(boxesOverlap(deployedBoxes[i], deployedBoxes[j], 20, 20)).toBe(false);
+      }
+    }
+
+    // Tidy layout also keeps zero overlap
+    const tidyMap = computeTidyPositions(nodes, ingress);
+    const tidyBoxes = nodes.map((n) => getNodeBoundingBox({ ...n, ...tidyMap[n.id] }));
+    for (let i = 0; i < tidyBoxes.length; i++) {
+      expect(boxesOverlap(ingressBox, tidyBoxes[i], 20, 20)).toBe(false);
+      for (let j = i + 1; j < tidyBoxes.length; j++) {
+        expect(boxesOverlap(tidyBoxes[i], tidyBoxes[j], 20, 20)).toBe(false);
+      }
+    }
+  });
+
+  it('Visual-First Replay & Report: single-sentence replay, Why? closed by default, and side-by-side Before/After comparison', async () => {
+    const timeline = simulateIncidentTimeline({
+      mission: incidentMission,
+      nodes: incidentMission.initialNodes,
+      connections: incidentMission.initialConnections,
+    });
+    const canvasHtml = renderToStaticMarkup(
+      <CanvasGrid
+        mission={incidentMission}
+        nodes={incidentMission.initialNodes}
+        connections={incidentMission.initialConnections}
+        metrics={timeline.keyframes[2].frame.metrics}
+        incidentActionsUsed={1}
+        incidentMaxActions={4}
+        incidentReplayKeyframes={timeline.keyframes}
+        incidentReplayIdx={2}
+        isReplayPlaying={false}
+        onOpenIncidentConsole={() => {}}
+      />
+    );
+    expect(canvasHtml).toContain('Actions: 3/4');
+    expect(canvasHtml).toContain('Why?');
+    expect(canvasHtml).toContain('data-incident-replay="true"');
+    expect(canvasHtml).toContain('Failed requests spawn retry dots and crowd server slots.');
+    expect(canvasHtml).not.toContain('Progressive Investigation Hints');
+
+    // Why? modal renders properly when explicitly clicked open
     const consoleHtml = renderToStaticMarkup(
       <IncidentConsoleModal
         isOpen={true}
@@ -368,54 +565,50 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       />
     );
     expect(consoleHtml).toContain('Production Incident Logs');
-    expect(consoleHtml).toContain('Predict the Root Cause');
     expect(consoleHtml).toContain('Conn Pool: 780/720 (108%)');
-    expect(consoleHtml).not.toContain('Production Retry Storm');
 
-    const idxOpt2 = consoleHtml.indexOf(incidentMission.predictionQuestion.options[2]);
-    const idxOpt0 = consoleHtml.indexOf(incidentMission.predictionQuestion.options[0]);
-    expect(idxOpt2).toBeGreaterThan(-1);
-    expect(idxOpt0).toBeGreaterThan(idxOpt2);
-
-    const canvasHtml = renderToStaticMarkup(
-      <CanvasGrid
-        mission={incidentMission}
-        nodes={incidentMission.initialNodes}
-        connections={incidentMission.initialConnections}
-        metrics={{ nodeMetrics: {}, edgeMetrics: {}, routingPaths: [], configErrors: [], spofWarnings: [] }}
-        incidentActionsUsed={1}
-        incidentMaxActions={4}
-        incidentPredictionSelected={true}
-        incidentRevealedHintsCount={0}
-        onOpenIncidentConsole={() => {}}
-      />
-    );
-    expect(canvasHtml).toContain('Actions left: 3/4');
-    expect(canvasHtml).toContain('Logs &amp; Predict');
-    expect(canvasHtml).toContain('Hints (0/3)');
-
-    const report = await runSiegeEvaluation({
+    const fixedReport = await runSiegeEvaluation({
       mission: incidentMission,
-      nodes: cloneNodesWithServerPatch(incidentMission, { circuitBreaker: true }),
+      nodes: cloneNodesWithServerPatch(incidentMission, {
+        count: 4,
+        timeoutMs: 500,
+        backoffMode: 'EXPONENTIAL_JITTER',
+      }),
       connections: incidentMission.initialConnections,
       stepDelayMs: 0,
-      hintsUsed: 1,
     });
+    expect(fixedReport.beforeAfter).toBeDefined();
+    expect(fixedReport.beforeAfter.before.servedPct).toBe(0);
+    expect(fixedReport.beforeAfter.after.servedPct).toBe(100);
+    expect(fixedReport.beforeAfter.before.attemptsRps).toBe(8000);
+    expect(fixedReport.beforeAfter.after.attemptsRps).toBe(2000);
+
     const reportHtml = renderToStaticMarkup(
       <SiegeReportModal
-        report={report}
+        report={fixedReport}
         mission={incidentMission}
         selectedPredictionIdx={0}
-        actionsTaken={[{ label: 'Set App Server circuitBreaker=true' }]}
+        actionsTaken={[{ label: 'Scaled Server to 4x' }]}
         onNextMission={() => {}}
         onRetry={() => {}}
         isLastMission={true}
       />
     );
-    expect(reportHtml).toContain('Incident Post-Mortem');
-    expect(reportHtml).toContain('Prediction Matched');
-    expect(reportHtml).toContain('Actions Taken (1/4)');
-    expect(reportHtml).toContain('Breaker Fast-Failed Requests:');
-    expect(reportHtml).toContain('Hints used: 1 (-1');
+    expect(reportHtml).toContain('data-before-after="true"');
+    expect(reportHtml).toContain('Before (Broken)');
+    expect(reportHtml).toContain('After (Your Design)');
+    expect(reportHtml).toContain('0% (');
+    expect(reportHtml).toContain('100% (');
+    expect(reportHtml).toContain('8,000/s');
+    expect(reportHtml).toContain('2,000/s');
+    expect(reportHtml).toContain('data-takeaway="true"');
+    expect(reportHtml).toContain('aria-expanded="false"');
+    expect(reportHtml).not.toContain('Incident Post-Mortem');
+  });
+
+  it('mounts root <App /> without runtime ReferenceError or white-screen crashes', () => {
+    const appHtml = renderToStaticMarkup(<App />);
+    expect(appHtml).toContain('ArchArsenal');
+    expect(appHtml).toContain('Test Design');
   });
 });

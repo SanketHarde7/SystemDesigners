@@ -814,16 +814,39 @@ export function step(state = null, inputs = {}, dt = 1) {
       }
     });
     const RETRY_SCALED_EDGE_KINDS = new Set(['DB', 'DB_READ', 'CACHE', 'CACHE_MISS', 'RPC']);
+    const admittedRatio =
+      netIncomingRps > 0
+        ? Math.max(
+            0,
+            (netIncomingRps - (retryOutcome.shedRps || 0) - (retryOutcome.rejectedByBreakerRps || 0)) /
+              netIncomingRps
+          )
+        : 1;
     Object.entries(edgeTraffic).forEach(([edgeKey, edge]) => {
-      if (!RETRY_SCALED_EDGE_KINDS.has(edge.kind)) return;
-      const [, toId] = edgeKey.split('->');
-      const prevRps = edge.rps || 0;
-      const nextRps = prevRps * dbScale;
-      edge.rps = nextRps;
-      edge.readRps = (edge.readRps || 0) * dbScale;
-      edge.writeRps = (edge.writeRps || 0) * dbScale;
-      if (nodeFlow[toId]) {
-        nodeFlow[toId].totalIn = Math.max(0, (nodeFlow[toId].totalIn || 0) + (nextRps - prevRps));
+      const [fromId, toId] = edgeKey.split('->');
+      if (RETRY_SCALED_EDGE_KINDS.has(edge.kind)) {
+        const prevRps = edge.rps || 0;
+        const nextRps = prevRps * dbScale;
+        edge.rps = nextRps;
+        edge.readRps = (edge.readRps || 0) * dbScale;
+        edge.writeRps = (edge.writeRps || 0) * dbScale;
+        edge.attemptMultiplier = retryOutcome.attemptMultiplier;
+        edge.retryRps =
+          retryOutcome.attemptMultiplier > 1.05
+            ? Math.max(0, Math.round(nextRps - prevRps * admittedRatio))
+            : 0;
+        edge.failedRps = Math.round(nextRps * (retryOutcome.attemptFailProb || 0));
+        edge.circuitBreakerBlocked = retryOutcome.circuitBreakerState === 'OPEN';
+        if (nodeFlow[toId]) {
+          nodeFlow[toId].totalIn = Math.max(0, (nodeFlow[toId].totalIn || 0) + (nextRps - prevRps));
+        }
+      } else if (COMPUTE_TYPES.has(nodeMap[toId]?.type)) {
+        edge.shedRps = retryOutcome.shedRps || 0;
+        edge.rejectedByBreakerRps = retryOutcome.rejectedByBreakerRps || 0;
+        edge.failedRps = retryOutcome.failedRps || 0;
+      }
+      if (COMPUTE_TYPES.has(nodeMap[fromId]?.type) && !RETRY_SCALED_EDGE_KINDS.has(edge.kind)) {
+        edge.circuitBreakerBlocked = retryOutcome.circuitBreakerState === 'OPEN';
       }
     });
     retryOutcome.configErrors.forEach(err => configErrors.push(err));
@@ -910,7 +933,9 @@ export function step(state = null, inputs = {}, dt = 1) {
     chaosVictimId,
     chaosSpofFailed,
     nodeQueueMetrics,
-    nodeFlow
+    nodeFlow,
+    retryOutcome,
+    errorRate
   });
 
   if (computeNodes.length === 0 && routingTrafficTotal > 0) {
@@ -955,6 +980,10 @@ export function step(state = null, inputs = {}, dt = 1) {
       errorRate,
       successRate,
       goodput,
+      failedRps: retryOutcome.active
+        ? retryOutcome.failedRps ?? Math.max(0, Math.round(targetRps - goodput))
+        : Math.max(0, Math.round(targetRps - goodput)),
+      retryRps: retryOutcome.active ? retryOutcome.retryRps ?? 0 : 0,
       timeoutMs: retryOutcome.timeoutMs,
       maxRetries: retryOutcome.maxRetries,
       attemptMultiplier: retryOutcome.attemptMultiplier,

@@ -38,11 +38,13 @@ export function SiegeReportModal({
   const [activeTab, setActiveTab] = useState('telemetry');
   const [selectedOption, setSelectedOption] = useState(null);
   const [quizPassed, setQuizPassed] = useState(false);
+  const [showWhy, setShowWhy] = useState(false);
 
   useEffect(() => {
     setSelectedOption(null);
     setQuizPassed(!mission?.quiz);
     setActiveTab('telemetry');
+    setShowWhy(false);
   }, [report, mission]);
 
   if (!report) return null;
@@ -109,7 +111,9 @@ export function SiegeReportModal({
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 mt-0.5">
-                3-Wave Stress Test · Peak {peakRps.toLocaleString()} req/s · Teaching model (not a benchmark)
+                {isIncident
+                  ? 'Before vs After Stress Replay · Teaching model'
+                  : `3-Wave Stress Test · Peak ${peakRps.toLocaleString()} req/s · Teaching model (not a benchmark)`}
               </p>
             </div>
           </div>
@@ -142,35 +146,253 @@ export function SiegeReportModal({
           </div>
         </div>
 
-        <div className="px-4 pt-2.5 bg-[#ECEAE3] border-b border-slate-300 flex gap-5 text-xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab('telemetry')}
-            className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
-              activeTab === 'telemetry'
-                ? 'border-blue-600 text-blue-700'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>Results & Quick Check</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('docs')}
-            className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
-              activeTab === 'docs'
-                ? 'border-blue-600 text-blue-700'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
-            }`}
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span>Why This Works (Learn)</span>
-          </button>
-        </div>
+        {!isIncident && (
+          <div className="px-4 pt-2.5 bg-[#ECEAE3] border-b border-slate-300 flex gap-5 text-xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('telemetry')}
+              className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
+                activeTab === 'telemetry'
+                  ? 'border-blue-600 text-blue-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Results & Quick Check</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('docs')}
+              className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
+                activeTab === 'docs'
+                  ? 'border-blue-600 text-blue-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Why This Works (Learn)</span>
+            </button>
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-          {activeTab === 'telemetry' ? (
+          {isIncident ? (
+            (() => {
+              const ba = report.beforeAfter || {
+                before: { servedPct: 0, faultServedPct: 40, attemptsRps: 8000, attemptMult: 4, poolPct: 160, dbLoadPct: 267 },
+                after: {
+                  servedPct: Math.round((report.waveResults[2]?.endSuccessRate ?? 0) * 100),
+                  faultServedPct: Math.round((report.waveResults[1]?.avgSuccessRate ?? 0) * 100),
+                  attemptsRps: report.waveResults[2]?.endAttemptsRps ?? 2000,
+                  attemptMult: 1,
+                  poolPct: Math.round((report.waveResults[1]?.peakConnectionPoolLoad ?? 0) * 100),
+                  dbLoadPct: Math.round((report.waveResults[2]?.endDbLoad ?? 0) * 100),
+                },
+              };
+              const before = ba.before;
+              const after = ba.after;
+              const takeaway =
+                isSuccess && report.stars === 3
+                  ? 'Extra connection headroom plus controlled retries kept the database safe and users served.'
+                  : isSuccess
+                    ? 'Database recovered after the lag, but requests failed or shed while it was slow.'
+                    : report.waveResults.some((w) => w.poolExhausted)
+                      ? 'Long waits filled all server connection slots during the slowdown.'
+                      : 'Retries kept spawning 4× traffic and overflowing the database tank.';
+
+              const renderSchematic = (snap, accent) => {
+                const slotsFilled = Math.min(8, Math.max(1, Math.round((snap.poolPct / 100) * 8)));
+                const tankH = Math.min(18, Math.max(3, Math.round(Math.min(1, snap.dbLoadPct / 100) * 18)));
+                const dbOverflow = snap.dbLoadPct > 100;
+                const retryCount = snap.attemptMult > 1.2 ? 4 : 1;
+                return (
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                    <div className="flex flex-col items-center gap-0.5">
+                      <span className="text-[9px] font-mono font-bold text-slate-500">POOL</span>
+                      <div className="grid grid-cols-4 gap-0.5 w-11">
+                        {Array.from({ length: 8 }).map((_, i) => (
+                          <span
+                            key={i}
+                            className={`h-1.5 rounded-[1px] ${
+                              i < slotsFilled
+                                ? snap.poolPct > 100
+                                  ? 'bg-rose-600'
+                                  : snap.poolPct > 75
+                                    ? 'bg-amber-500'
+                                    : 'bg-emerald-500'
+                                : 'bg-slate-300'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 flex-1 justify-center">
+                      {Array.from({ length: retryCount }).map((_, i) => (
+                        <span
+                          key={i}
+                          className={`w-2 h-2 rounded-full ${
+                            dbOverflow || retryCount > 1 ? 'bg-rose-500' : accent === 'good' ? 'bg-emerald-500' : 'bg-blue-500'
+                          }`}
+                        />
+                      ))}
+                      <span className="text-[10px] font-mono font-bold text-slate-600 ml-1">
+                        {snap.attemptMult}×
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col items-center gap-0.5">
+                      <span className="text-[9px] font-mono font-bold text-slate-500">DB</span>
+                      <svg width="20" height="22" viewBox="0 0 20 22" aria-label="Tank">
+                        <rect x="3" y="3" width="14" height="17" rx="2" fill="#CBD5E1" stroke="#334155" strokeWidth="1.2" />
+                        <rect
+                          x="4"
+                          y={20 - tankH}
+                          width="12"
+                          height={tankH}
+                          rx="1"
+                          fill={dbOverflow ? '#E11D48' : '#2563EB'}
+                        />
+                        {dbOverflow && (
+                          <>
+                            <circle cx="1.5" cy="5" r="1.4" fill="#E11D48" />
+                            <circle cx="18.5" cy="6" r="1.4" fill="#E11D48" />
+                          </>
+                        )}
+                      </svg>
+                    </div>
+                  </div>
+                );
+              };
+
+              const renderComparisonRow = (label, bText, aText, bPct, aPct, badColor = 'bg-rose-500', goodColor = 'bg-emerald-500') => (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] font-mono font-bold text-slate-600">
+                    <span>{label}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-[11px] font-mono">
+                    <div className="p-2 rounded-lg bg-rose-50/70 border border-rose-200">
+                      <div className="font-bold text-rose-900">{bText}</div>
+                      <div className="w-full h-1.5 rounded-full bg-rose-200/70 overflow-hidden mt-1">
+                        <div className={`h-full rounded-full ${badColor}`} style={{ width: `${Math.min(100, Math.max(6, bPct))}%` }} />
+                      </div>
+                    </div>
+                    <div className={`p-2 rounded-lg border ${isSuccess ? 'bg-emerald-50/70 border-emerald-200' : 'bg-amber-50/70 border-amber-200'}`}>
+                      <div className={`font-bold ${isSuccess ? 'text-emerald-900' : 'text-amber-900'}`}>{aText}</div>
+                      <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1">
+                        <div className={`h-full rounded-full ${isSuccess ? goodColor : 'bg-amber-500'}`} style={{ width: `${Math.min(100, Math.max(6, aPct))}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+
+              return (
+                <div className="space-y-4">
+                  {/* Side-by-Side Before vs After Visual Cards */}
+                  <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 space-y-3" data-before-after="true">
+                    <div className="grid grid-cols-2 gap-3 text-xs font-black uppercase tracking-wide">
+                      <div className="text-rose-700">Before (Broken)</div>
+                      <div className={isSuccess ? 'text-emerald-700' : 'text-amber-700'}>
+                        After (Your Design)
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      {renderSchematic(before, 'bad')}
+                      {renderSchematic(after, isSuccess ? 'good' : 'warn')}
+                    </div>
+
+                    {renderComparisonRow(
+                      'Served % (Recovery / During Lag)',
+                      `${before.servedPct}% (${before.faultServedPct}% lag)`,
+                      `${after.servedPct}% (${after.faultServedPct}% lag)`,
+                      before.servedPct,
+                      after.servedPct
+                    )}
+                    {renderComparisonRow(
+                      'Attempts',
+                      `${before.attemptsRps.toLocaleString()}/s (${before.attemptMult}×)`,
+                      `${after.attemptsRps.toLocaleString()}/s (${after.attemptMult}×)`,
+                      Math.min(100, (before.attemptsRps / 8000) * 100),
+                      Math.min(100, (after.attemptsRps / 8000) * 100),
+                      'bg-rose-500',
+                      'bg-blue-600'
+                    )}
+                    {renderComparisonRow(
+                      'Pool Peak',
+                      `${before.poolPct}%`,
+                      `${after.poolPct}%`,
+                      before.poolPct,
+                      after.poolPct,
+                      'bg-rose-500',
+                      after.poolPct > 100 ? 'bg-rose-500' : 'bg-indigo-600'
+                    )}
+                  </div>
+
+                  {/* Single Takeaway Line */}
+                  <div
+                    data-takeaway="true"
+                    className={`p-3 rounded-xl border-2 text-xs font-bold flex items-center gap-2 ${
+                      isSuccess
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                        : 'bg-rose-50 border-rose-300 text-rose-900'
+                    }`}
+                  >
+                    {isSuccess ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    )}
+                    <span>{takeaway}</span>
+                  </div>
+
+                  {/* Details ONLY on click ("Why?") */}
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setShowWhy(v => !v)}
+                      aria-expanded={showWhy}
+                      className="px-3 py-1.5 rounded-lg border-2 border-slate-800 bg-white hover:bg-blue-50 text-xs font-bold text-slate-900 flex items-center gap-1.5"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
+                      <span>{showWhy ? 'Hide Why' : 'Why?'}</span>
+                    </button>
+                  </div>
+
+                  {showWhy && (
+                    <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-300 space-y-2.5">
+                      {report.diagnostics.map((diag, idx) => (
+                        <div key={idx} className="text-[11px] font-medium text-slate-800">
+                          {diag.replace('[FAIL]', '').replace('[PASS]', '').trim()}
+                        </div>
+                      ))}
+                      {Array.isArray(report.tradeoffs) && report.tradeoffs.length > 0 && (
+                        <ul className="list-disc list-inside text-[11px] text-slate-700 space-y-0.5 border-t border-slate-200 pt-2">
+                          {report.tradeoffs.map((t, idx) => (
+                            <li key={idx}>{t}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {actionsTaken.length > 0 && (
+                        <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
+                          <strong>Edits ({actionsTaken.length}/{mission?.maxActions ?? 4}):</strong>{' '}
+                          {actionsTaken.map((a) => a.label || String(a)).join(' · ')}
+                        </div>
+                      )}
+                      {prediction && hasPrediction && (
+                        <div className="text-[11px] text-slate-700 border-t border-slate-200 pt-2">
+                          <strong>Prediction:</strong>{' '}
+                          {predictedCorrectly ? 'Matched cause' : 'Different cause'} —{' '}
+                          {prediction.explanation}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : activeTab === 'telemetry' ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {report.waveResults.map(w => {

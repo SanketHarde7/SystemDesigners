@@ -347,10 +347,10 @@ export function Header({
           type="button"
           onClick={onOpenBrief}
           className="h-9 px-2.5 rounded-xl bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition-colors"
-          title="View Scenario Brief"
+          title={mission.mode === 'INCIDENT' ? 'View incident logs & explanation' : 'View Scenario Brief'}
         >
           <FileText className="w-3.5 h-3.5 text-blue-600" />
-          <span className="hidden lg:inline">Brief</span>
+          <span className="hidden lg:inline">{mission.mode === 'INCIDENT' ? 'Why?' : 'Brief'}</span>
         </button>
 
         <button

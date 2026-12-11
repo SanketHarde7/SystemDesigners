@@ -1,5 +1,6 @@
 import { WEAPON_REGISTRY } from '../constants/weapons';
-import { ROUTING_TYPES } from './graph';
+import { ROUTING_TYPES, COMPUTE_TYPES, STORAGE_TYPES } from './graph';
+import { getNodeCapacity } from './components';
 
 export function evaluateChaosSpof({
   chaosVictimId,
@@ -138,8 +139,11 @@ export function buildNodeStatusMap({
   chaosVictimId,
   chaosSpofFailed,
   nodeQueueMetrics,
-  nodeFlow
+  nodeFlow,
+  retryOutcome = null,
+  errorRate = 0
 }) {
+  const computeCount = nodes.filter((n) => reachableIds.has(n.id) && COMPUTE_TYPES.has(n.type)).length || 1;
   const nodeStatus = {};
   nodes.forEach(node => {
     const isReachable = reachableIds.has(node.id);
@@ -159,12 +163,54 @@ export function buildNodeStatusMap({
       chaosVictimId === node.id && (node.count || 1) === 1 && (node.tier || 1) < 3;
 
     const qMeta = nodeQueueMetrics[node.id];
+    const incomingRps = Math.round(nodeFlow[node.id]?.totalIn || 0);
+    const isCompute = COMPUTE_TYPES.has(node.type);
+    const isStorage = STORAGE_TYPES.has(node.type);
+    const cap = isCompute
+      ? getNodeCapacity(node.type, node.tier || 1, node.count || 1)
+      : null;
+    const nodeMaxConns = cap?.maxConnections || 0;
+    const poolLoad = isCompute
+      ? retryOutcome?.active
+        ? retryOutcome.connectionPoolLoad || 0
+        : nodeMaxConns > 0
+          ? Number(((incomingRps * 0.03) / nodeMaxConns).toFixed(4))
+          : 0
+      : 0;
+    const inFlightConns = isCompute
+      ? Math.round(nodeMaxConns * poolLoad)
+      : 0;
+
     nodeStatus[node.id] = {
       loadRatio: Math.max(0, Number(loadRatio.toFixed(4))),
       isOverloaded: loadRatio > 1.05 || (qMeta ? qMeta.droppedWrites > 0 : false),
       isDead: isAffectedByChaos && (loadRatio > 1.1 || chaosSpofFailed),
       isUnconnected: false,
-      incomingRps: Math.round(nodeFlow[node.id]?.totalIn || 0),
+      incomingRps,
+      errorRate: Number((errorRate || 0).toFixed(4)),
+      ...(isCompute
+        ? {
+            maxConnections: nodeMaxConns,
+            inFlightConnections: inFlightConns,
+            connectionPoolLoad: poolLoad,
+            circuitBreakerEnabled: Boolean(node.circuitBreaker),
+            circuitBreakerState: node.circuitBreaker
+              ? retryOutcome?.circuitBreakerState || 'CLOSED'
+              : 'NONE',
+            loadSheddingEnabled: Boolean(node.loadShedding),
+            shedRps: retryOutcome?.shedRps ? Math.round(retryOutcome.shedRps / computeCount) : 0,
+            rejectedByBreakerRps: retryOutcome?.rejectedByBreakerRps
+              ? Math.round(retryOutcome.rejectedByBreakerRps / computeCount)
+              : 0,
+            attemptMultiplier: retryOutcome?.attemptMultiplier ?? 1
+          }
+        : {}),
+      ...(isStorage
+        ? {
+            isTankOverflowing: loadRatio > 1.0,
+            overflowAmount: Math.max(0, Number((loadRatio - 1.0).toFixed(2)))
+          }
+        : {}),
       ...(qMeta
         ? {
             queueBacklog: Math.round(qMeta.backlog),
