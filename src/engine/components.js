@@ -7,6 +7,9 @@ export function getTierData(node) {
   return reg.tiers[(node.tier || 1) - 1] || reg.tiers[0] || {};
 }
 
+const SERVER_CONN_BY_TIER = { 1: 100, 2: 240, 3: 550 };
+const LAMBDA_CONN_BY_TIER = { 1: 1000, 2: 5000, 3: 25000 };
+
 /**
  * Single source of truth for component throughput capacity (used by engine & UI cards/inspectors).
  * - SQL DATABASE replicas scale READS + HA standby, while WRITES remain capped at 1x Primary.
@@ -19,9 +22,10 @@ export function getNodeCapacity(
   { consistencyMode = 'STRONG' } = {}
 ) {
   const reg = WEAPON_REGISTRY[type];
-  if (!reg) return { rps: 0, readRps: 0, writeRps: 0, bufferCapacity: 0 };
+  if (!reg) return { rps: 0, readRps: 0, writeRps: 0, bufferCapacity: 0, maxConnections: 0 };
 
-  const tierData = reg.tiers[(tier || 1) - 1] || reg.tiers[0] || {};
+  const tierIdx = tier || 1;
+  const tierData = reg.tiers[tierIdx - 1] || reg.tiers[0] || {};
   const units = Math.max(1, count || 1);
   const consWriteMult = consistencyMode === 'EVENTUAL' ? 1.35 : 1.0;
 
@@ -39,7 +43,19 @@ export function getNodeCapacity(
 
   const rps = (tierData.rps || 1000) * units;
   const bufferCapacity = (tierData.bufferCapacity || 0) * units;
-  return { rps, readRps: 0, writeRps: 0, bufferCapacity };
+  const maxConnections =
+    type === 'SERVER'
+      ? (SERVER_CONN_BY_TIER[tierIdx] || 240) * units
+      : type === 'LAMBDA'
+        ? (LAMBDA_CONN_BY_TIER[tierIdx] || 1000) * units
+        : 0;
+  return {
+    rps,
+    readRps: 0,
+    writeRps: 0,
+    bufferCapacity,
+    ...(maxConnections > 0 ? { maxConnections } : {})
+  };
 }
 
 export function getChaosSurvivalFactor(node, sameLayerNodeCount, chaosVictimId) {
@@ -75,10 +91,14 @@ export function getEffectiveCapacity(node, sameLayerCount, chaosVictimId) {
   if (STORAGE_TYPES.has(node.type)) {
     const readCap = base.readRps * chaos;
     const writeCap = base.writeRps * chaos;
-    return { readCap, writeCap, rpsCap: readCap + writeCap, chaos };
+    return { readCap, writeCap, rpsCap: readCap + writeCap, maxConnections: 0, chaos };
   }
 
-  return { rpsCap: base.rps * chaos, chaos };
+  return {
+    rpsCap: base.rps * chaos,
+    maxConnections: (base.maxConnections || 0) * chaos,
+    chaos
+  };
 }
 
 export function splitAcrossTargets(

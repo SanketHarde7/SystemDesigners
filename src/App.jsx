@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { MISSIONS as INITIAL_MISSIONS } from './constants/levels';
+import { MISSIONS as INITIAL_MISSIONS, shufflePredictionOrder } from './constants/levels';
 import { WEAPON_REGISTRY } from './constants/weapons';
 import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
+import { inheritServiceRetryConfig } from './engine/retries';
 import { buildAutoConnections } from './engine/graph';
 import {
   createLiveSession,
@@ -100,6 +101,10 @@ export default function App() {
   const [isBriefOpen, setIsBriefOpen] = useState(false);
   const [isIncidentConsoleOpen, setIsIncidentConsoleOpen] = useState(false);
   const [selectedPredictionIdx, setSelectedPredictionIdx] = useState(null);
+  const [predictionOrder, setPredictionOrder] = useState(() =>
+    shufflePredictionOrder(mission?.predictionQuestion?.options?.length || 0)
+  );
+  const lastServiceRetryConfigRef = useRef(mission?.initialNodes || []);
   const [revealedHintsCount, setRevealedHintsCount] = useState(0);
   const [incidentActions, setIncidentActions] = useState([]);
   const [incidentNotice, setIncidentNotice] = useState('');
@@ -159,6 +164,8 @@ export default function App() {
     setSiegeReport(null);
     setLiveSession(createLiveSession(mission));
     setSelectedPredictionIdx(null);
+    setPredictionOrder(shufflePredictionOrder(mission?.predictionQuestion?.options?.length || 0));
+    lastServiceRetryConfigRef.current = mission?.initialNodes || [];
     setRevealedHintsCount(0);
     setIncidentActions([]);
     setIncidentNotice('');
@@ -336,6 +343,9 @@ export default function App() {
     const reg = WEAPON_REGISTRY[target.type];
     if (!tryRecordIncidentAction(`Removed ${reg?.name || target.type}`)) return;
 
+    if (target.type === 'SERVER' || target.type === 'LAMBDA') {
+      lastServiceRetryConfigRef.current = [target];
+    }
     sfx.playLaserShot();
     setNodes(prev => prev.filter(n => n.id !== id));
     setConnections(prev => prev.filter(c => c.from !== id && c.to !== id));
@@ -383,6 +393,7 @@ export default function App() {
     setIsInspectorOpen(false);
     setIncidentActions([]);
     setIncidentNotice('');
+    lastServiceRetryConfigRef.current = mission.initialNodes || [];
     setLiveSession(createLiveSession(mission));
     setFitTrigger(t => t + 1);
   };
@@ -446,6 +457,12 @@ export default function App() {
     const reg = WEAPON_REGISTRY[weaponType];
     if (!tryRecordIncidentAction(`Deployed ${reg?.name || weaponType}`)) return;
 
+    const inheritedRetry = inheritServiceRetryConfig(
+      nodes,
+      lastServiceRetryConfigRef.current,
+      weaponType
+    );
+
     const center = viewportCenterRef.current ? viewportCenterRef.current() : { x: 450, y: 240 };
     const baseX = center.x - 96;
     const baseY = center.y - 58;
@@ -465,6 +482,7 @@ export default function App() {
       cacheStrategy: 'CACHE_ASIDE',
       consistencyMode: 'STRONG',
       deliveryGuarantee: 'AT_LEAST_ONCE',
+      ...inheritedRetry,
       x: targetX,
       y: targetY
     };
@@ -872,6 +890,7 @@ export default function App() {
           metrics={activeMetrics}
           nodes={nodes}
           selectedPredictionIdx={selectedPredictionIdx}
+          predictionOrder={predictionOrder}
           onSelectPrediction={setSelectedPredictionIdx}
           revealedHintsCount={revealedHintsCount}
           onRevealHint={() => {

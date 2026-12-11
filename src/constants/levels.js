@@ -485,28 +485,28 @@ export const MISSIONS = [
     unlockedAtStart: ['SERVER', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'MESSAGE_QUEUE'],
     newWeaponReward: null,
     incidentLogs: [
-      { ts: '02:13:52', level: 'INFO', service: 'api-lb', msg: 'ingress=2,000 req/s goodput=2,000/s avg_lat=41ms db_load=67%' },
-      { ts: '02:13:55', level: 'WARN', service: 'rds-primary', msg: 'disk checkpoint lag: +350ms added to query latency' },
-      { ts: '02:13:56', level: 'WARN', service: 'ec2-checkout', msg: 'upstream request timed out at 200ms (maxRetries=3, backoff=NONE)' },
-      { ts: '02:13:57', level: 'ERROR', service: 'ec2-checkout', msg: 'retrying timed-out calls immediately -> downstream attempts=8,000/s' },
-      { ts: '02:13:58', level: 'INFO', service: 'rds-primary', msg: 'disk checkpoint finished (external lag=0ms), active connections saturated' },
-      { ts: '02:14:04', level: 'ERROR', service: 'rds-primary', msg: 'offered_attempts=8,000/s vs 3,000/s cap -> goodput=0/s' }
+      { ts: '02:13:52', level: 'INFO', service: 'edge-lb', msg: 'ingress=2,000/s http_200=2,000/s p95=41ms upstream_qps=2,000/s' },
+      { ts: '02:13:55', level: 'WARN', service: 'db-primary', msg: 'storage fsync latency spike +350ms (checkpoint flush started)' },
+      { ts: '02:13:56', level: 'ERROR', service: 'checkout-api', msg: 'db_wait_exceeded elapsed=200ms err=504_DEADLINE upstream_calls=4,420/s active_conns=580' },
+      { ts: '02:13:57', level: 'ERROR', service: 'db-primary', msg: 'queries_in=7,980/s read_qps=3,990/s write_qps=3,990/s queue_depth=512 err=503' },
+      { ts: '02:13:58', level: 'INFO', service: 'db-primary', msg: 'checkpoint flush completed (external_disk_lag=0ms)' },
+      { ts: '02:14:04', level: 'CRITICAL', service: 'checkout-api', msg: 'ingress=2,000/s db_calls_out=8,000/s http_200=0/s err_5xx=2,000/s p95=920ms' }
     ],
     predictionQuestion: {
-      prompt: 'Before running your fix: why did goodput stay at 0% after the 3-second database slowdown ended?',
+      prompt: 'Based on the logs and node telemetry, why did goodput remain near 0/s even after external storage lag dropped back to 0ms at 02:13:58?',
       options: [
-        'Application servers lacked CPU cores; adding more EC2 servers will restore goodput.',
-        'Tight retries (3x without backoff/budget/breaker) kept the database above 100% capacity in a self-inflicted loop.',
-        'The Load Balancer stopped sending health checks after the lag ended.'
+        'Each 200ms deadline failure left callers immediately re-issuing failed work upstream, multiplying 2,000/s user ingress into 8,000/s DB calls that held primary storage above saturation.',
+        'The 350ms storage spike filled write-ahead log buffers and locked table indexes across primary storage, keeping writes stalled until disk IOPS or read replicas are scaled.',
+        'High active connection counts during the 3-second stall exhausted ephemeral sockets on the EC2 compute tier, causing the Load Balancer to drop healthy instances from rotation.'
       ],
-      correctIndex: 1,
+      correctIndex: 0,
       explanation:
-        'Timed-out requests still consumed database work while triggering immediate 3x retries (8,000 attempts/s against a 3,000/s DB ceiling), locking the system into overload even after the 3s lag ended.'
+        'Requests timing out at 200ms continued consuming database capacity while callers immediately re-issued failed work (8,000 attempts/s against a 3,000/s DB ceiling), pinning storage above 100% after the disk lag ended.'
     },
     progressiveHints: [
-      'Compare user ingress (2,000 req/s) with downstream DB attempts (8,000/s) in the logs.',
-      'The SQL database write ceiling is 1,500 writes/s (3,000 attempts/s at 50% writes), so adding EC2 servers does not relieve database saturation.',
-      'Open the App Server -> Behavior tab and apply a retry/protection control such as Circuit Breaker, Load Shedding, Retry Budget, or Exponential + Jitter backoff.'
+      'Compare edge ingress (2,000/s) with db_calls_out (8,000/s) in the logs — traffic multiplied 4x inside the backend.',
+      'Primary DB I/O capacity is fixed at 1,500 writes/s (3,000/s attempt cap at 50% writes). Inspect the App Server Behavior tab to see why calls failed at 200ms and amplified.',
+      'To protect the DB AND keep users served during a 350ms lag (3 stars), ensure enough timeout headroom AND Server connection/Cache capacity (in-flight = rps x latency) along with a retry safeguard (Backoff+Jitter, Retry Budget, Breaker, or Load Shedding).'
     ],
     initialNodes: [
       { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 180, y: 185 },
@@ -549,3 +549,12 @@ export const MISSIONS = [
     }
   }
 ];
+
+export function shufflePredictionOrder(count = 0, rng = Math.random) {
+  const order = Array.from({ length: Math.max(0, count) }, (_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}

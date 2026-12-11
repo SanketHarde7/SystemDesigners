@@ -174,8 +174,11 @@ export function SiegeReportModal({
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {report.waveResults.map(w => {
-                  const srvPct = Math.min(999, Math.round(w.serverLoad * 100));
-                  const dbPct = Math.min(999, Math.round(w.dbLoad * 100));
+                  const srvPct = Math.round((w.serverLoad || 0) * 100);
+                  const dbPct = Math.round((w.dbLoad || 0) * 100);
+                  const srvMissing = (w.serverLoad || 0) >= 999;
+                  const dbMissing = (w.dbLoad || 0) >= 999;
+                  const poolPct = Math.round((w.peakConnectionPoolLoad || 0) * 100);
                   return (
                     <div
                       key={w.wave}
@@ -206,9 +209,10 @@ export function SiegeReportModal({
                       {(isIncident || (w.shedOrRejectedTotal || 0) > 0 || (w.duplicateCharges || 0) > 0) && (
                         <div className="text-[10px] font-mono text-slate-600 flex flex-wrap gap-x-2 gap-y-0.5">
                           <span>Goodput: {Math.round(w.endGoodput ?? 0).toLocaleString()}/s</span>
-                          {(w.shedOrRejectedTotal || 0) > 0 && (
+                          <span>Served: {Math.round((w.avgSuccessRate ?? 1) * 100)}%</span>
+                          {(w.failedOrRejectedTotal || 0) > 0 && (
                             <span className="text-amber-700 font-semibold">
-                              Rejected: {Math.round(w.shedOrRejectedTotal).toLocaleString()}
+                              Failed/Rej: {Math.round(w.failedOrRejectedTotal).toLocaleString()}
                             </span>
                           )}
                         </div>
@@ -217,9 +221,9 @@ export function SiegeReportModal({
                       <div className="space-y-2 text-[10px] font-mono">
                         <div>
                           <div className="flex justify-between text-slate-600">
-                            <span>Compute</span>
+                            <span>Compute{isIncident && poolPct > 0 ? ` (Pool ${poolPct}%)` : ''}</span>
                             <span className={srvPct > 105 ? 'text-rose-600 font-bold' : 'text-slate-800 font-bold'}>
-                              {srvPct}%
+                              {srvMissing ? 'ERR' : `${srvPct}%`}
                             </span>
                           </div>
                           <LoadMeterBar pct={srvPct} />
@@ -228,7 +232,7 @@ export function SiegeReportModal({
                           <div className="flex justify-between text-slate-600">
                             <span>Storage</span>
                             <span className={dbPct > 110 ? 'text-rose-600 font-bold' : 'text-slate-800 font-bold'}>
-                              {dbPct}%
+                              {dbMissing ? 'ERR' : `${dbPct}%`}
                             </span>
                           </div>
                           <LoadMeterBar pct={dbPct} />

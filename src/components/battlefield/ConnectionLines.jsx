@@ -80,6 +80,13 @@ export function ConnectionLines({
     const profile = trafficProfile || { read: 0.7, write: 0.3, static: 0, bot: 0 };
 
     if (hasGraphMetrics && (!edgeData || edgeData.rps <= 0)) {
+      if (metrics?.circuitBreakerState === 'OPEN') {
+        return {
+          label: '0/s breaker',
+          color: '#D97706',
+          markerId: 'arrow-amber'
+        };
+      }
       return {
         label: '0/s idle',
         color: '#E11D48',

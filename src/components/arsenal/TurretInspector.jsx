@@ -54,6 +54,9 @@ export function TurretInspector({
 
   const singleInstanceCost = Math.round(reg.cost * (currentTierData.costMult || 1));
   const singleInstancePower = Math.round(reg.power * (currentTierData.powerMult || 1));
+  const selectedCap = getNodeCapacity(selectedNode.type, currentTier, count, {
+    consistencyMode: selectedNode.consistencyMode || 'STRONG'
+  });
   const canAffordReplica =
     currentCost + singleInstanceCost <= budget &&
     (maxPower === undefined || currentPower + singleInstancePower <= maxPower);
@@ -537,7 +540,14 @@ export function TurretInspector({
                 <div className="font-bold text-slate-900">Timeouts &amp; Retries</div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold text-slate-600">Request Timeout</div>
+                  <div className="text-[10px] font-semibold text-slate-600 flex items-center justify-between">
+                    <span>Request Timeout</span>
+                    {selectedCap.maxConnections > 0 && (
+                      <span className="font-mono text-[9px] text-slate-500">
+                        Pool: {selectedCap.maxConnections.toLocaleString()} conns
+                      </span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-4 gap-1">
                     {[100, 250, 500, 2000].map(ms => {
                       const active = (selectedNode.timeoutMs ?? 2000) === ms;
@@ -557,6 +567,11 @@ export function TurretInspector({
                       );
                     })}
                   </div>
+                  {selectedCap.maxConnections > 0 && (
+                    <div className="text-[9px] text-slate-500 leading-tight">
+                      In-flight sockets = rps × wait. Long timeouts stall worker pools during lag.
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

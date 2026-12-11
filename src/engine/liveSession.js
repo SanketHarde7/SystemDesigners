@@ -105,6 +105,7 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
     attemptMultiplier: metrics.attemptMultiplier ?? 1,
     totalAttemptsRps: metrics.totalAttemptsRps ?? activeRps,
     latencyMs: metrics.latencyMs,
+    hasBrokenPath: Boolean(metrics.hasBrokenPath),
     errorRate: metrics.errorRate ?? 0,
     successRate: metrics.successRate ?? 1,
     queueBacklog: metrics.queueBacklogPeak ?? 0,
@@ -114,6 +115,9 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
     circuitBreakerState: metrics.circuitBreakerState ?? 'CLOSED',
     shedRps: metrics.shedRps ?? 0,
     rejectedByBreakerRps: metrics.rejectedByBreakerRps ?? 0,
+    inFlightConnections: metrics.inFlightConnections ?? 0,
+    maxConnections: metrics.maxConnections ?? 0,
+    connectionPoolLoad: metrics.connectionPoolLoad ?? 0,
     spikeActive,
     slowdownActive: effectiveFaults.dbSlowdownMs > 0 || effectiveFaults.dbFailRate > 0
   };

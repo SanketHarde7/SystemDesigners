@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { shufflePredictionOrder } from '../../constants/levels';
 import {
   AlertTriangle,
   Terminal,
@@ -25,6 +26,7 @@ export default function IncidentConsoleModal({
   metrics = {},
   nodes = [],
   selectedPredictionIdx = null,
+  predictionOrder = null,
   onSelectPrediction,
   revealedHintsCount = 0,
   onRevealHint,
@@ -43,8 +45,16 @@ export default function IncidentConsoleModal({
   const limitActions = mission.maxActions ?? maxActions ?? 4;
   const usedActions = Array.isArray(actionsTaken) ? actionsTaken.length : 0;
 
-  const serverNode = nodes.find((n) => n.type === 'SERVER' || n.type === 'WORKER');
-  const serverCfg = serverNode?.config || {};
+  const optionCount = prediction?.options?.length || 0;
+  const fallbackOrder = useMemo(() => shufflePredictionOrder(optionCount), [mission?.id, optionCount]);
+  const displayOrder =
+    Array.isArray(predictionOrder) && predictionOrder.length === optionCount
+      ? predictionOrder
+      : fallbackOrder;
+
+  const inFlight = Math.round(metrics?.inFlightConnections ?? 0);
+  const maxConns = Math.round(metrics?.maxConnections ?? 0);
+  const poolPct = Math.round((metrics?.connectionPoolLoad ?? 0) * 100);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
@@ -105,8 +115,8 @@ export default function IncidentConsoleModal({
                 <Activity className="w-4 h-4 text-blue-600" />
                 Current Topology Telemetry
               </div>
-              <span className="text-[11px] font-mono text-slate-500">
-                Server timeout={serverCfg.timeoutMs ?? 200}ms · retries={serverCfg.maxRetries ?? 3} · backoff={serverCfg.backoffMode ?? 'NONE'}
+              <span className={`text-[11px] font-mono ${poolPct > 100 ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>
+                Conn Pool: {inFlight.toLocaleString()}/{maxConns.toLocaleString()} ({poolPct}%)
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -192,13 +202,15 @@ export default function IncidentConsoleModal({
               </div>
               <p className="text-sm font-bold text-slate-900 mb-3">{prediction.prompt}</p>
               <div className="space-y-2">
-                {(prediction.options || []).map((opt, idx) => {
-                  const selected = selectedPredictionIdx === idx;
+                {displayOrder.map((origIdx) => {
+                  const opt = prediction.options?.[origIdx];
+                  if (opt === undefined) return null;
+                  const selected = selectedPredictionIdx === origIdx;
                   return (
                     <button
-                      key={idx}
+                      key={origIdx}
                       type="button"
-                      onClick={() => onSelectPrediction && onSelectPrediction(idx)}
+                      onClick={() => onSelectPrediction && onSelectPrediction(origIdx)}
                       className={`w-full text-left px-3.5 py-2.5 rounded-xl border-2 text-sm font-medium transition-all flex items-start gap-2.5 ${
                         selected
                           ? 'border-blue-600 bg-blue-100/90 text-slate-900 shadow-[2px_2px_0px_#1d4ed8]'

@@ -160,15 +160,17 @@ export function LiveTimelineBar({
   const latest = history[history.length - 1] || {
     rps: mission?.targetRps || 0,
     latencyMs: liveSession.lastMetrics?.latencyMs ?? 0,
+    hasBrokenPath: Boolean(liveSession.lastMetrics?.hasBrokenPath),
     errorRate: liveSession.lastMetrics?.errorRate ?? 0,
     queueBacklog: 0,
     bufferCapacity: 0,
     droppedWrites: 0,
+    connectionPoolLoad: liveSession.lastMetrics?.connectionPoolLoad ?? 0,
     spikeActive: false
   };
 
   const rpsSeries = history.map(p => p.rps);
-  const latSeries = history.map(p => (p.latencyMs >= 999 ? 500 : p.latencyMs));
+  const latSeries = history.map(p => p.latencyMs);
   const errSeries = history.map(p => Math.round((p.errorRate || 0) * 1000) / 10);
   const qSeries = history.map(p => p.queueBacklog || 0);
   const maxBufferCap = Math.max(0, ...history.map(p => p.bufferCapacity || 0), latest.bufferCapacity || 0);
@@ -300,12 +302,22 @@ export function LiveTimelineBar({
                 {(latest.attemptMultiplier || 1).toFixed(1)}× att
               </span>
             )}
+            {(latest.connectionPoolLoad || 0) > 0.7 && (
+              <span
+                className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
+                  latest.connectionPoolLoad > 1.0 ? 'text-rose-600' : 'text-amber-700'
+                }`}
+                title="Active server worker connections (in-flight = rps × latency)"
+              >
+                Pool {Math.round(latest.connectionPoolLoad * 100)}%
+              </span>
+            )}
             <span
               className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
                 latest.latencyMs > 100 ? 'text-rose-600' : 'text-emerald-700'
               }`}
             >
-              {latest.latencyMs >= 999 ? 'ERR' : `${latest.latencyMs}ms`}
+              {latest.hasBrokenPath ? 'ERR' : `${latest.latencyMs}ms`}
             </span>
             <span
               className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${

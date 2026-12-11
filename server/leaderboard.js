@@ -1,3 +1,11 @@
+export function createEmptyDatabase() {
+  return {
+    leaderboard: [],
+    savedBlueprints: [],
+    customMissions: []
+  };
+}
+
 export function computeRankFromStars(stars) {
   if (stars >= 22) return 'Principal Architect';
   if (stars >= 15) return 'Staff Systems Engineer';

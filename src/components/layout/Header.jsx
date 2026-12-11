@@ -302,7 +302,7 @@ export function Header({
               latencyHealthy ? 'text-emerald-700' : latencyWarn ? 'text-amber-700' : 'text-rose-700'
             }`}
           >
-            {metrics.latencyMs >= 999 ? 'ERR' : `${metrics.latencyMs}ms`}
+            {metrics?.hasBrokenPath ? 'ERR' : `${metrics.latencyMs}ms`}
           </span>
         </div>
       </div>

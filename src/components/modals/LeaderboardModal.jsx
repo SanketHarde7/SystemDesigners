@@ -118,9 +118,19 @@ export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsernam
                 Retry Connection
               </button>
             </div>
-          ) : !loading && leaders.length === 0 ? (
+          ) : loading ? (
             <div className="p-5 rounded-xl bg-[#FAF8F4] border border-slate-300 text-center text-slate-600">
-              No scores recorded yet. Pass a mission to claim the #1 spot!
+              Loading leaderboard scores...
+            </div>
+          ) : leaders.length === 0 ? (
+            <div className="p-6 rounded-xl bg-[#FAF8F4] border-2 border-dashed border-slate-300 text-center space-y-2">
+              <div className="w-10 h-10 mx-auto rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center">
+                <Trophy className="w-5 h-5 text-amber-500" />
+              </div>
+              <div className="font-bold text-slate-900">No Scores Yet</div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                No real player scores have been recorded yet. Pass a mission to claim the #1 spot!
+              </p>
             </div>
           ) : (
             leaders.map((player, idx) => (

@@ -285,6 +285,12 @@ export function AnalyticsPanel({
                   </span>
                 </div>
                 <div className="p-2 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                  <span className="text-[9px] text-slate-500 block">CONN POOL (IN-FLIGHT)</span>
+                  <span className={`font-bold ${(metrics?.connectionPoolLoad ?? 0) > 1.0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                    {(metrics?.inFlightConnections ?? 0).toLocaleString()}/{(metrics?.maxConnections ?? 0).toLocaleString()} ({Math.round((metrics?.connectionPoolLoad ?? 0) * 100)}%)
+                  </span>
+                </div>
+                <div className="p-2 rounded-lg bg-[#EDF1F7] border border-slate-200">
                   <span className="text-[9px] text-slate-500 block">TIMEOUT / RETRIES</span>
                   <span className="font-bold text-slate-800">
                     {metrics?.timeoutMs ?? 2000}ms · {metrics?.maxRetries ?? 0}×
@@ -316,7 +322,7 @@ export function AnalyticsPanel({
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-900">Queueing Latency Curve</span>
                 <span className="font-mono text-xs font-bold text-blue-700">
-                  {metrics?.latencyMs >= 999 ? 'ERR' : `${metrics?.latencyMs} ms`}
+                  {metrics?.hasBrokenPath ? 'ERR' : `${metrics?.latencyMs} ms`}
                 </span>
               </div>
 

@@ -59,14 +59,59 @@ export function extractRetryPolicy(nodes = []) {
   };
 }
 
+const SERVICE_RETRY_FIELDS = [
+  'timeoutMs',
+  'maxRetries',
+  'backoffMode',
+  'retryBudgetPct',
+  'circuitBreaker',
+  'loadShedding',
+  'idempotencyKey'
+];
+
+/**
+ * Resolves existing service-level retry configuration so newly deployed compute nodes
+ * inherit the service's existing settings instead of silently resetting a fault scenario.
+ */
+export function inheritServiceRetryConfig(
+  existingNodes = [],
+  fallbackNodes = [],
+  targetType = 'SERVER'
+) {
+  const isComputeLike = (t) => t === 'SERVER' || t === 'LAMBDA';
+  const matchPool = (list) =>
+    (Array.isArray(list) ? list : []).filter((n) =>
+      isComputeLike(targetType) ? isComputeLike(n?.type) : n?.type === targetType
+    );
+
+  const source =
+    matchPool(existingNodes).find((n) =>
+      SERVICE_RETRY_FIELDS.some((field) => n[field] !== undefined)
+    ) ||
+    matchPool(fallbackNodes).find((n) =>
+      SERVICE_RETRY_FIELDS.some((field) => n[field] !== undefined)
+    );
+
+  if (!source) return {};
+  const inherited = {};
+  SERVICE_RETRY_FIELDS.forEach((field) => {
+    if (source[field] !== undefined) {
+      inherited[field] = source[field];
+    }
+  });
+  return inherited;
+}
+
 export function createInitialRetryState() {
   return {
     lastAttemptFailProb: 0,
     lastOverloadRatio: 0,
+    lastAvgHoldMs: 40,
     backoffBuckets: [0, 0, 0],
     circuitState: 'CLOSED',
     circuitOpenRemainingSec: 0,
     consecutiveHighErrSec: 0,
+    consecutivePoolExhaustedSec: 0,
     duplicateChargesTotal: 0
   };
 }
@@ -81,8 +126,8 @@ function estimateAttemptLatencyMs({ utilRatio, dbSlowdownMs = 0, carryoverMs = 0
 
 /**
  * Pure per-tick timeout, retry cascade, backoff, circuit breaker, load shedding & idempotency evaluator.
- * Models timed-out work consuming server + DB capacity, metastable retry storms after a DB slowdown,
- * and duplicate payment charges on un-keyed retried writes.
+ * Models timed-out work consuming server + DB capacity, Little's Law connection pool exhaustion
+ * (in-flight = rps * latency), metastable retry storms after a DB slowdown, and duplicate charges.
  */
 export function evaluateTimeoutAndRetries({
   prevState = null,
@@ -91,6 +136,8 @@ export function evaluateTimeoutAndRetries({
   writeRps,
   computeCap,
   dbAttemptCap,
+  maxConnections = 0,
+  dbTrafficShare = 1.0,
   faults = {},
   dt = 1,
   requiresStrongConsistency = false
@@ -102,6 +149,8 @@ export function evaluateTimeoutAndRetries({
 
   const effDbCap = Math.max(1, dbAttemptCap || 1);
   const effComputeCap = Math.max(1, computeCap || 1);
+  const effMaxConn = Math.max(1, maxConnections || Math.round(effComputeCap * 0.1));
+  const dbShare = Math.min(1, Math.max(0, dbTrafficShare ?? 1.0));
   const bottleneckCap = Math.min(effDbCap, effComputeCap);
 
   const isActiveFeature =
@@ -131,6 +180,10 @@ export function evaluateTimeoutAndRetries({
       goodput: userRps,
       shedRps: 0,
       rejectedByBreakerRps: 0,
+      inFlightConnections: Math.round(userRps * 0.03),
+      maxConnections: Math.round(effMaxConn),
+      connectionPoolLoad: Number(((userRps * 0.03) / effMaxConn).toFixed(4)),
+      poolExhausted: false,
       duplicateCharges: 0,
       circuitBreakerState: 'CLOSED',
       configErrors: [],
@@ -141,6 +194,7 @@ export function evaluateTimeoutAndRetries({
   let circuitState = retryPrev.circuitState || 'CLOSED';
   let circuitOpenRemainingSec = retryPrev.circuitOpenRemainingSec || 0;
   let consecutiveHighErrSec = retryPrev.consecutiveHighErrSec || 0;
+  const consecutivePoolExhaustedSec = retryPrev.consecutivePoolExhaustedSec || 0;
   let admittedRps = userRps;
   let rejectedByBreakerRps = 0;
   let shedRps = 0;
@@ -167,16 +221,22 @@ export function evaluateTimeoutAndRetries({
           goodput: 0,
           shedRps: 0,
           rejectedByBreakerRps,
+          inFlightConnections: 0,
+          maxConnections: Math.round(effMaxConn),
+          connectionPoolLoad: 0,
+          poolExhausted: false,
           duplicateCharges: 0,
           circuitBreakerState: 'OPEN',
           configErrors: [],
           nextRetryState: {
             lastAttemptFailProb: 0,
             lastOverloadRatio: Math.max(0, retryPrev.lastOverloadRatio * 0.2 - 0.1),
+            lastAvgHoldMs: 20,
             backoffBuckets: [0, 0, 0],
             circuitState: nextState,
             circuitOpenRemainingSec: nextRemaining,
             consecutiveHighErrSec: 0,
+            consecutivePoolExhaustedSec: 0,
             duplicateChargesTotal: retryPrev.duplicateChargesTotal || 0
           }
         };
@@ -195,7 +255,7 @@ export function evaluateTimeoutAndRetries({
     consecutiveHighErrSec = 0;
   }
 
-  // 2. Load Shedding: cap admitted demand near sustainable headroom so retries cannot keep DB pinned
+  // 2. Load Shedding: cap admitted demand near sustainable DB & connection-pool headroom
   if (policy.loadShedding && admittedRps > 0) {
     const safeCap = bottleneckCap * (retryPrev.lastOverloadRatio > 0.15 ? 0.8 : 0.92);
     const prevP = retryPrev.lastAttemptFailProb || 0;
@@ -205,7 +265,14 @@ export function evaluateTimeoutAndRetries({
       prevMult += t;
       t *= prevP;
     }
-    const maxSafeAdmitted = Math.min(admittedRps, safeCap / Math.max(1, prevMult));
+    const estDbWaitMs = dbSlowdownMs > 0 ? Math.min(policy.timeoutMs, 42 + dbSlowdownMs) : 42;
+    const estHoldSec = Math.max(
+      0.04,
+      (retryPrev.lastAvgHoldMs || 40) / 1000,
+      (dbShare * estDbWaitMs + (1 - dbShare) * 12) / 1000
+    );
+    const connSafeAdmitted = (effMaxConn * 0.9) / Math.max(0.04, estHoldSec * prevMult);
+    const maxSafeAdmitted = Math.min(admittedRps, safeCap / Math.max(1, prevMult), connSafeAdmitted);
     if (maxSafeAdmitted < admittedRps) {
       shedRps = admittedRps - maxSafeAdmitted;
       admittedRps = maxSafeAdmitted;
@@ -255,7 +322,23 @@ export function evaluateTimeoutAndRetries({
     const immediateRetries = admittedRps * cappedRetryRatio * immediateShare;
     const totalReq = admittedRps + immediateRetries + deferredArriving;
     const utilRatio = totalReq / bottleneckCap;
-    const lat = estimateAttemptLatencyMs({ utilRatio, dbSlowdownMs, carryoverMs });
+    const baseDbLat = estimateAttemptLatencyMs({ utilRatio, dbSlowdownMs, carryoverMs });
+
+    // Little's Law connection pool pressure (in-flight = rps * hold_latency)
+    const rawDbHoldMs =
+      hardFailRate >= 0.99 && dbSlowdownMs === 0 ? 15 : Math.min(baseDbLat, policy.timeoutMs);
+    const baseHoldMs = dbShare * rawDbHoldMs + (1 - dbShare) * 12;
+    const rawInFlight = totalReq * (baseHoldMs / 1000);
+    const rawPoolUtil = rawInFlight / effMaxConn;
+    const poolQueueWaitMs = rawPoolUtil > 1.0 ? Math.round((rawPoolUtil - 1.0) * 260) : 0;
+    const lat = baseDbLat + poolQueueWaitMs;
+
+    const effHoldMs =
+      hardFailRate >= 0.99 && dbSlowdownMs === 0
+        ? 15
+        : dbShare * Math.min(lat, policy.timeoutMs) + (1 - dbShare) * 12;
+    const inFlight = totalReq * (effHoldMs / 1000);
+    const poolUtil = inFlight / effMaxConn;
 
     const latOverTimeout = Math.max(0, lat - policy.timeoutMs);
     const tRate =
@@ -263,10 +346,22 @@ export function evaluateTimeoutAndRetries({
         ? 0
         : Math.min(1, 0.55 + latOverTimeout / Math.max(30, policy.timeoutMs * 0.25));
 
-    // Pool exhaustion above 1.25x capacity also fails directly
+    // Pool exhaustion and DB saturation directly reject excess connections/work
     const overloadErr = utilRatio > 1.25 ? Math.min(1, (utilRatio - 1.25) * 0.8) : 0;
-    const combinedFail = 1 - (1 - hardFailRate) * (1 - tRate) * (1 - overloadErr);
-    return { totalReq, cappedRetryRatio, lat, tRate, combinedFail };
+    const poolErr =
+      poolUtil > 1.0 ? Math.min(1, 1 - 1 / poolUtil + (poolUtil - 1.0) * 0.35) : 0;
+    const combinedFail =
+      1 - (1 - hardFailRate) * (1 - tRate) * (1 - overloadErr) * (1 - poolErr);
+    return {
+      totalReq,
+      cappedRetryRatio,
+      lat,
+      tRate,
+      combinedFail,
+      effHoldMs,
+      inFlight,
+      poolUtil
+    };
   };
 
   // Fixed-point relaxation captures both immediate 4x storm & recovery equilibrium deterministically
@@ -288,6 +383,9 @@ export function evaluateTimeoutAndRetries({
   totalAttempts = finalEval.totalReq;
   attemptLatencyMs = finalEval.lat;
   timeoutRate = finalEval.tRate;
+  const inFlight = finalEval.inFlight;
+  const poolUtil = finalEval.poolUtil;
+  const avgHoldMs = finalEval.effHoldMs;
   const attemptFailProb = Math.min(1, Math.max(0, finalEval.combinedFail));
 
   // Update delayed exponential backoff buckets cleanly for future ticks
@@ -306,7 +404,12 @@ export function evaluateTimeoutAndRetries({
       : 1 + policy.maxRetries;
   const perAdmittedSuccessRate = Math.max(0, 1 - Math.pow(attemptFailProb, effectiveTries));
   const rawGoodput = admittedRps * perAdmittedSuccessRate;
-  const physicalGoodputCap = bottleneckCap * (1 - hardFailRate) * (1 - timeoutRate * 0.85);
+  const poolGoodputCap =
+    poolUtil > 1.0 ? Math.max(0, effMaxConn / Math.max(0.005, avgHoldMs / 1000)) : admittedRps;
+  const physicalGoodputCap = Math.min(
+    bottleneckCap * (1 - hardFailRate) * (1 - timeoutRate * 0.85),
+    poolGoodputCap
+  );
   const goodput = Math.max(0, Math.min(rawGoodput, admittedRps, physicalGoodputCap));
   const overallSuccessRate = userRps > 0 ? goodput / userRps : 0;
 
@@ -328,7 +431,17 @@ export function evaluateTimeoutAndRetries({
       ? Math.round(retriedWriteRps * ambiguousTimeoutRate)
       : 0;
 
+  const nextConsecutivePoolExhausted =
+    poolUtil > 1.05 ? consecutivePoolExhaustedSec + stepDt : 0;
+  const poolExhaustedPersistent =
+    poolUtil > 1.05 && (nextConsecutivePoolExhausted >= 2 || policy.timeoutMs > 500);
+
   const configErrors = [];
+  if (poolExhaustedPersistent) {
+    configErrors.push(
+      `Server Connection Pool Exhausted (${Math.round(inFlight).toLocaleString()}/${Math.round(effMaxConn).toLocaleString()} concurrent connections active): Long request waits saturated worker sockets (in-flight = rps × latency). Add Server capacity/Cache, lower timeout safely, or shed load.`
+    );
+  }
   if (duplicateCharges > 0 && (requiresStrongConsistency || hasWrites)) {
     configErrors.push(
       `Duplicate Payment Charges: ${duplicateCharges.toLocaleString()}/s duplicate writes committed while retrying timed-out requests without an Idempotency Key! Enable Idempotency Key on Compute or Database.`
@@ -381,16 +494,22 @@ export function evaluateTimeoutAndRetries({
     totalAttemptsRps: Math.round(totalAttempts),
     shedRps: Math.round(shedRps),
     rejectedByBreakerRps: Math.round(rejectedByBreakerRps),
+    inFlightConnections: Math.round(inFlight),
+    maxConnections: Math.round(effMaxConn),
+    connectionPoolLoad: Number(poolUtil.toFixed(4)),
+    poolExhausted: poolExhaustedPersistent,
     duplicateCharges,
     circuitBreakerState: circuitState,
     configErrors,
     nextRetryState: {
       lastAttemptFailProb: attemptFailProb,
       lastOverloadRatio: nextOverloadRatio,
+      lastAvgHoldMs: avgHoldMs,
       backoffBuckets: nextBuckets,
       circuitState: nextCircuitState,
       circuitOpenRemainingSec: nextOpenRemaining,
       consecutiveHighErrSec: nextConsecutiveHighErr,
+      consecutivePoolExhaustedSec: nextConsecutivePoolExhausted,
       duplicateChargesTotal: (retryPrev.duplicateChargesTotal || 0) + duplicateCharges * stepDt
     }
   };

@@ -1,5 +1,5 @@
 import { step, CHAOS_ELIGIBLE_TYPES, getNodeCapacity } from './simulation';
-import { createInitialRetryState } from './retries';
+import { createInitialRetryState, extractRetryPolicy } from './retries';
 
 function evaluateWaveTicks({
   nodes,
@@ -33,6 +33,10 @@ function evaluateWaveTicks({
   let totalDuplicateCharges = 0;
   let totalShedRps = 0;
   let totalRejectedByBreakerRps = 0;
+  let totalUserRpsAcrossWave = 0;
+  let totalGoodputAcrossWave = 0;
+  let peakConnectionPoolLoad = 0;
+  let endConnectionPoolLoad = 0;
   let minSuccessRate = 1;
   let peakQueueBacklog = startTotalBacklog;
   let maxBufferCapacity = 0;
@@ -87,6 +91,10 @@ function evaluateWaveTicks({
     totalDuplicateCharges += metrics.duplicateCharges || 0;
     totalShedRps += metrics.shedRps || 0;
     totalRejectedByBreakerRps += metrics.rejectedByBreakerRps || 0;
+    totalUserRpsAcrossWave += testRps;
+    totalGoodputAcrossWave += metrics.goodput ?? testRps;
+    peakConnectionPoolLoad = Math.max(peakConnectionPoolLoad, metrics.connectionPoolLoad || 0);
+    endConnectionPoolLoad = metrics.connectionPoolLoad || 0;
     minSuccessRate = Math.min(minSuccessRate, metrics.successRate ?? 1);
     peakQueueBacklog = Math.max(peakQueueBacklog, metrics.queueBacklogPeak || 0);
     maxBufferCapacity = Math.max(maxBufferCapacity, metrics.totalQueueBufferCapacity || 0);
@@ -138,6 +146,16 @@ function evaluateWaveTicks({
 
   const endTotalBacklog = Object.values(simState.queueDepths || {}).reduce((a, b) => a + b, 0);
 
+  const avgSuccessRate =
+    totalUserRpsAcrossWave > 0 ? totalGoodputAcrossWave / totalUserRpsAcrossWave : 1;
+  const failedOrRejectedTotal = Math.max(
+    0,
+    Math.round(totalUserRpsAcrossWave - totalGoodputAcrossWave)
+  );
+  const poolExhausted = Array.from(waveErrors).some(e =>
+    /Connection Pool Exhausted/i.test(e)
+  );
+
   return {
     totalCost,
     totalPower,
@@ -150,6 +168,11 @@ function evaluateWaveTicks({
     endServerLoad,
     endDbLoad,
     endSuccessRate,
+    avgSuccessRate: Number(avgSuccessRate.toFixed(4)),
+    failedOrRejectedTotal,
+    peakConnectionPoolLoad,
+    endConnectionPoolLoad,
+    poolExhausted,
     endGoodput,
     peakAttemptMult,
     duplicateCharges: Math.round(totalDuplicateCharges),
@@ -320,10 +343,14 @@ export async function runSiegeEvaluation({
           const wavePassed = isFaultWave
             ? run.droppedWrites === 0 &&
               run.duplicateCharges === 0 &&
-              run.unconnectedCount === 0
+              run.unconnectedCount === 0 &&
+              !run.poolExhausted &&
+              run.endConnectionPoolLoad <= 1.05
             : isIncident
               ? run.endServerLoad <= 1.1 &&
                 run.endDbLoad <= 1.15 &&
+                run.endConnectionPoolLoad <= 1.05 &&
+                !run.poolExhausted &&
                 run.endSuccessRate >= 0.85 &&
                 run.droppedWrites === 0 &&
                 run.duplicateCharges === 0 &&
@@ -373,10 +400,14 @@ export async function runSiegeEvaluation({
       const wavePassed = isFaultWave
         ? run.droppedWrites === 0 &&
           run.duplicateCharges === 0 &&
-          run.unconnectedCount === 0
+          run.unconnectedCount === 0 &&
+          !run.poolExhausted &&
+          run.endConnectionPoolLoad <= 1.05
         : isIncident
           ? run.endServerLoad <= 1.1 &&
             run.endDbLoad <= 1.15 &&
+            run.endConnectionPoolLoad <= 1.05 &&
+            !run.poolExhausted &&
             run.endSuccessRate >= 0.85 &&
             run.droppedWrites === 0 &&
             run.duplicateCharges === 0 &&
@@ -430,6 +461,11 @@ export async function runSiegeEvaluation({
       endDbLoad: outcome.endDbLoad,
       endGoodput: outcome.endGoodput,
       endSuccessRate: outcome.endSuccessRate,
+      avgSuccessRate: outcome.avgSuccessRate,
+      failedOrRejectedTotal: outcome.failedOrRejectedTotal,
+      peakConnectionPoolLoad: outcome.peakConnectionPoolLoad,
+      endConnectionPoolLoad: outcome.endConnectionPoolLoad,
+      poolExhausted: outcome.poolExhausted,
       peakAttemptMult: outcome.peakAttemptMult,
       shedTotal: outcome.shedTotal,
       rejectedByBreakerTotal: outcome.rejectedByBreakerTotal,
@@ -457,23 +493,53 @@ export async function runSiegeEvaluation({
   const recoveryLatency = isIncident
     ? Math.round(waveResults[waveResults.length - 1]?.endLatencyMs ?? avgLatency)
     : avgLatency;
+  const retryPolicyUsed = extractRetryPolicy(nodes);
 
   let grade = 'F';
   let stars = 0;
 
   if (allPassed) {
-    const scoreLatency = isIncident ? recoveryLatency : avgLatency;
-    const thresholdThreeStar = isIncident ? 70 : 40;
-    const thresholdTwoStar = isIncident ? 120 : 75;
-    if (scoreLatency <= thresholdThreeStar) {
-      grade = 'S';
-      stars = 3;
-    } else if (scoreLatency <= thresholdTwoStar) {
-      grade = 'A';
-      stars = 2;
+    if (isIncident) {
+      const faultWave = waveResults[1] || waveResults[0];
+      const faultServedPct = faultWave?.avgSuccessRate ?? 1;
+      const faultMinPct = faultWave?.minSuccessRate ?? 1;
+      const hasRetrySafeguard =
+        retryPolicyUsed.maxRetries === 0 ||
+        retryPolicyUsed.backoffMode !== 'NONE' ||
+        retryPolicyUsed.retryBudgetPct > 0 ||
+        retryPolicyUsed.circuitBreaker ||
+        retryPolicyUsed.loadShedding;
+
+      if (
+        recoveryLatency <= 70 &&
+        faultServedPct >= 0.85 &&
+        faultMinPct >= 0.6 &&
+        hasRetrySafeguard
+      ) {
+        grade = 'S';
+        stars = 3;
+      } else if (
+        recoveryLatency <= 120 &&
+        faultServedPct >= 0.7 &&
+        faultMinPct >= 0.35
+      ) {
+        grade = 'A';
+        stars = 2;
+      } else {
+        grade = 'B';
+        stars = 1;
+      }
     } else {
-      grade = 'B';
-      stars = 1;
+      if (avgLatency <= 40) {
+        grade = 'S';
+        stars = 3;
+      } else if (avgLatency <= 75) {
+        grade = 'A';
+        stars = 2;
+      } else {
+        grade = 'B';
+        stars = 1;
+      }
     }
     const hintPenalty = (mission?.hintCost || 1) * Math.max(0, hintsUsed);
     if (isIncident && hintPenalty > 0) {
@@ -498,25 +564,61 @@ export async function runSiegeEvaluation({
   }
   if (totalShed > 0) {
     tradeoffs.push(
-      `Load Shedding rejected ${totalShed.toLocaleString()} excess requests at ingress during congestion to keep latency low for admitted users.`
+      `Load Shedding rejected ${totalShed.toLocaleString()} excess requests at ingress during congestion to protect DB & connection pool headroom.`
     );
   }
   if (isIncident) {
-    const callers = nodes.filter(n => n.type === 'SERVER' || n.type === 'LAMBDA' || n.type === 'LOAD_BALANCER' || n.type === 'API_GATEWAY');
-    if (callers.some(c => (c.retryBudgetPct || 0) > 0) && allPassed) {
+    const faultWave = waveResults[1] || waveResults[0];
+    const peakPoolPct = Math.round(
+      Math.max(...waveResults.map(w => (w.peakConnectionPoolLoad || 0) * 100))
+    );
+    const hasRetrySafeguard =
+      retryPolicyUsed.maxRetries === 0 ||
+      retryPolicyUsed.backoffMode !== 'NONE' ||
+      retryPolicyUsed.retryBudgetPct > 0 ||
+      retryPolicyUsed.circuitBreaker ||
+      retryPolicyUsed.loadShedding;
+
+    if ((faultWave?.failedOrRejectedTotal || 0) > 0) {
+      tradeoffs.push(
+        `Fault Impact: ${faultWave.failedOrRejectedTotal.toLocaleString()} user requests failed or were rejected during Wave 2 (${Math.round((faultWave.avgSuccessRate || 0) * 100)}% served).`
+      );
+    }
+    if ((faultWave?.latencyMs || 0) > recoveryLatency + 40) {
+      tradeoffs.push(
+        `Latency Cost: Waiting out the 350ms DB slowdown pushed fault peak latency to ${faultWave.latencyMs}ms (vs ${recoveryLatency}ms normal) at ${peakPoolPct}% connection pool utilization.`
+      );
+    }
+    if (retryPolicyUsed.retryBudgetPct > 0 && allPassed) {
       tradeoffs.push(
         'Retry Budget capped retry traffic so the database stayed below saturation at the cost of fewer immediate retries during the 3s lag.'
       );
     }
-    if (callers.some(c => c.backoffMode === 'EXPONENTIAL' || c.backoffMode === 'EXPONENTIAL_JITTER') && allPassed) {
+    if ((retryPolicyUsed.backoffMode === 'EXPONENTIAL' || retryPolicyUsed.backoffMode === 'EXPONENTIAL_JITTER') && allPassed) {
       tradeoffs.push(
         'Exponential Backoff spread retries across future seconds, raising tail retry wait during transient faults in exchange for clearing database contention.'
       );
     }
-    if (!allPassed) {
+    if (retryPolicyUsed.maxRetries === 0 && allPassed && (faultWave?.failedOrRejectedTotal || 0) === 0) {
       tradeoffs.push(
-        `Storm persisted (peak ${maxAttemptMult.toFixed(1)}× attempts): unthrottled retries kept the database saturated even after the brief lag ended.`
+        'Disabling retries (`0x`) prevents storm amplification completely, at the cost of failing transient glitches immediately whenever latency exceeds timeout.'
       );
+    }
+    if (allPassed && !hasRetrySafeguard) {
+      tradeoffs.push(
+        `Remaining Risk: Unthrottled ${retryPolicyUsed.maxRetries}x fixed retries remain active — any lag exceeding ${retryPolicyUsed.timeoutMs}ms can still trigger a storm.`
+      );
+    }
+    if (!allPassed) {
+      if (waveResults.some(w => w.poolExhausted)) {
+        tradeoffs.push(
+          `Connection Pool Exhausted (peak ${peakPoolPct}% worker connections): Long timeouts held slow requests open until sockets ran out.`
+        );
+      } else {
+        tradeoffs.push(
+          `Storm persisted (peak ${maxAttemptMult.toFixed(1)}× attempts): unthrottled retries kept the database saturated even after the brief lag ended.`
+        );
+      }
     }
   }
 

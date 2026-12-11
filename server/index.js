@@ -3,7 +3,7 @@ import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { applySiegeRecord } from './leaderboard.js';
+import { applySiegeRecord, createEmptyDatabase } from './leaderboard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,33 +16,7 @@ app.use(cors());
 app.use(express.json());
 
 if (!fs.existsSync(DB_FILE)) {
-  fs.writeFileSync(
-    DB_FILE,
-    JSON.stringify(
-      {
-        leaderboard: [
-          {
-            username: 'Principal_Neo',
-            stars: 24,
-            avgLatency: 14,
-            rank: 'Principal Architect',
-            updatedAt: new Date().toISOString()
-          },
-          {
-            username: 'Cloud_Samurai',
-            stars: 21,
-            avgLatency: 22,
-            rank: 'Principal Architect',
-            updatedAt: new Date().toISOString()
-          }
-        ],
-        savedBlueprints: [],
-        customMissions: []
-      },
-      null,
-      2
-    )
-  );
+  fs.writeFileSync(DB_FILE, JSON.stringify(createEmptyDatabase(), null, 2));
 }
 
 const readDB = () => JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));

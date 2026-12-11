@@ -754,6 +754,15 @@ export function step(state = null, inputs = {}, dt = 1) {
   const lbLoad = routingNodes.length > 0 ? peakLbLoad : 0;
 
   const retryPolicy = extractRetryPolicy(activeNodes);
+  const serverMaxConnections = computeNodes.reduce(
+    (sum, n) =>
+      sum + (getEffectiveCapacity(n, sameLayerCounts[n.type], chaosVictimId).maxConnections || 0),
+    0
+  );
+  const dbTrafficShare =
+    netIncomingRps > 0
+      ? Math.min(1, (readsToDatabase + writesToDatabase) / netIncomingRps)
+      : 1.0;
   const dbAttemptCap =
     storageNodes.length > 0 && baseDbLoad > 0 && baseDbLoad < 999 && netIncomingRps > 0
       ? netIncomingRps / baseDbLoad
@@ -768,6 +777,8 @@ export function step(state = null, inputs = {}, dt = 1) {
           writeRps: writesToDatabase,
           computeCap: totalEffectiveComputeCapacity,
           dbAttemptCap,
+          maxConnections: serverMaxConnections,
+          dbTrafficShare,
           faults: inputs.faults,
           dt: nextTickStep,
           requiresStrongConsistency
@@ -779,27 +790,52 @@ export function step(state = null, inputs = {}, dt = 1) {
           writeRps: 0,
           computeCap: 1,
           dbAttemptCap: 1,
+          maxConnections: serverMaxConnections || 1,
+          dbTrafficShare: 1.0,
           faults: inputs.faults,
           dt: nextTickStep,
           requiresStrongConsistency
         });
 
   if (retryOutcome.active) {
+    const dbScale = retryOutcome.effectiveDbRpsScale;
+    const poolRatio = retryOutcome.connectionPoolLoad || 0;
     computeNodes.forEach(n => {
       if (perNodeLoadRatio[n.id] !== undefined) {
-        perNodeLoadRatio[n.id] *= retryOutcome.effectiveComputeRpsScale;
+        perNodeLoadRatio[n.id] = Math.max(
+          perNodeLoadRatio[n.id] * retryOutcome.effectiveComputeRpsScale,
+          poolRatio
+        );
       }
     });
     storageNodes.forEach(n => {
       if (perNodeLoadRatio[n.id] !== undefined) {
-        perNodeLoadRatio[n.id] *= retryOutcome.effectiveDbRpsScale;
+        perNodeLoadRatio[n.id] *= dbScale;
+      }
+    });
+    const RETRY_SCALED_EDGE_KINDS = new Set(['DB', 'DB_READ', 'CACHE', 'CACHE_MISS', 'RPC']);
+    Object.entries(edgeTraffic).forEach(([edgeKey, edge]) => {
+      if (!RETRY_SCALED_EDGE_KINDS.has(edge.kind)) return;
+      const [, toId] = edgeKey.split('->');
+      const prevRps = edge.rps || 0;
+      const nextRps = prevRps * dbScale;
+      edge.rps = nextRps;
+      edge.readRps = (edge.readRps || 0) * dbScale;
+      edge.writeRps = (edge.writeRps || 0) * dbScale;
+      if (nodeFlow[toId]) {
+        nodeFlow[toId].totalIn = Math.max(0, (nodeFlow[toId].totalIn || 0) + (nextRps - prevRps));
       }
     });
     retryOutcome.configErrors.forEach(err => configErrors.push(err));
   }
 
   const serverLoad =
-    computeNodes.length > 0 ? baseServerLoad * retryOutcome.effectiveComputeRpsScale : 999;
+    computeNodes.length > 0
+      ? Math.max(
+          baseServerLoad * retryOutcome.effectiveComputeRpsScale,
+          retryOutcome.active ? retryOutcome.connectionPoolLoad || 0 : 0
+        )
+      : 999;
   const readLoad = baseReadLoad * retryOutcome.effectiveDbRpsScale;
   const writeLoad = baseWriteLoad * retryOutcome.effectiveDbRpsScale;
   const dbLoad = storageNodes.length > 0 ? Math.max(readLoad, writeLoad) : 999;
@@ -894,10 +930,10 @@ export function step(state = null, inputs = {}, dt = 1) {
     retryState: retryOutcome.nextRetryState
   };
 
-  const successRate =
-    computeNodes.length === 0 || storageNodes.length === 0 || anyComputeMissingStorage
-      ? 0
-      : Number((1 - errorRate).toFixed(4));
+  const hasBrokenPath = computeNodes.length === 0 || storageNodes.length === 0 || anyComputeMissingStorage;
+  const successRate = hasBrokenPath
+    ? 0
+    : Number((1 - errorRate).toFixed(4));
   const goodput = Math.round(
     retryOutcome.active ? Math.min(retryOutcome.goodput, targetRps * successRate) : targetRps * successRate
   );
@@ -908,6 +944,7 @@ export function step(state = null, inputs = {}, dt = 1) {
       totalCost,
       totalPower,
       hasSPOF,
+      hasBrokenPath,
       spofWarnings,
       configErrors,
       unconnectedCount: isolatedNodes.length + connectedButUnreachable.length,
@@ -927,6 +964,10 @@ export function step(state = null, inputs = {}, dt = 1) {
       timeoutRate: retryOutcome.timeoutRate,
       shedRps: retryOutcome.shedRps,
       rejectedByBreakerRps: retryOutcome.rejectedByBreakerRps,
+      inFlightConnections: retryOutcome.inFlightConnections ?? Math.round(netIncomingRps * 0.03),
+      maxConnections: retryOutcome.maxConnections ?? serverMaxConnections,
+      connectionPoolLoad: retryOutcome.connectionPoolLoad ?? 0,
+      poolExhausted: Boolean(retryOutcome.poolExhausted),
       duplicateCharges: retryOutcome.duplicateCharges,
       cumulativeDuplicateCharges: Math.round(
         retryOutcome.nextRetryState?.duplicateChargesTotal || 0

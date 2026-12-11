@@ -160,7 +160,7 @@ export function buildNodeStatusMap({
 
     const qMeta = nodeQueueMetrics[node.id];
     nodeStatus[node.id] = {
-      loadRatio: Math.min(1.5, Math.max(0.08, loadRatio)),
+      loadRatio: Math.max(0, Number(loadRatio.toFixed(4))),
       isOverloaded: loadRatio > 1.05 || (qMeta ? qMeta.droppedWrites > 0 : false),
       isDead: isAffectedByChaos && (loadRatio > 1.1 || chaosSpofFailed),
       isUnconnected: false,
