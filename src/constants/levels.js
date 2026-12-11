@@ -457,5 +457,95 @@ export const MISSIONS = [
       ],
       realWorldFix: 'Defense-in-Depth Architecture: Edge CDN + S3 absorbs static bytes, WAF drops bad bots, Multi-AZ ALBs route to Stateless Compute, Redis absorbs reads, and Kafka buffers writes into Sharded NoSQL storage.'
     }
+  },
+  {
+    id: 9,
+    mode: 'INCIDENT',
+    title: 'Incident 1: Production Retry Storm',
+    concept: 'Live Production Incident',
+    symptomTitle: 'Checkout Outage (Latency > 900ms)',
+    objective: 'Inspect the logs, predict the root cause, and restore steady recovery using at most 4 actions.',
+    symptomOnly:
+      'PAGER 02:14 UTC: Under steady 2,000 req/s traffic, checkout response latency spiked past 900ms, useful goodput dropped toward 0%, and database CPU remained pinned — even AFTER a 3-second disk lag alert cleared.',
+    incidentSymptom:
+      'PAGER 02:14 UTC: Checkout latency > 900ms & ~0% goodput after a brief 3s DB lag resolved.',
+    targetRps: 2000,
+    budget: 2400,
+    maxPower: 350,
+    burstMult: 1.0,
+    burstSeconds: 8,
+    sustainedMult: 1.0,
+    sustainedSeconds: 12,
+    faultSchedule: [{ startSec: 3, endSec: 6, dbSlowdownMs: 350 }],
+    requiresStrongConsistency: true,
+    maxActions: 4,
+    hintCost: 1,
+    trafficProfile: { read: 0.5, write: 0.5, static: 0.0, bot: 0.0 },
+    allowedWeapons: ['SERVER', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'MESSAGE_QUEUE'],
+    unlockedAtStart: ['SERVER', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'MESSAGE_QUEUE'],
+    newWeaponReward: null,
+    incidentLogs: [
+      { ts: '02:13:52', level: 'INFO', service: 'api-lb', msg: 'ingress=2,000 req/s goodput=2,000/s avg_lat=41ms db_load=67%' },
+      { ts: '02:13:55', level: 'WARN', service: 'rds-primary', msg: 'disk checkpoint lag: +350ms added to query latency' },
+      { ts: '02:13:56', level: 'WARN', service: 'ec2-checkout', msg: 'upstream request timed out at 200ms (maxRetries=3, backoff=NONE)' },
+      { ts: '02:13:57', level: 'ERROR', service: 'ec2-checkout', msg: 'retrying timed-out calls immediately -> downstream attempts=8,000/s' },
+      { ts: '02:13:58', level: 'INFO', service: 'rds-primary', msg: 'disk checkpoint finished (external lag=0ms), active connections saturated' },
+      { ts: '02:14:04', level: 'ERROR', service: 'rds-primary', msg: 'offered_attempts=8,000/s vs 3,000/s cap -> goodput=0/s' }
+    ],
+    predictionQuestion: {
+      prompt: 'Before running your fix: why did goodput stay at 0% after the 3-second database slowdown ended?',
+      options: [
+        'Application servers lacked CPU cores; adding more EC2 servers will restore goodput.',
+        'Tight retries (3x without backoff/budget/breaker) kept the database above 100% capacity in a self-inflicted loop.',
+        'The Load Balancer stopped sending health checks after the lag ended.'
+      ],
+      correctIndex: 1,
+      explanation:
+        'Timed-out requests still consumed database work while triggering immediate 3x retries (8,000 attempts/s against a 3,000/s DB ceiling), locking the system into overload even after the 3s lag ended.'
+    },
+    progressiveHints: [
+      'Compare user ingress (2,000 req/s) with downstream DB attempts (8,000/s) in the logs.',
+      'The SQL database write ceiling is 1,500 writes/s (3,000 attempts/s at 50% writes), so adding EC2 servers does not relieve database saturation.',
+      'Open the App Server -> Behavior tab and apply a retry/protection control such as Circuit Breaker, Load Shedding, Retry Budget, or Exponential + Jitter backoff.'
+    ],
+    initialNodes: [
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 180, y: 185 },
+      {
+        id: 'srv-1',
+        type: 'SERVER',
+        tier: 2,
+        count: 3,
+        stateful: false,
+        timeoutMs: 200,
+        maxRetries: 3,
+        backoffMode: 'NONE',
+        retryBudgetPct: 0,
+        circuitBreaker: false,
+        loadShedding: false,
+        idempotencyKey: true,
+        x: 440,
+        y: 185
+      },
+      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 700, y: 185 }
+    ],
+    initialConnections: [
+      { from: 'lb-1', to: 'srv-1' },
+      { from: 'srv-1', to: 'db-1' }
+    ],
+    guidance: [],
+    learnings: {
+      issueTitle: 'Metastable Retry Storms & Defensive Recovery Controls',
+      whatWasTheIssue:
+        'When caller timeouts (200ms) fire while work continues executing downstream and callers retry 3x immediately, a transient 3s slowdown pushes attempts to 4x (8,000/s) — trapping the database above capacity permanently.',
+      whenDoesItHappen:
+        'Synchronized client/service retries without backoff, jitter, retry budgets, circuit breakers, or admission load shedding.',
+      howToIdentify: [
+        'Downstream attempt rate equals a multiple (2x–4x) of user ingress RPS.',
+        'System stays degraded long after the triggering database/GC glitch has ended.',
+        'Adding stateless app servers fails to lower database load.'
+      ],
+      realWorldFix:
+        'Apply Retry Budgets (cap retries), Exponential Backoff + Jitter (spread demand), Circuit Breakers (fail fast while backend drains at the cost of temporary rejections), or Load Shedding (drop excess traffic cleanly).'
+    }
   }
 ];

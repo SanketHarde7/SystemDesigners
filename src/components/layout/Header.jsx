@@ -165,11 +165,13 @@ export function Header({
             }}
             className="h-9 px-3 rounded-xl bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-xs font-semibold text-slate-900 flex items-center gap-2 transition-colors"
           >
-            <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white font-mono text-[10px] font-bold">
-              M{currentMission + 1}
+            <span className={`px-1.5 py-0.5 rounded text-white font-mono text-[10px] font-bold ${mission.mode === 'INCIDENT' ? 'bg-rose-600' : 'bg-blue-600'}`}>
+              {mission.mode === 'INCIDENT' ? `INC` : `M${currentMission + 1}`}
             </span>
             <span className="max-w-[140px] md:max-w-[200px] truncate">
-              {mission.title.replace(/^Mission \d+:\s*/i, '')}
+              {mission.mode === 'INCIDENT' && !(bestStarsByMission[mission.id] > 0)
+                ? (mission.symptomTitle || 'Production Incident')
+                : mission.title.replace(/^(?:Mission|Incident) \d+:\s*/i, '')}
             </span>
             <ChevronDown
               className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
@@ -203,7 +205,16 @@ export function Header({
                     <div className="min-w-0">
                       <div className="font-bold flex items-center gap-1.5">
                         <span className="font-mono text-[10px] text-slate-500">#{idx + 1}</span>
-                        <span className="truncate">{m.title.replace(/^Mission \d+:\s*/i, '')}</span>
+                        {m.mode === 'INCIDENT' && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                            INCIDENT
+                          </span>
+                        )}
+                        <span className="truncate">
+                          {m.mode === 'INCIDENT' && !(earned > 0)
+                            ? (m.symptomTitle || 'Production Incident')
+                            : m.title.replace(/^(?:Mission|Incident) \d+:\s*/i, '')}
+                        </span>
                       </div>
                       <div className="text-[10px] text-slate-500 truncate mt-0.5">{m.concept}</div>
                     </div>

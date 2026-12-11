@@ -31,7 +31,9 @@ function evaluateWaveTicks({
   let endGoodput = 0;
   let peakAttemptMult = 1;
   let totalDuplicateCharges = 0;
-  let totalShedOrRejected = 0;
+  let totalShedRps = 0;
+  let totalRejectedByBreakerRps = 0;
+  let minSuccessRate = 1;
   let peakQueueBacklog = startTotalBacklog;
   let maxBufferCapacity = 0;
   let totalDroppedWrites = 0;
@@ -83,7 +85,9 @@ function evaluateWaveTicks({
     endGoodput = metrics.goodput ?? testRps;
     peakAttemptMult = Math.max(peakAttemptMult, metrics.attemptMultiplier || 1);
     totalDuplicateCharges += metrics.duplicateCharges || 0;
-    totalShedOrRejected += (metrics.shedRps || 0) + (metrics.rejectedByBreakerRps || 0);
+    totalShedRps += metrics.shedRps || 0;
+    totalRejectedByBreakerRps += metrics.rejectedByBreakerRps || 0;
+    minSuccessRate = Math.min(minSuccessRate, metrics.successRate ?? 1);
     peakQueueBacklog = Math.max(peakQueueBacklog, metrics.queueBacklogPeak || 0);
     maxBufferCapacity = Math.max(maxBufferCapacity, metrics.totalQueueBufferCapacity || 0);
     totalDroppedWrites += metrics.droppedWrites || 0;
@@ -149,7 +153,10 @@ function evaluateWaveTicks({
     endGoodput,
     peakAttemptMult,
     duplicateCharges: Math.round(totalDuplicateCharges),
-    shedOrRejectedTotal: Math.round(totalShedOrRejected),
+    shedTotal: Math.round(totalShedRps),
+    rejectedByBreakerTotal: Math.round(totalRejectedByBreakerRps),
+    shedOrRejectedTotal: Math.round(totalShedRps + totalRejectedByBreakerRps),
+    minSuccessRate,
     hasQueue,
     queueBacklogPeak: Math.round(peakQueueBacklog),
     bufferCapacity: Math.round(maxBufferCapacity),
@@ -216,31 +223,35 @@ export async function runSiegeEvaluation({
   nodes,
   connections,
   onProgress,
-  stepDelayMs = 600
+  stepDelayMs = 600,
+  hintsUsed = 0
 }) {
+  const isIncident = mission?.mode === 'INCIDENT';
   const isChaosMission = Boolean(mission?.chaos);
   const burstMult = mission.burstMult ?? 1.35;
   const sustainedMult = mission.sustainedMult ?? 1.2;
   const burstSeconds = mission.burstSeconds ?? 8;
   const sustainedSeconds = mission.sustainedSeconds ?? 15;
 
-  const wave3Label = isChaosMission
-    ? `Wave 3: Chaos Monkey AZ Failover Test (${sustainedMult.toFixed(2)}x)`
-    : sustainedMult < 1.0
-      ? `Wave 3: Post-Spike Drain & Recovery (${sustainedMult.toFixed(2)}x)`
-      : `Wave 3: Sustained Endurance Load (${sustainedMult.toFixed(2)}x)`;
+  const wave3Label = isIncident
+    ? 'Steady Recovery'
+    : isChaosMission
+      ? `Wave 3: Chaos Monkey AZ Failover Test (${sustainedMult.toFixed(2)}x)`
+      : sustainedMult < 1.0
+        ? `Wave 3: Post-Spike Drain & Recovery (${sustainedMult.toFixed(2)}x)`
+        : `Wave 3: Sustained Endurance Load (${sustainedMult.toFixed(2)}x)`;
 
   const steps = [
     {
       wave: 1,
-      name: 'Wave 1: Baseline Traffic Surge (1.0x)',
+      name: isIncident ? 'Baseline' : 'Wave 1: Baseline Traffic Surge (1.0x)',
       mult: 1.0,
       seconds: 3,
       chaos: null
     },
     {
       wave: 2,
-      name: `Wave 2: Flash Traffic Peak (${burstMult.toFixed(2)}x)`,
+      name: isIncident ? 'Fault Injection' : `Wave 2: Flash Traffic Peak (${burstMult.toFixed(2)}x)`,
       mult: burstMult,
       seconds: burstSeconds,
       chaos: null
@@ -298,13 +309,32 @@ export async function runSiegeEvaluation({
           });
 
           const unboundedGrowth = run.endBacklog > run.startBacklog && run.endBacklog > 0;
-          const wavePassed =
-            run.serverLoad <= 1.1 &&
-            run.dbLoad <= 1.15 &&
-            run.lbLoad <= 1.15 &&
-            run.droppedWrites === 0 &&
-            !unboundedGrowth &&
-            !run.spof;
+          const isFaultWave =
+            isIncident &&
+            Array.isArray(mission?.faultSchedule) &&
+            mission.faultSchedule.some(
+              f =>
+                f.startSec < (carriedSimState.elapsedSec || 0) + step.seconds &&
+                f.endSec > (carriedSimState.elapsedSec || 0)
+            );
+          const wavePassed = isFaultWave
+            ? run.droppedWrites === 0 &&
+              run.duplicateCharges === 0 &&
+              run.unconnectedCount === 0
+            : isIncident
+              ? run.endServerLoad <= 1.1 &&
+                run.endDbLoad <= 1.15 &&
+                run.endSuccessRate >= 0.85 &&
+                run.droppedWrites === 0 &&
+                run.duplicateCharges === 0 &&
+                !unboundedGrowth &&
+                !run.spof
+              : run.serverLoad <= 1.1 &&
+                run.dbLoad <= 1.15 &&
+                run.lbLoad <= 1.15 &&
+                run.droppedWrites === 0 &&
+                !unboundedGrowth &&
+                !run.spof;
 
           const candidate = {
             ...run,
@@ -332,13 +362,32 @@ export async function runSiegeEvaluation({
       });
       const unboundedGrowth =
         step.wave === 3 && run.endBacklog > run.startBacklog && run.endBacklog > 0;
-      const wavePassed =
-        run.serverLoad <= 1.1 &&
-        run.dbLoad <= 1.15 &&
-        run.lbLoad <= 1.15 &&
-        run.droppedWrites === 0 &&
-        !unboundedGrowth &&
-        !run.spof;
+      const isFaultWave =
+        isIncident &&
+        Array.isArray(mission?.faultSchedule) &&
+        mission.faultSchedule.some(
+          f =>
+            f.startSec < (carriedSimState.elapsedSec || 0) + step.seconds &&
+            f.endSec > (carriedSimState.elapsedSec || 0)
+        );
+      const wavePassed = isFaultWave
+        ? run.droppedWrites === 0 &&
+          run.duplicateCharges === 0 &&
+          run.unconnectedCount === 0
+        : isIncident
+          ? run.endServerLoad <= 1.1 &&
+            run.endDbLoad <= 1.15 &&
+            run.endSuccessRate >= 0.85 &&
+            run.droppedWrites === 0 &&
+            run.duplicateCharges === 0 &&
+            !unboundedGrowth &&
+            !run.spof
+          : run.serverLoad <= 1.1 &&
+            run.dbLoad <= 1.15 &&
+            run.lbLoad <= 1.15 &&
+            run.droppedWrites === 0 &&
+            !unboundedGrowth &&
+            !run.spof;
 
       outcome = {
         ...run,
@@ -374,8 +423,19 @@ export async function runSiegeEvaluation({
       testRps,
       passed: outcome.wavePassed,
       latencyMs: outcome.latencyMs,
+      endLatencyMs: outcome.endLatencyMs,
       serverLoad: outcome.serverLoad,
+      endServerLoad: outcome.endServerLoad,
       dbLoad: outcome.dbLoad,
+      endDbLoad: outcome.endDbLoad,
+      endGoodput: outcome.endGoodput,
+      endSuccessRate: outcome.endSuccessRate,
+      peakAttemptMult: outcome.peakAttemptMult,
+      shedTotal: outcome.shedTotal,
+      rejectedByBreakerTotal: outcome.rejectedByBreakerTotal,
+      shedOrRejectedTotal: outcome.shedOrRejectedTotal,
+      minSuccessRate: outcome.minSuccessRate,
+      duplicateCharges: outcome.duplicateCharges,
       spof: outcome.spof,
       chaosVictimId: chosenChaosVictimId,
       hasQueue: outcome.hasQueue,
@@ -394,24 +454,70 @@ export async function runSiegeEvaluation({
   const avgLatency = Math.round(
     waveResults.reduce((acc, w) => acc + w.latencyMs, 0) / waveResults.length
   );
+  const recoveryLatency = isIncident
+    ? Math.round(waveResults[waveResults.length - 1]?.endLatencyMs ?? avgLatency)
+    : avgLatency;
 
   let grade = 'F';
   let stars = 0;
 
   if (allPassed) {
-    if (avgLatency <= 40) {
+    const scoreLatency = isIncident ? recoveryLatency : avgLatency;
+    const thresholdThreeStar = isIncident ? 70 : 40;
+    const thresholdTwoStar = isIncident ? 120 : 75;
+    if (scoreLatency <= thresholdThreeStar) {
       grade = 'S';
       stars = 3;
-    } else if (avgLatency <= 75) {
+    } else if (scoreLatency <= thresholdTwoStar) {
       grade = 'A';
       stars = 2;
     } else {
       grade = 'B';
       stars = 1;
     }
+    const hintPenalty = (mission?.hintCost || 1) * Math.max(0, hintsUsed);
+    if (isIncident && hintPenalty > 0) {
+      stars = Math.max(1, stars - hintPenalty);
+    }
   } else {
     grade = budgetFailed || powerFailed ? 'C' : 'F';
     stars = 0;
+  }
+
+  const totalBreakerRejected = waveResults.reduce(
+    (s, w) => s + (w.rejectedByBreakerTotal || 0),
+    0
+  );
+  const totalShed = waveResults.reduce((s, w) => s + (w.shedTotal || 0), 0);
+  const maxAttemptMult = Math.max(...waveResults.map(w => w.peakAttemptMult || 1));
+  const tradeoffs = [];
+  if (totalBreakerRejected > 0) {
+    tradeoffs.push(
+      `Circuit Breaker rejected ${totalBreakerRejected.toLocaleString()} requests while OPEN so the database could drain and recover.`
+    );
+  }
+  if (totalShed > 0) {
+    tradeoffs.push(
+      `Load Shedding rejected ${totalShed.toLocaleString()} excess requests at ingress during congestion to keep latency low for admitted users.`
+    );
+  }
+  if (isIncident) {
+    const callers = nodes.filter(n => n.type === 'SERVER' || n.type === 'LAMBDA' || n.type === 'LOAD_BALANCER' || n.type === 'API_GATEWAY');
+    if (callers.some(c => (c.retryBudgetPct || 0) > 0) && allPassed) {
+      tradeoffs.push(
+        'Retry Budget capped retry traffic so the database stayed below saturation at the cost of fewer immediate retries during the 3s lag.'
+      );
+    }
+    if (callers.some(c => c.backoffMode === 'EXPONENTIAL' || c.backoffMode === 'EXPONENTIAL_JITTER') && allPassed) {
+      tradeoffs.push(
+        'Exponential Backoff spread retries across future seconds, raising tail retry wait during transient faults in exchange for clearing database contention.'
+      );
+    }
+    if (!allPassed) {
+      tradeoffs.push(
+        `Storm persisted (peak ${maxAttemptMult.toFixed(1)}× attempts): unthrottled retries kept the database saturated even after the brief lag ended.`
+      );
+    }
   }
 
   const diagnostics = [];
@@ -428,21 +534,23 @@ export async function runSiegeEvaluation({
   collectedErrors.forEach(err => {
     diagnostics.push(`[FAIL] ${err}`);
   });
-  if (waveResults.some(w => w.serverLoad > 1.1)) {
-    const peakSrv = Math.max(...waveResults.map(w => Math.round(w.serverLoad * 100)));
+  if (waveResults.some(w => (isIncident ? (w.endServerLoad ?? w.serverLoad) : w.serverLoad) > 1.1)) {
+    const peakSrv = Math.max(...waveResults.map(w => Math.round((isIncident ? (w.endServerLoad ?? w.serverLoad) : w.serverLoad) * 100)));
     diagnostics.push(
       `[FAIL] Compute Bottleneck (Peak ${peakSrv}% CPU): Upgrade Server tier (e.g., Tier 2/3), scale out replicas, add Serverless Lambda, or offload traffic via CDN/WAF/Cache.`
     );
   }
-  if (waveResults.some(w => w.dbLoad > 1.15)) {
-    const peakDb = Math.max(...waveResults.map(w => Math.round(w.dbLoad * 100)));
+  if (waveResults.some(w => (isIncident ? (w.endDbLoad ?? w.dbLoad) : w.dbLoad) > 1.15)) {
+    const peakDb = Math.max(...waveResults.map(w => Math.round((isIncident ? (w.endDbLoad ?? w.dbLoad) : w.dbLoad) * 100)));
     diagnostics.push(
-      `[FAIL] Storage I/O Bottleneck (Peak ${peakDb}% DB Load): Upgrade SQL Database tier for more Primary write capacity, add Redis Cache for reads, add a Message Queue for write bursts, or shard writes with Sharded NoSQL.`
+      `[FAIL] Storage I/O Bottleneck (${isIncident ? 'Post-Fault' : 'Peak'} ${peakDb}% DB Load): ${isIncident ? 'Retry amplification kept DB saturated after lag cleared! Limit retries (Retry Budget / Circuit Breaker / Exp+Jitter Backoff / Load Shedding) or scale storage.' : 'Upgrade SQL Database tier for more Primary write capacity, add Redis Cache for reads, add a Message Queue for write bursts, or shard writes with Sharded NoSQL.'}`
     );
   }
   if (allPassed) {
     diagnostics.push(
-      `[PASS] SLA Benchmark Passed! Average peak latency maintained at ${avgLatency}ms across all 3 waves.`
+      isIncident
+        ? `[PASS] Incident Mitigated! Steady recovery latency stabilized at ${recoveryLatency}ms.`
+        : `[PASS] SLA Benchmark Passed! Average peak latency maintained at ${avgLatency}ms across all 3 waves.`
     );
   }
 
@@ -453,6 +561,10 @@ export async function runSiegeEvaluation({
     avgLatency,
     budgetFailed,
     powerFailed,
+    hintsUsed,
+    tradeoffs,
+    rejectedByBreakerTotal: totalBreakerRejected,
+    shedTotal: totalShed,
     waveResults,
     diagnostics
   };

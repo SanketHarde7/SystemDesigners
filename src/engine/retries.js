@@ -31,8 +31,9 @@ export function extractRetryPolicy(nodes = []) {
       backoffMode = 'EXPONENTIAL';
     }
     if (typeof n.retryBudgetPct === 'number' && n.retryBudgetPct > 0) {
+      const pctRatio = n.retryBudgetPct > 1 ? n.retryBudgetPct / 100 : n.retryBudgetPct;
       retryBudgetPct =
-        retryBudgetPct > 0 ? Math.min(retryBudgetPct, n.retryBudgetPct) : n.retryBudgetPct;
+        retryBudgetPct > 0 ? Math.min(retryBudgetPct, pctRatio) : pctRatio;
     }
     if (n.circuitBreaker) circuitBreaker = true;
     if (n.loadShedding) loadShedding = true;

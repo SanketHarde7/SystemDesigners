@@ -26,6 +26,7 @@ import { IaCExportModal } from './components/modals/IaCExportModal';
 import { CustomMissionModal } from './components/modals/CustomMissionModal';
 import { LeaderboardModal } from './components/modals/LeaderboardModal';
 import { ProblemBriefModal } from './components/modals/ProblemBriefModal';
+import IncidentConsoleModal from './components/modals/IncidentConsoleModal';
 import { Calculator, X } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -97,6 +98,11 @@ export default function App() {
   const [isCustomMissionOpen, setIsCustomMissionOpen] = useState(false);
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isBriefOpen, setIsBriefOpen] = useState(false);
+  const [isIncidentConsoleOpen, setIsIncidentConsoleOpen] = useState(false);
+  const [selectedPredictionIdx, setSelectedPredictionIdx] = useState(null);
+  const [revealedHintsCount, setRevealedHintsCount] = useState(0);
+  const [incidentActions, setIncidentActions] = useState([]);
+  const [incidentNotice, setIncidentNotice] = useState('');
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [liveSession, setLiveSession] = useState(() => createLiveSession(mission));
   const liveInputsRef = useRef({ mission, nodes, connections });
@@ -152,7 +158,17 @@ export default function App() {
     setIsInspectorOpen(false);
     setSiegeReport(null);
     setLiveSession(createLiveSession(mission));
-    setUnlockedWeapons(prev => Array.from(new Set([...prev, ...mission.unlockedAtStart])));
+    setSelectedPredictionIdx(null);
+    setRevealedHintsCount(0);
+    setIncidentActions([]);
+    setIncidentNotice('');
+    setIsIncidentConsoleOpen(mission?.mode === 'INCIDENT');
+    const missionUnlocks =
+      mission?.unlockedAtStart ||
+      (mission?.mode === 'INCIDENT'
+        ? ['LOAD_BALANCER', 'API_GATEWAY', 'SERVER', 'CACHE', 'QUEUE', 'WORKER', 'DATABASE']
+        : []);
+    setUnlockedWeapons(prev => Array.from(new Set([...prev, ...missionUnlocks])));
   }, [currentMissionIdx, mission?.id]);
 
   useEffect(() => {
@@ -200,85 +216,103 @@ export default function App() {
     return { level: 1, title: 'Associate Architect' };
   }, [starsTotal]);
 
+  const isIncidentMode = mission?.mode === 'INCIDENT';
+  const maxIncidentActions = mission?.maxActions ?? 4;
+
+  const tryRecordIncidentAction = (label) => {
+    if (!isIncidentMode) return true;
+    if (incidentActions.length >= maxIncidentActions) {
+      setIncidentNotice(
+        `Action limit reached (${maxIncidentActions}/${maxIncidentActions}). Run Test Design or Reset Canvas.`
+      );
+      return false;
+    }
+    setIncidentNotice('');
+    setIncidentActions(prev => [...prev, { label, ts: Date.now() }]);
+    return true;
+  };
+
   const handleMoveNode = (id, x, y) => {
     setNodes(prev => prev.map(n => (n.id === id ? { ...n, x, y } : n)));
   };
 
   const handleUpgradeTier = (id) => {
-    setNodes(prev =>
-      prev.map(n => {
-        if (n.id !== id) return n;
-        const reg = WEAPON_REGISTRY[n.type];
-        const currentTier = n.tier || 1;
-        if (!reg || currentTier >= reg.tiers.length) return n;
+    const target = nodes.find(n => n.id === id);
+    if (!target) return;
+    const reg = WEAPON_REGISTRY[target.type];
+    const currentTier = target.tier || 1;
+    if (!reg || currentTier >= reg.tiers.length) return;
 
-        const nextTierData = reg.tiers[currentTier];
-        const currentTierData = reg.tiers[currentTier - 1];
-        const count = n.count || 1;
-        const extraCost = Math.round(reg.cost * (nextTierData.costMult - currentTierData.costMult) * count);
-        const extraPower = Math.round(reg.power * (nextTierData.powerMult - currentTierData.powerMult) * count);
+    const nextTierData = reg.tiers[currentTier];
+    const currentTierData = reg.tiers[currentTier - 1];
+    const count = target.count || 1;
+    const extraCost = Math.round(reg.cost * (nextTierData.costMult - currentTierData.costMult) * count);
+    const extraPower = Math.round(reg.power * (nextTierData.powerMult - currentTierData.powerMult) * count);
 
-        if (metrics.totalCost + extraCost > mission.budget || metrics.totalPower + extraPower > mission.maxPower) {
-          return n;
-        }
-        sfx.playTurretUpgrade();
-        return { ...n, tier: currentTier + 1 };
-      })
-    );
+    if (metrics.totalCost + extraCost > mission.budget || metrics.totalPower + extraPower > mission.maxPower) {
+      return;
+    }
+    if (!tryRecordIncidentAction(`Upgraded ${reg.name || target.type} to T${currentTier + 1}`)) return;
+
+    sfx.playTurretUpgrade();
+    setNodes(prev => prev.map(n => (n.id === id ? { ...n, tier: currentTier + 1 } : n)));
   };
 
   const handleDowngradeTier = (id) => {
-    setNodes(prev =>
-      prev.map(n => {
-        if (n.id !== id) return n;
-        const currentTier = n.tier || 1;
-        if (currentTier <= 1) return n;
-        sfx.playTurretUpgrade();
-        return { ...n, tier: currentTier - 1 };
-      })
-    );
+    const target = nodes.find(n => n.id === id);
+    if (!target) return;
+    const currentTier = target.tier || 1;
+    if (currentTier <= 1) return;
+    const reg = WEAPON_REGISTRY[target.type];
+    if (!tryRecordIncidentAction(`Downgraded ${reg?.name || target.type} to T${currentTier - 1}`)) return;
+
+    sfx.playTurretUpgrade();
+    setNodes(prev => prev.map(n => (n.id === id ? { ...n, tier: currentTier - 1 } : n)));
   };
 
   const handleSetTier = (id, targetTier) => {
-    setNodes(prev =>
-      prev.map(n => {
-        if (n.id !== id) return n;
-        const reg = WEAPON_REGISTRY[n.type];
-        if (!reg || targetTier < 1 || targetTier > reg.tiers.length) return n;
-        return { ...n, tier: targetTier };
-      })
-    );
+    const target = nodes.find(n => n.id === id);
+    if (!target) return;
+    const reg = WEAPON_REGISTRY[target.type];
+    if (!reg || targetTier < 1 || targetTier > reg.tiers.length || (target.tier || 1) === targetTier) return;
+    if (!tryRecordIncidentAction(`Changed ${reg.name || target.type} to T${targetTier}`)) return;
+
+    setNodes(prev => prev.map(n => (n.id === id ? { ...n, tier: targetTier } : n)));
   };
 
   const handleUpdateCount = (id, newCount) => {
     if (newCount < 1) return;
-    setNodes(prev =>
-      prev.map(n => {
-        if (n.id !== id) return n;
-        const currentCount = n.count || 1;
-        if (newCount > currentCount) {
-          const reg = WEAPON_REGISTRY[n.type];
-          const tierData = reg?.tiers[(n.tier || 1) - 1] || reg?.tiers[0];
-          const singleCost = Math.round((reg?.cost || 100) * (tierData?.costMult || 1));
-          const singlePower = Math.round((reg?.power || 10) * (tierData?.powerMult || 1));
-          if (
-            metrics.totalCost + singleCost > mission.budget ||
-            metrics.totalPower + singlePower > mission.maxPower
-          ) {
-            return n;
-          }
-        }
-        sfx.playTurretUpgrade();
-        return { ...n, count: newCount };
-      })
-    );
+    const target = nodes.find(n => n.id === id);
+    if (!target) return;
+    const currentCount = target.count || 1;
+    if (newCount === currentCount) return;
+    const reg = WEAPON_REGISTRY[target.type];
+    if (newCount > currentCount) {
+      const tierData = reg?.tiers[(target.tier || 1) - 1] || reg?.tiers[0];
+      const singleCost = Math.round((reg?.cost || 100) * (tierData?.costMult || 1));
+      const singlePower = Math.round((reg?.power || 10) * (tierData?.powerMult || 1));
+      if (
+        metrics.totalCost + singleCost > mission.budget ||
+        metrics.totalPower + singlePower > mission.maxPower
+      ) {
+        return;
+      }
+    }
+    if (!tryRecordIncidentAction(`Scaled ${reg?.name || target.type} to ${newCount}x`)) return;
+
+    sfx.playTurretUpgrade();
+    setNodes(prev => prev.map(n => (n.id === id ? { ...n, count: newCount } : n)));
   };
 
   const handleToggleStateful = (id) => {
+    const target = nodes.find(n => n.id === id);
+    if (!target) return;
+    const reg = WEAPON_REGISTRY[target.type];
+    if (!tryRecordIncidentAction(`Toggled ${reg?.name || target.type} stateful mode`)) return;
+
     setNodes(prev =>
       prev.map(n => {
         if (n.id !== id) return n;
-        const reg = WEAPON_REGISTRY[n.type];
         const currentStateful =
           n.stateful !== undefined ? n.stateful : reg?.stateType === 'STATEFUL';
         return { ...n, stateful: !currentStateful };
@@ -287,11 +321,21 @@ export default function App() {
   };
 
   const handleUpdateNodeConfig = (id, key, value) => {
+    const target = nodes.find(n => n.id === id);
+    if (!target || target[key] === value) return;
+    const reg = WEAPON_REGISTRY[target.type];
+    if (!tryRecordIncidentAction(`Set ${reg?.name || target.type} ${key}=${String(value)}`)) return;
+
     setNodes(prev => prev.map(n => (n.id === id ? { ...n, [key]: value } : n)));
   };
 
   const handleDeleteNode = (id) => {
     if (!id) return;
+    const target = nodes.find(n => n.id === id);
+    if (!target) return;
+    const reg = WEAPON_REGISTRY[target.type];
+    if (!tryRecordIncidentAction(`Removed ${reg?.name || target.type}`)) return;
+
     sfx.playLaserShot();
     setNodes(prev => prev.filter(n => n.id !== id));
     setConnections(prev => prev.filter(c => c.from !== id && c.to !== id));
@@ -306,6 +350,7 @@ export default function App() {
       if (e.key === 'Escape') {
         setIsInspectorOpen(false);
         setIsBriefOpen(false);
+        setIsIncidentConsoleOpen(false);
         setIsCodexOpen(false);
         setIsIaCOpen(false);
         setIsCustomMissionOpen(false);
@@ -336,6 +381,8 @@ export default function App() {
     setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
     setIsInspectorOpen(false);
+    setIncidentActions([]);
+    setIncidentNotice('');
     setLiveSession(createLiveSession(mission));
     setFitTrigger(t => t + 1);
   };
@@ -376,23 +423,29 @@ export default function App() {
 
   const handleAddConnection = (fromId, toId) => {
     if (!fromId || !toId || fromId === toId) return;
-    setConnections(prev => {
-      const exists = prev.some(
-        c => (c.from === fromId && c.to === toId) || (c.from === toId && c.to === fromId)
-      );
-      if (exists) return prev;
-      sfx.playTurretUpgrade();
-      return [...prev, { from: fromId, to: toId }];
-    });
+    const exists = connections.some(
+      c => (c.from === fromId && c.to === toId) || (c.from === toId && c.to === fromId)
+    );
+    if (exists) return;
+    if (!tryRecordIncidentAction(`Wired ${fromId} -> ${toId}`)) return;
+
+    sfx.playTurretUpgrade();
+    setConnections(prev => [...prev, { from: fromId, to: toId }]);
   };
 
   const handleRemoveConnection = (fromId, toId) => {
+    const exists = connections.some(c => c.from === fromId && c.to === toId);
+    if (!exists) return;
+    if (!tryRecordIncidentAction(`Removed wire ${fromId} -> ${toId}`)) return;
+
     setConnections(prev => prev.filter(c => !(c.from === fromId && c.to === toId)));
   };
 
   // Spawns new component near current visible viewport center with subtle stagger so cards don't overlap
   const handleDeployWeapon = (weaponType) => {
     const reg = WEAPON_REGISTRY[weaponType];
+    if (!tryRecordIncidentAction(`Deployed ${reg?.name || weaponType}`)) return;
+
     const center = viewportCenterRef.current ? viewportCenterRef.current() : { x: 450, y: 240 };
     const baseX = center.x - 96;
     const baseY = center.y - 58;
@@ -420,6 +473,7 @@ export default function App() {
   };
 
   const handleSmartAutoWire = () => {
+    if (!tryRecordIncidentAction('Auto-wired topology')) return;
     sfx.playTurretUpgrade();
     setConnections(buildAutoConnections(nodes));
   };
@@ -476,6 +530,11 @@ export default function App() {
   };
 
   const handleInitiateSiege = async () => {
+    if (isIncidentMode && (selectedPredictionIdx === null || selectedPredictionIdx === undefined)) {
+      setIsIncidentConsoleOpen(true);
+      return;
+    }
+    setIsIncidentConsoleOpen(false);
     setLiveSession(prev => (prev.isRunning ? { ...prev, isRunning: false } : prev));
     setIsSiegeRunning(true);
     sfx.playLaserShot();
@@ -484,7 +543,8 @@ export default function App() {
       mission,
       nodes,
       connections,
-      onProgress: (prog) => setSiegeProgress(prog)
+      onProgress: (prog) => setSiegeProgress(prog),
+      hintsUsed: isIncidentMode ? revealedHintsCount : 0,
     });
 
     setIsSiegeRunning(false);
@@ -575,7 +635,9 @@ export default function App() {
         onRunTest={handleInitiateSiege}
         onAutoWire={handleSmartAutoWire}
         onResetMission={handleResetMission}
-        onOpenBrief={() => setIsBriefOpen(true)}
+        onOpenBrief={() =>
+          isIncidentMode ? setIsIncidentConsoleOpen(true) : setIsBriefOpen(true)
+        }
         onOpenCodex={() => setIsCodexOpen(true)}
         onOpenIaC={() => setIsIaCOpen(true)}
         onOpenCustomMission={() => setIsCustomMissionOpen(true)}
@@ -616,6 +678,15 @@ export default function App() {
           activeAlerts={activeAlerts}
           fitTrigger={fitTrigger}
           viewportCenterRef={viewportCenterRef}
+          onOpenIncidentConsole={() => setIsIncidentConsoleOpen(true)}
+          incidentActionsUsed={incidentActions.length}
+          incidentMaxActions={maxIncidentActions}
+          incidentPredictionSelected={selectedPredictionIdx !== null && selectedPredictionIdx !== undefined}
+          incidentRevealedHintsCount={revealedHintsCount}
+          onRevealIncidentHint={() => {
+            const total = mission?.progressiveHints?.length || 0;
+            setRevealedHintsCount(c => Math.min(total, c + 1));
+          }}
         />
 
         {showInspectorDrawer && (
@@ -767,9 +838,24 @@ export default function App() {
         </div>
       )}
 
+      {incidentNotice && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-rose-600 text-white border-2 border-slate-900 shadow-[0_4px_0_#0f172a] flex items-center gap-3 text-xs font-bold">
+          <span>{incidentNotice}</span>
+          <button
+            type="button"
+            onClick={() => setIncidentNotice('')}
+            className="p-0.5 rounded hover:bg-rose-700"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       <SiegeReportModal
         report={siegeReport}
         mission={mission}
+        selectedPredictionIdx={selectedPredictionIdx}
+        actionsTaken={incidentActions}
         onNextMission={() => {
           setSiegeReport(null);
           setCurrentMissionIdx(prev => Math.min(missions.length - 1, prev + 1));
@@ -777,6 +863,26 @@ export default function App() {
         onRetry={() => setSiegeReport(null)}
         isLastMission={currentMissionIdx === missions.length - 1}
       />
+
+      {isIncidentConsoleOpen && isIncidentMode && (
+        <IncidentConsoleModal
+          isOpen={isIncidentConsoleOpen}
+          onClose={() => setIsIncidentConsoleOpen(false)}
+          mission={mission}
+          metrics={activeMetrics}
+          nodes={nodes}
+          selectedPredictionIdx={selectedPredictionIdx}
+          onSelectPrediction={setSelectedPredictionIdx}
+          revealedHintsCount={revealedHintsCount}
+          onRevealHint={() => {
+            const total = mission?.progressiveHints?.length || 0;
+            setRevealedHintsCount(c => Math.min(total, c + 1));
+          }}
+          actionsTaken={incidentActions}
+          maxActions={maxIncidentActions}
+          onStartTest={handleInitiateSiege}
+        />
+      )}
 
       {unlockedPopupWeapon && (
         <UnlockCelebrationModal

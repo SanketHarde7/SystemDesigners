@@ -26,7 +26,15 @@ function LoadMeterBar({ pct }) {
   );
 }
 
-export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLastMission }) {
+export function SiegeReportModal({
+  report,
+  mission,
+  onNextMission,
+  onRetry,
+  isLastMission,
+  selectedPredictionIdx = null,
+  actionsTaken = [],
+}) {
   const [activeTab, setActiveTab] = useState('telemetry');
   const [selectedOption, setSelectedOption] = useState(null);
   const [quizPassed, setQuizPassed] = useState(false);
@@ -42,6 +50,11 @@ export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLa
   const isSuccess = report.success;
   const learnings = mission?.learnings;
   const quiz = mission?.quiz;
+  const isIncident = mission?.mode === 'INCIDENT';
+  const prediction = mission?.predictionQuestion;
+  const hasPrediction = selectedPredictionIdx !== null && selectedPredictionIdx !== undefined;
+  const predictedCorrectly =
+    isIncident && prediction && hasPrediction && selectedPredictionIdx === prediction.correctIndex;
 
   const gradeBadgeStyle = {
     S: 'bg-indigo-600 text-white border-indigo-800',
@@ -174,7 +187,7 @@ export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLa
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-mono text-[10px] font-bold text-slate-600">
-                          WAVE {w.wave}
+                          WAVE {w.wave}{w.name ? ` · ${w.name}` : ''}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
@@ -190,6 +203,16 @@ export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLa
                       <div className="text-[11px] font-mono text-indigo-700 font-bold">
                         {w.testRps.toLocaleString()} req/s · {w.latencyMs}ms
                       </div>
+                      {(isIncident || (w.shedOrRejectedTotal || 0) > 0 || (w.duplicateCharges || 0) > 0) && (
+                        <div className="text-[10px] font-mono text-slate-600 flex flex-wrap gap-x-2 gap-y-0.5">
+                          <span>Goodput: {Math.round(w.endGoodput ?? 0).toLocaleString()}/s</span>
+                          {(w.shedOrRejectedTotal || 0) > 0 && (
+                            <span className="text-amber-700 font-semibold">
+                              Rejected: {Math.round(w.shedOrRejectedTotal).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       <div className="space-y-2 text-[10px] font-mono">
                         <div>
@@ -273,6 +296,120 @@ export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLa
                   );
                 })}
               </div>
+
+              {isIncident && (
+                <div className="p-4 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-slate-900 font-black text-xs uppercase tracking-wide">
+                      <ShieldAlert className="w-4 h-4 text-rose-600" />
+                      <span>Incident Post-Mortem</span>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                        isSuccess
+                          ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                          : 'bg-rose-100 border-rose-300 text-rose-800'
+                      }`}
+                    >
+                      {isSuccess ? 'Service Restored' : 'Incident Unresolved'}
+                    </span>
+                  </div>
+
+                  {/* Prediction vs Actual Cause */}
+                  {prediction && (
+                    <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-slate-700 uppercase">
+                          Prediction vs Actual Root Cause
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            predictedCorrectly
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {predictedCorrectly ? 'Prediction Matched' : 'Different Root Cause'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-700">
+                        <strong className="text-slate-900">Your prediction: </strong>
+                        {hasPrediction
+                          ? prediction.options?.[selectedPredictionIdx] || 'Selected option'
+                          : 'None selected'}
+                      </p>
+                      <p className="text-[11px] text-slate-800">
+                        <strong className="text-indigo-700">Actual cause: </strong>
+                        {prediction.options?.[prediction.correctIndex]}
+                        {prediction.explanation ? ` — ${prediction.explanation}` : ''}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Actions Taken */}
+                  <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700 uppercase">
+                        Actions Taken ({actionsTaken.length}/{mission?.maxActions ?? 4})
+                      </span>
+                      {(report.hintsUsed || 0) > 0 && (
+                        <span className="text-[10px] font-bold text-amber-700">
+                          Hints used: {report.hintsUsed} (-{report.hintsUsed * (mission?.hintCost ?? 1)} ★)
+                        </span>
+                      )}
+                    </div>
+                    {actionsTaken.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">No configuration or topology actions recorded.</p>
+                    ) : (
+                      <ul className="list-disc list-inside text-[11px] text-slate-700 space-y-0.5">
+                        {actionsTaken.map((act, idx) => (
+                          <li key={idx}>{act.label || String(act)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Trade-offs & Rejected Users */}
+                  <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <span className="text-[11px] font-bold text-slate-700 uppercase block">
+                      Outcome &amp; Trade-Offs
+                    </span>
+                    <div className="flex flex-wrap gap-3 text-[11px] font-mono text-slate-700">
+                      <span>
+                        Wave 3 Recovery Goodput:{' '}
+                        <strong className="text-slate-900">
+                          {Math.round(report.waveResults[report.waveResults.length - 1]?.endGoodput ?? 0).toLocaleString()}/s
+                        </strong>
+                      </span>
+                      {(report.rejectedByBreakerTotal || 0) > 0 && (
+                        <span className="text-amber-700">
+                          Breaker Fast-Failed Requests:{' '}
+                          <strong>{Math.round(report.rejectedByBreakerTotal).toLocaleString()}</strong>
+                        </span>
+                      )}
+                      {(report.shedTotal || 0) > 0 && (
+                        <span className="text-amber-700">
+                          Load-Shed Requests:{' '}
+                          <strong>{Math.round(report.shedTotal).toLocaleString()}</strong>
+                        </span>
+                      )}
+                    </div>
+                    {Array.isArray(report.tradeoffs) && report.tradeoffs.length > 0 ? (
+                      <ul className="list-disc list-inside text-[11px] text-slate-700 space-y-0.5 pt-1">
+                        {report.tradeoffs.map((t, idx) => (
+                          <li key={idx}>{t}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[11px] text-slate-600">
+                        {isSuccess
+                          ? 'Steady throughput restored after fault cleared with zero dropped requests.'
+                          : 'System failed to recover from sustained retry amplification after the 3s fault ended.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {isSuccess && quiz && (
                 <div className="p-4 rounded-xl bg-blue-50 border-2 border-blue-300 space-y-3">

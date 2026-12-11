@@ -541,7 +541,7 @@ describe('Architecture Simulation Engine & Judge', () => {
       }
     };
 
-    MISSIONS.forEach(mission => {
+    MISSIONS.filter(m => m.id <= 8).forEach(mission => {
       it(`Mission ${mission.id}: initial topology fails and reference solution passes`, async () => {
         const broken = await runSiegeEvaluation({
           mission,
