@@ -417,8 +417,16 @@ export default function App() {
     365
   ).toFixed(1);
 
+  const queueAlertMessages = (metrics.queueAlerts || [])
+    .filter(q => q.status === 'ACCUMULATING' && !metrics.configErrors?.some(e => e.includes('Queue')))
+    .map(
+      q =>
+        `Queue Backlog Growing (+${q.growthRate.toLocaleString()}/s): ${q.backlog.toLocaleString()} / ${q.bufferCapacity.toLocaleString()} buffered`
+    );
+
   const activeAlerts = [
     ...(metrics.configErrors || []),
+    ...queueAlertMessages,
     ...(metrics.spofWarnings || [])
   ];
 

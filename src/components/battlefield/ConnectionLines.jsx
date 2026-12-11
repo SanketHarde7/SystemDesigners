@@ -72,12 +72,22 @@ export function ConnectionLines({
   const PORT_CENTER_Y = 58;
 
   const getLinkTelemetry = (source, target) => {
+    const edgeData = metrics?.edgeTraffic?.[`${source.id}->${target.id}`];
+    const hasGraphMetrics = Boolean(metrics?.edgeTraffic);
     const netRps = metrics?.netIncomingRps || 1200;
     const hitRate = metrics?.cacheHitRate || 0;
     const profile = trafficProfile || { read: 0.7, write: 0.3, static: 0, bot: 0 };
 
+    if (hasGraphMetrics && (!edgeData || edgeData.rps <= 0)) {
+      return {
+        label: '0/s idle',
+        color: '#E11D48',
+        markerId: 'arrow-rose'
+      };
+    }
+
     if (target.type === 'CACHE' || target.type === 'SEARCH_ENGINE') {
-      const cacheRps = Math.round(netRps * (profile.read || 0.7));
+      const cacheRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.read || 0.7));
       return {
         label: `${formatCompactRps(cacheRps)} · ${Math.round(hitRate * 100)}% hit`,
         color: '#D97706',
@@ -86,9 +96,10 @@ export function ConnectionLines({
     }
 
     if (target.type === 'MESSAGE_QUEUE' || source.type === 'MESSAGE_QUEUE') {
-      const writeRps = Math.round(netRps * (profile.write || 0.3));
+      const qRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.write || 0.3));
+      const suffix = target.type === 'MESSAGE_QUEUE' ? 'enq' : 'drain';
       return {
-        label: `${formatCompactRps(writeRps)} queue`,
+        label: `${formatCompactRps(qRps)} ${suffix}`,
         color: '#7C3AED',
         markerId: 'arrow-violet'
       };
@@ -96,8 +107,8 @@ export function ConnectionLines({
 
     if (target.type === 'DATABASE' || target.type === 'SHARD_DB') {
       const readMissRps = netRps * (profile.read || 0.7) * (1 - hitRate);
-      const writeRps = netRps * (profile.write || 0.3) * (metrics?.writeBufferActive ? 0.45 : 1);
-      const dbTotal = Math.round(readMissRps + writeRps);
+      const writeRps = netRps * (profile.write || 0.3);
+      const dbTotal = Math.round(edgeData ? edgeData.rps : readMissRps + writeRps);
       return {
         label: `${formatCompactRps(dbTotal)} db`,
         color: '#2563EB',
@@ -106,7 +117,7 @@ export function ConnectionLines({
     }
 
     if (source.type === 'CDN' || target.type === 'OBJECT_STORAGE') {
-      const edgeRps = Math.round(metrics?.staticOffloaded || netRps * 0.25);
+      const edgeRps = Math.round(edgeData ? edgeData.rps : metrics?.staticOffloaded || netRps * 0.25);
       return {
         label: `${formatCompactRps(edgeRps)} edge`,
         color: '#0284C7',
@@ -115,15 +126,16 @@ export function ConnectionLines({
     }
 
     if (source.type === 'FIREWALL') {
+      const cleanRps = Math.round(edgeData ? edgeData.rps : netRps);
       return {
-        label: `${formatCompactRps(netRps)} clean`,
+        label: `${formatCompactRps(cleanRps)} clean`,
         color: '#059669',
         markerId: 'arrow-green'
       };
     }
 
     return {
-      label: formatCompactRps(netRps),
+      label: formatCompactRps(Math.round(edgeData ? edgeData.rps : netRps)),
       color: '#4F46E5',
       markerId: 'arrow-indigo'
     };

@@ -70,7 +70,7 @@ export const MISSIONS = [
     problemBrief: {
       scenario: 'A marketing campaign drove traffic up to 3,800 RPS (5,130 RPS during Wave 2 peak). Both your single Tier-2 server (2,500 RPS) and Tier-1 SQL database (1,600 Read RPS) are overloaded.',
       bottleneck: 'Neither your compute layer nor your Tier-1 database can sustain 5,130 RPS at peak.',
-      goal: 'Upgrade your Relational Database to Tier 2 (or scale DB replicas), and either deploy a Load Balancer wired to 2x-3x Stateless EC2 instances OR upgrade EC2 to Tier 3.'
+      goal: 'Upgrade your Relational Database to Tier 2 (raising Primary write capacity to 1,500 RPS alongside Read Replicas), and either deploy a Load Balancer wired to 2x-3x Stateless EC2 instances OR upgrade EC2 to Tier 3.'
     },
     initialNodes: [
       { id: 'srv-1', type: 'SERVER', tier: 2, count: 1, stateful: false, x: 350, y: 180 },
@@ -176,7 +176,7 @@ export const MISSIONS = [
     problemBrief: {
       scenario: 'Your SLA contract promises 99.99% uptime. During Wave 3 of the benchmark, Chaos Monkey will inject a live hardware fault into one of your nodes.',
       bottleneck: 'Single-instance nodes without Multi-AZ failover or `2x+` replicas suffer heavy capacity loss when hit by Chaos Monkey, and peak load reaches 12,825 RPS in Wave 2.',
-      goal: 'Ensure Load Balancer has `2x+` replicas, Database is upgraded to Tier 3 (`Multi-AZ Cluster`) or `2x` replicas, and Compute has enough headroom for 12,825 RPS.'
+      goal: 'Ensure Load Balancer has `2x+` replicas, Database is upgraded to Tier 3 (`Multi-AZ Cluster` for 3,800 write RPS + auto-failover), and Compute has enough headroom for 12,825 RPS.'
     },
     initialNodes: [
       { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 1, stateful: false, routingAlgo: 'LEAST_CONN', x: 180, y: 180 },
@@ -191,7 +191,7 @@ export const MISSIONS = [
     ],
     guidance: [
       'Scale out the Application Load Balancer to `2x` instances (Active-Active Multi-AZ).',
-      'Upgrade the Relational Database to Tier 3 (`Aurora Multi-AZ Cluster`) or `2x` replicas so it survives failover.',
+      'Upgrade the Relational Database to Tier 3 (`Aurora Multi-AZ Cluster`) so it sustains 2,565 peak writes/sec and survives AZ failover.',
       'Ensure Compute or Edge CDN has enough capacity to handle the 12,825 RPS Wave 2 peak.'
     ],
     quiz: {
@@ -219,20 +219,24 @@ export const MISSIONS = [
     id: 5,
     title: 'Mission 5: The Black Friday Write Stampede',
     concept: 'Asynchronous Decoupling & Load Leveling (Kafka / SQS)',
-    objective: 'Survive a 14,500 RPS checkout flash sale (55% ACID writes) without dropping orders or corrupting inventory.',
-    incidentSymptom: 'CHECKOUT ALERT: 7,975 synchronous writes/sec (10,766 peak) overwhelming SQL row locks (210% DB Write Load). Strict ACID consistency required!',
-    targetRps: 14500,
+    objective: 'Survive a 1.85x checkout flash burst (5,661 peak ACID writes/sec) without dropping orders or overwhelming SQL row locks.',
+    incidentSymptom: 'CHECKOUT ALERT: Flash burst spikes writes to 5,661/sec against a 3,800/sec SQL Primary ceiling (149% DB Write Load). Strict ACID consistency required!',
+    targetRps: 6800,
     budget: 5600,
     maxPower: 500,
+    burstMult: 1.85,
+    burstSeconds: 8,
+    sustainedMult: 0.9,
+    sustainedSeconds: 15,
     requiresStrongConsistency: true,
-    trafficProfile: { read: 0.45, write: 0.55, static: 0.0, bot: 0.0 },
+    trafficProfile: { read: 0.55, write: 0.45, static: 0.0, bot: 0.0 },
     allowedWeapons: ['SERVER', 'LAMBDA', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'MESSAGE_QUEUE'],
     unlockedAtStart: ['SERVER', 'LAMBDA', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'MESSAGE_QUEUE'],
     newWeaponReward: 'FIREWALL',
     problemBrief: {
-      scenario: 'During a midnight Black Friday flash sale, 14,500 users/sec click "Buy Now" simultaneously (55% write transactions = ~8,000 writes/sec, peaking at 10,766 writes/sec).',
-      bottleneck: 'A single Tier-3 Aurora SQL Master can only commit 3,800 synchronous writes/sec. Because this is a financial checkout flow, switching Database to Eventual Consistency will cause double-charged orders!',
-      goal: 'Deploy an Event Streaming Queue (Kafka/SQS), wire `EC2 -> Queue -> Database` (and upgrade Queue to Tier 2), OR scale out ACID Database replicas while keeping Strong Consistency enabled.'
+      scenario: 'During a midnight Black Friday flash sale burst (8s spike to 12,580 RPS / 1.85x baseline), 45% of requests are checkout mutations = 5,661 ACID writes/sec before traffic cools to 0.9x recovery.',
+      bottleneck: 'Your Tier-3 Aurora SQL Master can only commit 3,800 writes/sec. While sustained baseline (3,060/s) fits, the Wave 2 burst exceeds SQL capacity by +1,861 writes/sec (~14,888 queued messages) — overflowing a Tier-1 Queue (6,000 buffer)!',
+      goal: 'Deploy an Event Streaming Queue (Kafka/SQS), wire `EC2 -> Queue -> Database` (or `EC2 -> Queue -> Worker -> Database`), upgrade Queue to Tier 2 (`30,000` msg buffer), and keep Database on Strong ACID Consistency.'
     },
     initialNodes: [
       { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 160, y: 180 },
@@ -246,8 +250,8 @@ export const MISSIONS = [
       { from: 'srv-1', to: 'db-1' }
     ],
     guidance: [
-      'Deploy "Event Streaming Queue" (Kafka/SQS) and wire `EC2 -> Queue` and `Queue -> Database` (or click Auto-Wire).',
-      'Upgrade the Queue to Tier 2 (`Kafka 3-Broker MSK Cluster` - 18,000 msg/s) and keep Delivery Guarantee on `AT_LEAST_ONCE`.',
+      'Deploy "Event Streaming Queue" (Kafka/SQS) and wire `EC2 -> Queue -> Database` (or `EC2 -> Queue -> Worker -> Database`).',
+      'Upgrade the Queue to Tier 2 (`Kafka 3-Broker MSK Cluster` — 30,000 msg buffer absorbs the 14,888-msg burst that overflows Tier 1 SQS) and keep Delivery Guarantee on `AT_LEAST_ONCE`.',
       'IMPORTANT: Keep Database Consistency Mode on `STRONG ACID` so financial checkout orders are never double-spent!'
     ],
     quiz: {
@@ -331,7 +335,7 @@ export const MISSIONS = [
     id: 7,
     title: 'Mission 7: Breaking the Single-Master Write Wall',
     concept: 'Horizontal Database Sharding & Consistent Hashing',
-    objective: 'Sustain 25,000 RPS telemetry & chat traffic (13,500 peak writes/sec) using Sharding or Write Queues.',
+    objective: 'Sustain 25,000 RPS telemetry & chat traffic (13,500 peak writes/sec) by partitioning writes across a Sharded Database.',
     incidentSymptom: 'STORAGE BOTTLENECK: 10,000 sustained writes/sec (13,500 peak) has pinned single-master SQL at 263% Write Load!',
     targetRps: 25000,
     budget: 6800,
@@ -344,7 +348,7 @@ export const MISSIONS = [
     problemBrief: {
       scenario: 'Your global messaging and telemetry platform hits 25,000 RPS with 40% sustained writes (10,000 writes/sec baseline, 13,500 writes/sec peak).',
       bottleneck: 'A single primary RDS SQL database maxes out at 3,800 writes/sec (`dbLoad` is 263%).',
-      goal: 'Replace or supplement SQL with a "Sharded NoSQL Cluster" (DynamoDB / Cassandra) upgraded to Tier 2 (and try Eventual Consistency for extra write speed!), OR combine a Kafka Queue with scaled DB nodes.'
+      goal: 'Replace your single-master SQL node with a horizontally partitioned "Sharded NoSQL Cluster" (DynamoDB / Cassandra) upgraded to Tier 2 (or add shards; queues alone overflow under sustained overload!).'
     },
     initialNodes: [
       { id: 'lb-1', type: 'LOAD_BALANCER', tier: 3, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 170, y: 180 },
@@ -358,7 +362,7 @@ export const MISSIONS = [
       { from: 'srv-1', to: 'db-1' }
     ],
     guidance: [
-      'Deploy "Sharded NoSQL Cluster" (DynamoDB/Cassandra), wire `EC2 -> Sharded NoSQL`, and upgrade it to Tier 2 (or remove the overloaded SQL node).',
+      'Deploy "Sharded NoSQL Cluster" (DynamoDB/Cassandra), wire `EC2 -> Sharded NoSQL`, upgrade it to Tier 2, and delete the bottlenecked SQL node.',,
       'Pro Tip: In the Inspector for Sharded NoSQL, switching Consistency Mode to `EVENTUAL (BASE)` boosts write throughput by +35% for telemetry workloads!',
       'Ensure Compute capacity (5x-6x Tier 3 or Lambda) is ready for the 33,750 RPS peak.'
     ],
@@ -406,13 +410,13 @@ export const MISSIONS = [
     problemBrief: {
       scenario: 'Final Principal Architect Evaluation: Your global SuperApp is experiencing 36,000 RPS (48,600 RPS peak) comprising 45% dynamic reads, 25% transactional writes, 18% static media downloads, and 12% hostile bot attacks.',
       bottleneck: 'Every layer is tested simultaneously—edge bandwidth, bot scrubbing, load balancing, compute concurrency, read caching, write buffering, and sharded persistence.',
-      goal: 'Scale compute (`6x` EC2 or add Serverless Lambda / S3 Object Storage) and fine-tune component configurations so all layers survive the 48,600 RPS peak and Wave 3 Chaos failover.'
+      goal: 'Scale compute (`3x-4x+` EC2 or add Serverless Lambda / S3 Object Storage) and fine-tune component configurations so all layers survive Wave 2 peak and Wave 3 Chaos failover.'
     },
     initialNodes: [
       { id: 'cdn-1', type: 'CDN', tier: 2, count: 1, stateful: false, x: 160, y: 95 },
       { id: 'fw-1', type: 'FIREWALL', tier: 2, count: 1, stateful: false, x: 160, y: 255 },
       { id: 'lb-1', type: 'LOAD_BALANCER', tier: 3, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 360, y: 175 },
-      { id: 'srv-1', type: 'SERVER', tier: 3, count: 5, stateful: false, x: 560, y: 175 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 2, stateful: false, x: 560, y: 175 },
       { id: 'cache-1', type: 'CACHE', tier: 3, count: 1, stateful: true, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 770, y: 80 },
       { id: 'queue-1', type: 'MESSAGE_QUEUE', tier: 2, count: 1, stateful: true, deliveryGuarantee: 'AT_LEAST_ONCE', x: 770, y: 270 },
       { id: 'shard-1', type: 'SHARD_DB', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 960, y: 175 }
@@ -426,8 +430,8 @@ export const MISSIONS = [
       { from: 'queue-1', to: 'shard-1' }
     ],
     guidance: [
-      'Notice EC2 Compute is at 89% baseline load—which will hit 120% during Wave 2 Peak (48,600 RPS).',
-      'Scale EC2 Compute to `6x` replicas (or deploy Serverless Lambda / S3 Object Storage and wire it in).',
+      'Notice 2x EC2 Compute starts overloaded (105% baseline, spiking to 142% during Wave 2 Peak).',
+      'Scale EC2 Compute to `3x–4x` replicas (or deploy Serverless Lambda / S3 Object Storage and wire it in).',
       'Run the Siege Test and pass the final Architect Viva to earn your Principal Architect rank!'
     ],
     quiz: {
