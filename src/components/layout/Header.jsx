@@ -21,7 +21,8 @@ import {
   Star,
   Check,
   BarChart3,
-  LayoutGrid
+  LayoutGrid,
+  Pencil
 } from 'lucide-react';
 
 export function Header({
@@ -31,6 +32,8 @@ export function Header({
   bestStarsByMission = {},
   metrics,
   userLevel,
+  username = 'Guest_Architect',
+  onChangeUsername,
   starsTotal,
   isSiegeRunning,
   siegeProgress,
@@ -52,8 +55,14 @@ export function Header({
 }) {
   const [missionMenuOpen, setMissionMenuOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(username);
   const missionRef = useRef(null);
   const toolsRef = useRef(null);
+
+  useEffect(() => {
+    setDraftName(username);
+  }, [username]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -100,6 +109,48 @@ export function Header({
             <div className="text-[10px] font-mono text-slate-600 flex items-center gap-1.5">
               <span>Lvl {userLevel.level}</span>
               <span className="text-amber-600 font-bold">★ {starsTotal}</span>
+              {isEditingName ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (onChangeUsername) onChangeUsername(draftName);
+                    setIsEditingName(false);
+                  }}
+                  className="inline-flex items-center"
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    maxLength={32}
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    onBlur={() => {
+                      if (onChangeUsername) onChangeUsername(draftName);
+                      setIsEditingName(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setDraftName(username);
+                        setIsEditingName(false);
+                      }
+                    }}
+                    className="w-24 px-1 py-0 bg-white border border-blue-500 rounded text-[10px] font-mono text-slate-900 focus:outline-none"
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftName(username);
+                    setIsEditingName(true);
+                  }}
+                  title="Click to set your Architect name"
+                  className="inline-flex items-center gap-0.5 text-slate-600 hover:text-blue-700 truncate max-w-[96px]"
+                >
+                  <span className="truncate">{username}</span>
+                  <Pencil className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                </button>
+              )}
             </div>
           </div>
         </div>

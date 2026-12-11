@@ -1,14 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { X, Trophy, RefreshCw } from 'lucide-react';
+import { X, Trophy, RefreshCw, User } from 'lucide-react';
+import { API_BASE_URL } from '../../constants/api';
 
-export function LeaderboardModal({ onClose }) {
+export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsername, onClose }) {
   const [leaders, setLeaders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [nameInput, setNameInput] = useState(username);
+
+  useEffect(() => {
+    setNameInput(username);
+  }, [username]);
 
   const fetchLeaderboard = async () => {
     setLoading(true);
     try {
-      const res = await fetch('http://localhost:5000/api/leaderboard');
+      const res = await fetch(`${API_BASE_URL}/api/leaderboard`);
       const data = await res.json();
       setLeaders(data);
     } catch (err) {
@@ -25,6 +31,11 @@ export function LeaderboardModal({ onClose }) {
   useEffect(() => {
     fetchLeaderboard();
   }, []);
+
+  const handleSaveName = (e) => {
+    e.preventDefault();
+    if (onChangeUsername) onChangeUsername(nameInput);
+  };
 
   return (
     <div
@@ -63,11 +74,38 @@ export function LeaderboardModal({ onClose }) {
           </div>
         </div>
 
+        <form
+          onSubmit={handleSaveName}
+          className="px-4 py-2.5 border-b border-slate-300 bg-[#F5F4F0] flex items-center gap-2 text-xs"
+        >
+          <User className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+          <label className="font-semibold text-slate-700 shrink-0" htmlFor="architect-name-input">
+            Name:
+          </label>
+          <input
+            id="architect-name-input"
+            type="text"
+            maxLength={32}
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            className="flex-1 bg-[#FAF8F4] border border-slate-300 rounded-lg px-2.5 py-1 text-slate-900 font-mono text-xs focus:outline-none focus:border-blue-600"
+            placeholder="Enter your Architect name"
+          />
+          <button
+            type="submit"
+            className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px]"
+          >
+            Save
+          </button>
+        </form>
+
         <div className="p-4 space-y-2 max-h-[60vh] overflow-y-auto text-xs bg-[#EDF1F7]">
           {leaders.map((player, idx) => (
             <div
               key={idx}
-              className="p-3 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_2px_0_#93C5FD] flex items-center justify-between"
+              className={`p-3 rounded-xl bg-[#FAF8F4] border-2 ${
+                player.username === username ? 'border-blue-600' : 'border-slate-800'
+              } shadow-[0_2px_0_#93C5FD] flex items-center justify-between`}
             >
               <div className="flex items-center gap-3">
                 <span className="w-6 text-center font-mono text-blue-700 font-bold">

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta, STAGE_MAP } from '../../constants/architectureSymbols';
+import { getNodeCapacity } from '../../engine/simulation';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
 
 export function TurretNode({
@@ -80,10 +81,15 @@ export function TurretNode({
     ? 'bg-amber-500'
     : 'bg-emerald-500';
 
-  const totalRps = tierData.rps
-    ? `${((tierData.rps * count) / 1000).toFixed(1).replace('.0', '')}k/s`
-    : tierData.writeRps
-    ? `${((tierData.readRps * count) / 1000).toFixed(1).replace('.0', '')}k R · ${((tierData.writeRps * count) / 1000).toFixed(1).replace('.0', '')}k W`
+  const formatCompactCap = v =>
+    v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${v}`;
+  const nodeCap = getNodeCapacity(node.type, currentTier, count, {
+    consistencyMode: node.consistencyMode || 'STRONG'
+  });
+  const totalRps = tierData.writeRps
+    ? `${formatCompactCap(nodeCap.readRps)} R · ${formatCompactCap(nodeCap.writeRps)} W`
+    : nodeCap.rps
+    ? `${formatCompactCap(nodeCap.rps)}/s`
     : '';
 
   const showQuickBarBelow = flipQuickBar;

@@ -317,8 +317,8 @@ export function AnalyticsPanel({
               </svg>
 
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                Notice the sharp bend after <strong>80% load</strong>: according to Little&apos;s Law,
-                requests queue up exponentially when servers run out of spare CPU headroom.
+                Notice the sharp bend after <strong>80% load</strong>: in M/M/1 queueing models,
+                wait times grow exponentially as servers run out of spare CPU headroom.
               </p>
             </div>
           </div>

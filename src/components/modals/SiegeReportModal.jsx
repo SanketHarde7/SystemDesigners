@@ -102,8 +102,8 @@ export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLa
           </div>
 
           <div className="flex items-center gap-4 text-right font-mono">
-            <div>
-              <span className="text-[10px] text-slate-500 block">AVG PING</span>
+            <div title="Average peak latency across the 3 test waves">
+              <span className="text-[10px] text-slate-500 block">AVG PEAK</span>
               <span
                 className={`text-sm font-bold ${
                   report.avgLatency <= 45
@@ -210,6 +210,40 @@ export function SiegeReportModal({ report, mission, onNextMission, onRetry, isLa
                           </div>
                           <LoadMeterBar pct={dbPct} />
                         </div>
+                        {(w.hasQueue || (w.bufferCapacity || 0) > 0 || (w.queueBacklogPeak || 0) > 0) && (
+                          <div className="pt-1.5 mt-1 border-t border-slate-200/80 space-y-1">
+                            <div className="flex justify-between text-slate-600">
+                              <span>Queue Peak</span>
+                              <span className={(w.droppedWrites || 0) > 0 ? 'text-rose-600 font-bold' : 'text-violet-700 font-bold'}>
+                                {(w.queueBacklogPeak || 0).toLocaleString()} / {(w.bufferCapacity || 0).toLocaleString()}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-slate-600">
+                              <span>Dropped</span>
+                              <span className={(w.droppedWrites || 0) > 0 ? 'text-rose-600 font-bold' : 'text-emerald-700 font-bold'}>
+                                {(w.droppedWrites || 0).toLocaleString()}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-slate-600">
+                              <span>Queue End</span>
+                              <span
+                                className={`font-bold ${
+                                  (w.droppedWrites || 0) > 0
+                                    ? 'text-rose-600'
+                                    : (w.endBacklog || 0) === 0
+                                    ? 'text-emerald-700'
+                                    : 'text-amber-700'
+                                }`}
+                              >
+                                {(w.droppedWrites || 0) > 0
+                                  ? 'Overflow'
+                                  : (w.endBacklog || 0) === 0
+                                  ? 'Drained (0)'
+                                  : `Buffered (${(w.endBacklog || 0).toLocaleString()})`}
+                              </span>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

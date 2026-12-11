@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta, STAGE_MAP } from '../../constants/architectureSymbols';
+import { getNodeCapacity } from '../../engine/simulation';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
 import { sfx } from '../../engine/audioManager';
 import {
@@ -195,6 +196,10 @@ export function TurretInspector({
                   );
                   const diffPower = tierTotalPower - currentTotalPower;
 
+                  const cap = getNodeCapacity(selectedNode.type, tNum, count, {
+                    consistencyMode: selectedNode.consistencyMode || 'STRONG'
+                  });
+
                   const canSelectTier =
                     tNum < currentTier ||
                     (diffCost <= budget - currentCost &&
@@ -228,9 +233,9 @@ export function TurretInspector({
                           {tData.name}
                         </div>
                         <div className="text-[10px] font-mono text-blue-700 font-bold">
-                          {tData.rps && `${(tData.rps * count).toLocaleString()} req/s`}
-                          {tData.writeRps &&
-                            `Read ${(tData.readRps * count).toLocaleString()} · Write ${(tData.writeRps * count).toLocaleString()}`}
+                          {tData.writeRps
+                            ? `Read ${cap.readRps.toLocaleString()} · Write ${cap.writeRps.toLocaleString()}`
+                            : tData.rps && `${cap.rps.toLocaleString()} req/s`}
                           {tData.hitRate && ` · ${Math.round(tData.hitRate * 100)}% Hit`}
                           {tData.botFilterRate &&
                             ` · ${Math.round(tData.botFilterRate * 100)}% Block`}

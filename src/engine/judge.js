@@ -1,4 +1,4 @@
-import { solveNetworkTopology, CHAOS_ELIGIBLE_TYPES } from './simulation';
+import { solveNetworkTopology, CHAOS_ELIGIBLE_TYPES, getNodeCapacity } from './simulation';
 
 function evaluateWaveTicks({
   nodes,
@@ -23,12 +23,17 @@ function evaluateWaveTicks({
   let peakLbLoad = 0;
   let peakLatencyMs = 0;
   let peakQueueBacklog = startTotalBacklog;
+  let maxBufferCapacity = 0;
   let totalDroppedWrites = 0;
+  let totalIngestRejected = 0;
+  let totalBufferDropped = 0;
   let totalCost = 0;
   let totalPower = 0;
   let unconnectedCount = 0;
   let anySpof = false;
+  let hasQueue = false;
   const waveErrors = new Set();
+  const queueStatsById = {};
 
   for (let sec = 0; sec < seconds; sec++) {
     const metrics = solveNetworkTopology({
@@ -50,11 +55,51 @@ function evaluateWaveTicks({
     peakLbLoad = Math.max(peakLbLoad, metrics.lbLoad || 0);
     peakLatencyMs = Math.max(peakLatencyMs, metrics.latencyMs);
     peakQueueBacklog = Math.max(peakQueueBacklog, metrics.queueBacklogPeak || 0);
+    maxBufferCapacity = Math.max(maxBufferCapacity, metrics.totalQueueBufferCapacity || 0);
     totalDroppedWrites += metrics.droppedWrites || 0;
+    if (metrics.writeBufferActive || (metrics.totalQueueBufferCapacity || 0) > 0) {
+      hasQueue = true;
+    }
+
+    (metrics.queueAlerts || []).forEach(alert => {
+      hasQueue = true;
+      totalIngestRejected += alert.ingestRejected || 0;
+      totalBufferDropped += alert.bufferDropped || 0;
+
+      if (!queueStatsById[alert.nodeId]) {
+        queueStatsById[alert.nodeId] = {
+          nodeId: alert.nodeId,
+          queueName: alert.queueName || 'Message Queue',
+          maxEnqueueRate: 0,
+          ingestCap: alert.ingestCap || 0,
+          drainRate: alert.drainRate || 0,
+          peakBacklog: 0,
+          bufferCapacity: alert.bufferCapacity || 0,
+          totalIngestRejected: 0,
+          totalBufferDropped: 0
+        };
+      }
+      const stat = queueStatsById[alert.nodeId];
+      stat.maxEnqueueRate = Math.max(stat.maxEnqueueRate, alert.enqueueRate || 0);
+      stat.ingestCap = alert.ingestCap || stat.ingestCap;
+      stat.drainRate = alert.drainRate ?? stat.drainRate;
+      stat.peakBacklog = Math.max(stat.peakBacklog, alert.backlog || 0);
+      stat.bufferCapacity = Math.max(stat.bufferCapacity, alert.bufferCapacity || 0);
+      stat.totalIngestRejected += alert.ingestRejected || 0;
+      stat.totalBufferDropped += alert.bufferDropped || 0;
+    });
+
     if (metrics.hasSPOF) anySpof = true;
     (metrics.configErrors || []).forEach(err => waveErrors.add(err));
 
     simState = metrics.nextSimState;
+  }
+
+  // Fallback nominal buffer capacity if queues existed in design
+  if (hasQueue && maxBufferCapacity === 0) {
+    maxBufferCapacity = nodes
+      .filter(n => n.type === 'MESSAGE_QUEUE')
+      .reduce((sum, n) => sum + getNodeCapacity('MESSAGE_QUEUE', n.tier || 1, n.count || 1).bufferCapacity, 0);
   }
 
   const endTotalBacklog = Object.values(simState.queueDepths || {}).reduce((a, b) => a + b, 0);
@@ -67,14 +112,43 @@ function evaluateWaveTicks({
     dbLoad: peakDbLoad,
     lbLoad: peakLbLoad,
     latencyMs: peakLatencyMs,
+    hasQueue,
     queueBacklogPeak: Math.round(peakQueueBacklog),
+    bufferCapacity: Math.round(maxBufferCapacity),
     droppedWrites: Math.round(totalDroppedWrites),
+    ingestRejected: Math.round(totalIngestRejected),
+    bufferDropped: Math.round(totalBufferDropped),
+    queueStats: Object.values(queueStatsById),
     startBacklog: Math.round(startTotalBacklog),
     endBacklog: Math.round(endTotalBacklog),
     spof: anySpof,
     configErrors: Array.from(waveErrors),
     endSimState: simState
   };
+}
+
+function formatQueueFailureMessages(waveName, queueStats = []) {
+  const messages = [];
+  queueStats.forEach(q => {
+    const ingestLost = Math.round(q.totalIngestRejected || 0);
+    const bufferLost = Math.round(q.totalBufferDropped || 0);
+    if (ingestLost <= 0 && bufferLost <= 0) return;
+
+    if (ingestLost > 0 && bufferLost > 0) {
+      messages.push(
+        `${waveName} — ${q.queueName} (${q.nodeId}): Incoming ${q.maxEnqueueRate.toLocaleString()}/s exceeded ${q.ingestCap.toLocaleString()}/s ingest limit (${ingestLost.toLocaleString()} rejected at ingest), AND queued backlog filled the ${q.bufferCapacity.toLocaleString()}-msg buffer while draining at ${q.drainRate.toLocaleString()}/s (${bufferLost.toLocaleString()} dropped when full).`
+      );
+    } else if (ingestLost > 0) {
+      messages.push(
+        `${waveName} — ${q.queueName} (${q.nodeId}): Incoming ${q.maxEnqueueRate.toLocaleString()}/s exceeded ${q.ingestCap.toLocaleString()}/s broker ingest limit, rejecting ${ingestLost.toLocaleString()} writes at ingest (buffer reached ${q.peakBacklog.toLocaleString()}/${q.bufferCapacity.toLocaleString()}).`
+      );
+    } else {
+      messages.push(
+        `${waveName} — ${q.queueName} (${q.nodeId}): Queue buffer filled (${q.peakBacklog.toLocaleString()}/${q.bufferCapacity.toLocaleString()}) while draining at ${q.drainRate.toLocaleString()}/s, dropping ${bufferLost.toLocaleString()} writes because the buffer was full.`
+      );
+    }
+  });
+  return messages;
 }
 
 function isWorseChaosOutcome(candidate, currentWorst) {
@@ -106,7 +180,7 @@ export async function runSiegeEvaluation({
   onProgress,
   stepDelayMs = 600
 }) {
-  const isChaosMission = mission.id === 4 || mission.id === 8 || mission.id === 10;
+  const isChaosMission = Boolean(mission?.chaos);
   const burstMult = mission.burstMult ?? 1.35;
   const sustainedMult = mission.sustainedMult ?? 1.2;
   const burstSeconds = mission.burstSeconds ?? 8;
@@ -241,9 +315,12 @@ export async function runSiegeEvaluation({
     if (outcome.totalPower > mission.maxPower) powerFailed = true;
 
     outcome.configErrors.forEach(err => collectedErrors.add(err));
+    formatQueueFailureMessages(step.name, outcome.queueStats).forEach(msg =>
+      collectedErrors.add(msg)
+    );
     if (outcome.unboundedGrowth) {
       collectedErrors.add(
-        `Sustained Queue Overload: Queue backlog grew from ${outcome.startBacklog.toLocaleString()} to ${outcome.endBacklog.toLocaleString()} during ${step.name} without draining!`
+        `Sustained Queue Overload (${step.name}): Queue backlog grew from ${outcome.startBacklog.toLocaleString()} to ${outcome.endBacklog.toLocaleString()} without draining.`
       );
     }
     if (outcome.unconnectedCount > 0) {
@@ -262,8 +339,15 @@ export async function runSiegeEvaluation({
       dbLoad: outcome.dbLoad,
       spof: outcome.spof,
       chaosVictimId: chosenChaosVictimId,
+      hasQueue: outcome.hasQueue,
+      startBacklog: outcome.startBacklog,
       queueBacklogPeak: outcome.queueBacklogPeak,
-      droppedWrites: outcome.droppedWrites
+      endBacklog: outcome.endBacklog,
+      bufferCapacity: outcome.bufferCapacity,
+      droppedWrites: outcome.droppedWrites,
+      ingestRejected: outcome.ingestRejected,
+      bufferDropped: outcome.bufferDropped,
+      drained: outcome.hasQueue && outcome.droppedWrites === 0 && outcome.endBacklog === 0
     });
   }
 
@@ -319,7 +403,7 @@ export async function runSiegeEvaluation({
   }
   if (allPassed) {
     diagnostics.push(
-      `[PASS] SLA Benchmark Passed! Average P99 latency maintained at ${avgLatency}ms across all 3 waves.`
+      `[PASS] SLA Benchmark Passed! Average peak latency maintained at ${avgLatency}ms across all 3 waves.`
     );
   }
 

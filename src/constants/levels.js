@@ -35,7 +35,7 @@ export const MISSIONS = [
       question: 'Why did response latency jump exponentially (from 20ms to 400ms+) as soon as EC2 CPU crossed 95%-100% utilization?',
       options: [
         'Because the SQL database hard drive ran out of storage space.',
-        'According to M/M/1 Queueing Theory (Little\'s Law), as utilization approaches 100%, incoming requests wait in an exponentially growing CPU run-queue.',
+        'According to M/M/1 queueing models, as utilization approaches 100%, incoming requests wait in an exponentially growing CPU run-queue.',
         'Because vertical scaling adds extra network hops between servers.'
       ],
       correctIndex: 1,
@@ -168,6 +168,7 @@ export const MISSIONS = [
     targetRps: 9500,
     budget: 4000,
     maxPower: 360,
+    chaos: true,
     requiresStrongConsistency: false,
     trafficProfile: { read: 0.80, write: 0.20, static: 0.0, bot: 0.0 },
     allowedWeapons: ['SERVER', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'CDN'],
@@ -362,7 +363,7 @@ export const MISSIONS = [
       { from: 'srv-1', to: 'db-1' }
     ],
     guidance: [
-      'Deploy "Sharded NoSQL Cluster" (DynamoDB/Cassandra), wire `EC2 -> Sharded NoSQL`, upgrade it to Tier 2, and delete the bottlenecked SQL node.',,
+      'Deploy "Sharded NoSQL Cluster" (DynamoDB/Cassandra), wire `EC2 -> Sharded NoSQL`, upgrade it to Tier 2, and delete the bottlenecked SQL node.',
       'Pro Tip: In the Inspector for Sharded NoSQL, switching Consistency Mode to `EVENTUAL (BASE)` boosts write throughput by +35% for telemetry workloads!',
       'Ensure Compute capacity (5x-6x Tier 3 or Lambda) is ready for the 33,750 RPS peak.'
     ],
@@ -396,6 +397,7 @@ export const MISSIONS = [
     targetRps: 36000,
     budget: 8800,
     maxPower: 750,
+    chaos: true,
     requiresStrongConsistency: false,
     trafficProfile: { read: 0.45, write: 0.25, static: 0.18, bot: 0.12 },
     allowedWeapons: [
@@ -426,6 +428,7 @@ export const MISSIONS = [
       { from: 'fw-1', to: 'lb-1' },
       { from: 'lb-1', to: 'srv-1' },
       { from: 'srv-1', to: 'cache-1' },
+      { from: 'srv-1', to: 'shard-1' },
       { from: 'srv-1', to: 'queue-1' },
       { from: 'queue-1', to: 'shard-1' }
     ],

@@ -34,6 +34,7 @@ export function CustomMissionModal({ onCreateMission, onClose }) {
       targetRps: Number(targetRps),
       budget: Number(budget),
       maxPower: Number(maxPower),
+      chaos: true,
       trafficProfile: previewProfile,
       allowedWeapons: Object.keys(WEAPON_REGISTRY),
       unlockedAtStart: Object.keys(WEAPON_REGISTRY),

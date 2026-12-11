@@ -5,6 +5,7 @@ const ROUTING_TYPES = new Set(['LOAD_BALANCER', 'API_GATEWAY']);
 const COMPUTE_TYPES = new Set(['SERVER', 'LAMBDA']);
 const FAST_DATA_TYPES = new Set(['CACHE', 'SEARCH_ENGINE', 'OBJECT_STORAGE']);
 const STORAGE_TYPES = new Set(['DATABASE', 'SHARD_DB']);
+const QUEUE_TYPE_SET = new Set(['MESSAGE_QUEUE']);
 const PUBLIC_ENTRY_TYPES = new Set([
   'CDN',
   'FIREWALL',
@@ -30,6 +31,41 @@ function getTierData(node) {
   const reg = WEAPON_REGISTRY[node.type];
   if (!reg) return {};
   return reg.tiers[(node.tier || 1) - 1] || reg.tiers[0] || {};
+}
+
+/**
+ * Single source of truth for component throughput capacity (used by engine & UI cards/inspectors).
+ * - SQL DATABASE replicas scale READS + HA standby, while WRITES remain capped at 1x Primary.
+ * - SHARD_DB scales both reads and writes horizontally by count.
+ */
+export function getNodeCapacity(
+  type,
+  tier = 1,
+  count = 1,
+  { consistencyMode = 'STRONG' } = {}
+) {
+  const reg = WEAPON_REGISTRY[type];
+  if (!reg) return { rps: 0, readRps: 0, writeRps: 0, bufferCapacity: 0 };
+
+  const tierData = reg.tiers[(tier || 1) - 1] || reg.tiers[0] || {};
+  const units = Math.max(1, count || 1);
+  const consWriteMult = consistencyMode === 'EVENTUAL' ? 1.35 : 1.0;
+
+  if (type === 'DATABASE') {
+    const readRps = (tierData.readRps || 1600) * units;
+    const writeRps = Math.round((tierData.writeRps || 700) * consWriteMult);
+    return { rps: readRps + writeRps, readRps, writeRps, bufferCapacity: 0 };
+  }
+
+  if (type === 'SHARD_DB') {
+    const readRps = (tierData.readRps || 16000) * units;
+    const writeRps = Math.round((tierData.writeRps || 6500) * units * consWriteMult);
+    return { rps: readRps + writeRps, readRps, writeRps, bufferCapacity: 0 };
+  }
+
+  const rps = (tierData.rps || 1000) * units;
+  const bufferCapacity = (tierData.bufferCapacity || 0) * units;
+  return { rps, readRps: 0, writeRps: 0, bufferCapacity };
 }
 
 function getChaosSurvivalFactor(node, sameLayerNodeCount, chaosVictimId) {
@@ -80,7 +116,6 @@ function validateWiringRules(edges, nodeMap) {
       FAST_DATA_TYPES.has(dst.type) ||
       dst.type === 'MESSAGE_QUEUE';
 
-    // Edge/Routing directly bypassing Compute into DB/Cache/Queue (except CDN -> Object Storage origin pull)
     if (srcIsEdgeOrRoute && dstIsData && !(src.type === 'CDN' && dst.type === 'OBJECT_STORAGE')) {
       pushUnique(
         `Invalid Topology Wire: ${srcName} cannot talk directly to ${dstName} without a Compute layer (EC2 or Lambda) in between!`
@@ -88,7 +123,6 @@ function validateWiringRules(edges, nodeMap) {
       return;
     }
 
-    // Backwards wiring rules (note: MESSAGE_QUEUE -> SERVER/LAMBDA is explicitly valid consumer pattern!)
     const isBackwards =
       (STORAGE_TYPES.has(src.type) &&
         (EDGE_TYPES.has(dst.type) || ROUTING_TYPES.has(dst.type) || COMPUTE_TYPES.has(dst.type))) ||
@@ -136,7 +170,6 @@ function buildGraphTopology(nodes, connections) {
     undirAdj[c.to].add(c.from);
   });
 
-  // Undirected connected components
   const visited = new Set();
   const components = [];
   nodes.forEach(n => {
@@ -167,7 +200,6 @@ function buildGraphTopology(nodes, connections) {
       ? components.filter(c => c.length === 1)
       : components.filter(c => c.length >= 2);
 
-  // Determine stage rank of root entry points to choose primary ingress component deterministically
   const getEntryPriority = type => {
     if (EDGE_TYPES.has(type)) return 1;
     if (ROUTING_TYPES.has(type)) return 2;
@@ -195,7 +227,6 @@ function buildGraphTopology(nodes, connections) {
     }
   });
 
-  // Select ingress roots inside primaryComp
   const primarySet = new Set(primaryComp);
   const compZeroIn = primaryComp.filter(id => inAdj[id].length === 0);
   const entryCandidates = compZeroIn.filter(id => PUBLIC_ENTRY_TYPES.has(nodeMap[id].type));
@@ -205,11 +236,9 @@ function buildGraphTopology(nodes, connections) {
     const bestPrio = Math.min(...entryCandidates.map(id => getEntryPriority(nodeMap[id].type)));
     ingressRoots = entryCandidates.filter(id => getEntryPriority(nodeMap[id].type) === bestPrio);
   } else if (compZeroIn.length > 0) {
-    // Edge case: e.g. only DB on board or cycle; pick public entry node or zero-in root
     const anyPublic = primaryComp.filter(id => PUBLIC_ENTRY_TYPES.has(nodeMap[id].type));
     ingressRoots = anyPublic.length > 0 ? [anyPublic[0]] : [compZeroIn[0]];
   } else if (primaryComp.length > 0) {
-    // Directed cycle with no inDegree===0 root: pick frontmost public node deterministically
     const sorted = [...primaryComp].sort((a, b) => {
       const pa = getEntryPriority(nodeMap[a].type);
       const pb = getEntryPriority(nodeMap[b].type);
@@ -218,7 +247,6 @@ function buildGraphTopology(nodes, connections) {
     ingressRoots = [sorted[0]];
   }
 
-  // Directed reachability from ingressRoots + topological ordering
   const reachableIds = new Set();
   const bfsQueue = [...ingressRoots];
   ingressRoots.forEach(id => reachableIds.add(id));
@@ -232,7 +260,29 @@ function buildGraphTopology(nodes, connections) {
     });
   }
 
-  // Topological order over reachable subgraph using Kahn's algorithm (cycle-safe)
+  // Mark nodes downstream of any MESSAGE_QUEUE so synchronous producers & direct DB writes settle first
+  const isDownstreamOfQueue = new Set();
+  const qMark = [];
+  reachableIds.forEach(id => {
+    if (nodeMap[id]?.type === 'MESSAGE_QUEUE') {
+      (outAdj[id] || []).forEach(nxt => {
+        if (reachableIds.has(nxt) && !isDownstreamOfQueue.has(nxt)) {
+          isDownstreamOfQueue.add(nxt);
+          qMark.push(nxt);
+        }
+      });
+    }
+  });
+  while (qMark.length > 0) {
+    const curr = qMark.shift();
+    (outAdj[curr] || []).forEach(nxt => {
+      if (reachableIds.has(nxt) && !isDownstreamOfQueue.has(nxt)) {
+        isDownstreamOfQueue.add(nxt);
+        qMark.push(nxt);
+      }
+    });
+  }
+
   const subInDegree = {};
   reachableIds.forEach(id => {
     subInDegree[id] = 0;
@@ -243,15 +293,28 @@ function buildGraphTopology(nodes, connections) {
     });
   });
 
-  const topoQueue = [...ingressRoots].filter(id => subInDegree[id] === 0);
+  const getTopoPriority = id => {
+    const type = nodeMap[id]?.type;
+    if (STORAGE_TYPES.has(type)) return 4;
+    if (type === 'MESSAGE_QUEUE') return 2;
+    if (isDownstreamOfQueue.has(id)) return 3;
+    return 1;
+  };
+
+  const readyNodes = [];
   reachableIds.forEach(id => {
-    if (subInDegree[id] === 0 && !topoQueue.includes(id)) topoQueue.push(id);
+    if (subInDegree[id] === 0) readyNodes.push(id);
   });
 
   const topoOrder = [];
   const inTopo = new Set();
-  while (topoQueue.length > 0) {
-    const u = topoQueue.shift();
+  while (readyNodes.length > 0) {
+    readyNodes.sort((a, b) => {
+      const pa = getTopoPriority(a);
+      const pb = getTopoPriority(b);
+      return pa !== pb ? pa - pb : a.localeCompare(b);
+    });
+    const u = readyNodes.shift();
     if (inTopo.has(u)) continue;
     inTopo.add(u);
     topoOrder.push(u);
@@ -259,7 +322,7 @@ function buildGraphTopology(nodes, connections) {
       if (!reachableIds.has(v)) return;
       subInDegree[v] -= 1;
       if (subInDegree[v] <= 0 && !inTopo.has(v)) {
-        topoQueue.push(v);
+        readyNodes.push(v);
       }
     });
   }
@@ -271,14 +334,17 @@ function buildGraphTopology(nodes, connections) {
     });
   }
 
-  // Also precompute reverse reachability: which nodes can reach storage or compute
-  const canReachTypes = (startId, targetTypeSet) => {
+  const canReachTypes = (startId, targetTypeSet, excludedTypeSet = null) => {
     const q = [startId];
     const seen = new Set([startId]);
     while (q.length > 0) {
       const curr = q.shift();
-      if (targetTypeSet.has(nodeMap[curr]?.type)) return true;
+      const currType = nodeMap[curr]?.type;
+      if (curr !== startId && excludedTypeSet?.has(currType)) continue;
+      if (targetTypeSet.has(currType)) return true;
       for (const nxt of outAdj[curr] || []) {
+        const nxtType = nodeMap[nxt]?.type;
+        if (excludedTypeSet?.has(nxtType)) continue;
         if (!seen.has(nxt)) {
           seen.add(nxt);
           q.push(nxt);
@@ -306,26 +372,18 @@ function buildGraphTopology(nodes, connections) {
 }
 
 function getEffectiveCapacity(node, sameLayerCount, chaosVictimId) {
-  const tierData = getTierData(node);
-  const count = node.count || 1;
+  const base = getNodeCapacity(node.type, node.tier || 1, node.count || 1, {
+    consistencyMode: node.consistencyMode || 'STRONG'
+  });
   const chaos = getChaosSurvivalFactor(node, sameLayerCount, chaosVictimId);
 
   if (STORAGE_TYPES.has(node.type)) {
-    const consistency = node.consistencyMode || 'STRONG';
-    const consWriteMult = consistency === 'EVENTUAL' ? 1.35 : 1.0;
-    const readCap = (tierData.readRps || 1600) * count * chaos;
-    // CRITICAL REAL-WORLD PHYSICS:
-    // SQL Primary-Replica replicas scale READS + failover, NOT writes (single Primary Master)!
-    // Only SHARD_DB scales write throughput horizontally across shards!
-    const writeCap =
-      node.type === 'DATABASE'
-        ? (tierData.writeRps || 700) * consWriteMult * chaos
-        : (tierData.writeRps || 6500) * count * consWriteMult * chaos;
+    const readCap = base.readRps * chaos;
+    const writeCap = base.writeRps * chaos;
     return { readCap, writeCap, rpsCap: readCap + writeCap, chaos };
   }
 
-  const baseRps = tierData.rps || 1000;
-  return { rpsCap: baseRps * count * chaos, chaos };
+  return { rpsCap: base.rps * chaos, chaos };
 }
 
 function splitAcrossTargets(targets, nodeMap, sameLayerCounts, chaosVictimId, useCapacityWeight) {
@@ -348,9 +406,8 @@ function splitAcrossTargets(targets, nodeMap, sameLayerCounts, chaosVictimId, us
 /**
  * Discrete-time stateful network topology evaluator.
  * - Traverses actual directed edges from public ingress roots.
- * - Flags disconnected islands, unreachable components, and missing compute/storage paths.
- * - Enforces single-Primary SQL write limits vs multi-shard SHARD_DB write scaling.
- * - Simulates dt=1s Message Queue backlogs & buffer overflow dynamically (or projects sustained steady-state over 15s when simState === null).
+ * - Queues carry async writes only; sync reads require a direct or cache-backed path to storage.
+ * - Multiple queues and sync writers share downstream DB write capacity proportionally.
  */
 export function solveNetworkTopology({
   nodes,
@@ -368,7 +425,6 @@ export function solveNetworkTopology({
   const configErrors = [];
   const queueAlerts = [];
 
-  // 1. Hardware Cost & Power across ALL placed nodes on canvas
   nodes.forEach(node => {
     const reg = WEAPON_REGISTRY[node.type];
     if (!reg) return;
@@ -378,7 +434,6 @@ export function solveNetworkTopology({
     totalPower += Math.round(reg.power * (tierData.powerMult || 1) * count);
   });
 
-  // 2. Build Graph & Detect Unwired / Disconnected Islands / Unreachable Nodes
   const graph = buildGraphTopology(nodes, connections);
   const {
     nodeMap,
@@ -422,10 +477,8 @@ export function solveNetworkTopology({
     );
   }
 
-  // 3. Validate Edge Anti-Patterns
   validateWiringRules(validEdges, nodeMap).forEach(err => configErrors.push(err));
 
-  // Group reachable nodes by type
   const activeNodes = nodes.filter(n => reachableIds.has(n.id));
   const byType = {};
   activeNodes.forEach(n => {
@@ -447,23 +500,61 @@ export function solveNetworkTopology({
     MESSAGE_QUEUE: (byType['MESSAGE_QUEUE'] || []).length
   };
 
-  // Global LB/Routing flags from reachable routing nodes
   const routingNodes = [...(byType['LOAD_BALANCER'] || []), ...(byType['API_GATEWAY'] || [])];
   const computeNodes = [...(byType['SERVER'] || []), ...(byType['LAMBDA'] || [])];
   const storageNodes = [...(byType['DATABASE'] || []), ...(byType['SHARD_DB'] || [])];
   const staticHandlers = [...(byType['CDN'] || []), ...(byType['OBJECT_STORAGE'] || [])];
+  const reachableSql = byType['DATABASE'] || [];
+  const reachableShard = byType['SHARD_DB'] || [];
+
+  // Precompute storage capacities (shared SQL primary pool & per-SHARD_DB pools) BEFORE queue drain allocation
+  let sqlReadCapacity = 0;
+  let sqlPrimaryWriteCapacity = 0;
+  let shardReadCapacity = 0;
+  let shardWriteCapacity = 0;
+  const shardNodeCaps = {};
+
+  reachableSql.forEach(db => {
+    const consistency = db.consistencyMode || 'STRONG';
+    if (consistency === 'EVENTUAL' && requiresStrongConsistency) {
+      configErrors.push(
+        'CAP Theorem SLA Violation: Database is set to Eventual Consistency during a financial/inventory transaction flow! Switch Database to Strong ACID Consistency.'
+      );
+    }
+    const base = getNodeCapacity('DATABASE', db.tier || 1, db.count || 1, { consistencyMode: consistency });
+    const count = db.count || 1;
+    const chaosRead = getChaosSurvivalFactor(db, reachableSql.length + reachableShard.length, chaosVictimId);
+    sqlReadCapacity += base.readRps * chaosRead;
+
+    const hasSqlStandby = count >= 2 || (db.tier || 1) >= 3 || reachableSql.length >= 2;
+    const chaosWrite = chaosVictimId === db.id ? (hasSqlStandby ? 0.95 : 0.4) : 1.0;
+    sqlPrimaryWriteCapacity = Math.max(sqlPrimaryWriteCapacity, base.writeRps * chaosWrite);
+  });
+
+  reachableShard.forEach(sdb => {
+    const consistency = sdb.consistencyMode || 'STRONG';
+    if (consistency === 'EVENTUAL' && requiresStrongConsistency) {
+      configErrors.push(
+        'CAP Theorem SLA Violation: Sharded DB is set to Eventual Consistency on a strict transactional mission! Switch to Strong Quorum Consistency.'
+      );
+    }
+    const base = getNodeCapacity('SHARD_DB', sdb.tier || 1, sdb.count || 1, { consistencyMode: consistency });
+    const chaos = getChaosSurvivalFactor(sdb, reachableSql.length + reachableShard.length, chaosVictimId);
+    const rCap = base.readRps * chaos;
+    const wCap = base.writeRps * chaos;
+    shardReadCapacity += rCap;
+    shardWriteCapacity += wCap;
+    shardNodeCaps[sdb.id] = { readCap: rCap, writeCap: wCap };
+  });
 
   let lbEfficiencyMult = 1.12;
   let hasIpHash = false;
-  let totalLbCount = 0;
   routingNodes.forEach(lb => {
     const algo = lb.routingAlgo || 'LEAST_CONN';
     if (algo === 'LEAST_CONN') lbEfficiencyMult = Math.max(lbEfficiencyMult, 1.18);
     if (algo === 'IP_HASH') hasIpHash = true;
-    totalLbCount += lb.count || 1;
   });
 
-  // 4. Initialize Traffic Injection into Ingress Roots
   const profile = trafficProfile || { read: 0.7, write: 0.3, static: 0.0, bot: 0.0 };
   const incomingRps = targetRps;
   const totalStatic = incomingRps * (profile.static || 0);
@@ -471,7 +562,6 @@ export function solveNetworkTopology({
   const totalRead = incomingRps * (profile.read ?? 0.7);
   const totalWrite = incomingRps * (profile.write ?? 0.3);
 
-  // Track flow per node & per edge
   const nodeFlow = {};
   nodes.forEach(n => {
     nodeFlow[n.id] = {
@@ -479,7 +569,7 @@ export function solveNetworkTopology({
       write: 0,
       static: 0,
       bot: 0,
-      edgeStaticRead: 0, // fraction of read eligible for edge static offload when split between parallel CDN & WAF
+      edgeStaticRead: 0,
       workerWrite: 0,
       totalIn: 0
     };
@@ -515,12 +605,10 @@ export function solveNetworkTopology({
     }
   };
 
-  // Inject traffic cleanly into ingressRoots (supporting parallel CDN + FIREWALL like Mission 8)
   const cdnRoots = ingressRoots.filter(id => nodeMap[id].type === 'CDN');
   const fwRoots = ingressRoots.filter(id => nodeMap[id].type === 'FIREWALL');
 
   if (cdnRoots.length > 0 && fwRoots.length > 0) {
-    // Edge PoPs handle static assets + edge-cacheable read segment (30%); WAF inspects dynamic API + bots
     const edgeReadPortion = totalRead * 0.3;
     const dynamicReadPortion = totalRead - edgeReadPortion;
     cdnRoots.forEach(id => {
@@ -543,34 +631,6 @@ export function solveNetworkTopology({
     });
   }
 
-  // Helper: estimate SQL primary vs SHARD_DB write headroom reachable downstream of a queue node
-  const computeSubtreeStorageWriteCap = startId => {
-    const seen = new Set([startId]);
-    const q = [startId];
-    let maxSqlWrite = 0;
-    let totalShardWrite = 0;
-    while (q.length > 0) {
-      const curr = q.shift();
-      const node = nodeMap[curr];
-      if (node && STORAGE_TYPES.has(node.type)) {
-        const cap = getEffectiveCapacity(node, sameLayerCounts[node.type] || 1, chaosVictimId);
-        if (node.type === 'DATABASE') {
-          maxSqlWrite = Math.max(maxSqlWrite, cap.writeCap);
-        } else {
-          totalShardWrite += cap.writeCap;
-        }
-      }
-      (outAdj[curr] || []).forEach(nxt => {
-        if (!seen.has(nxt)) {
-          seen.add(nxt);
-          q.push(nxt);
-        }
-      });
-    }
-    return maxSqlWrite + totalShardWrite;
-  };
-
-  // Accumulators for global summary telemetry
   let botFiltered = 0;
   let staticOffloaded = 0;
   let writeBufferActive = false;
@@ -594,16 +654,237 @@ export function solveNetworkTopology({
   const nodeQueueMetrics = {};
   const nextTickStep = Math.max(0.1, dt);
 
-  // Track which reads/writes reached storage vs stalled
   let anyComputeMissingStorage = false;
-  const computeReadArrivals = {};
-  const dbArrivals = {}; // nodeId -> { read, write }
+  const dbArrivals = {};
+
+  // Track shared pool remaining capacities across concurrent writers/queues
+  let remainingSqlWritePool = sqlPrimaryWriteCapacity;
+  const remainingShardWritePool = {};
+  reachableShard.forEach(sdb => {
+    remainingShardWritePool[sdb.id] = shardNodeCaps[sdb.id]?.writeCap || 0;
+  });
+  let directSyncPoolDeducted = false;
+
+  const deductDirectSyncWritesBeforeQueues = () => {
+    if (directSyncPoolDeducted) return;
+    directSyncPoolDeducted = true;
+    reachableSql.forEach(db => {
+      const flow = nodeFlow[db.id];
+      const syncW = (flow?.write || 0) + (flow?.workerWrite || 0);
+      remainingSqlWritePool = Math.max(0, remainingSqlWritePool - syncW);
+    });
+    reachableShard.forEach(sdb => {
+      const flow = nodeFlow[sdb.id];
+      const syncW = (flow?.write || 0) + (flow?.workerWrite || 0);
+      remainingShardWritePool[sdb.id] = Math.max(
+        0,
+        (remainingShardWritePool[sdb.id] || 0) - syncW
+      );
+    });
+  };
+
+  // Dry-run unit tracer from a queue node to find fractional shares landing on Workers, SQL Primary, and each SHARD_DB
+  const traceQueueDownstreamShares = queueId => {
+    const outTargets = (outAdj[queueId] || []).filter(t => reachableIds.has(t));
+    const workerShares = {};
+    const shardShares = {};
+    let sqlShare = 0;
+    const seen = new Set([queueId]);
+
+    const walk = (currId, weight) => {
+      const currNode = nodeMap[currId];
+      if (!currNode) return;
+      const targets = (outAdj[currId] || []).filter(t => reachableIds.has(t));
+
+      if (currId !== queueId && STORAGE_TYPES.has(currNode.type)) {
+        if (currNode.type === 'DATABASE') {
+          sqlShare += weight;
+        } else {
+          shardShares[currId] = (shardShares[currId] || 0) + weight;
+        }
+        return;
+      }
+
+      if (currId !== queueId && COMPUTE_TYPES.has(currNode.type)) {
+        workerShares[currId] = (workerShares[currId] || 0) + weight;
+      }
+
+      const validNext =
+        currNode.type === 'MESSAGE_QUEUE'
+          ? targets.filter(t => COMPUTE_TYPES.has(nodeMap[t].type) || STORAGE_TYPES.has(nodeMap[t].type))
+          : targets.filter(t => STORAGE_TYPES.has(nodeMap[t].type) || COMPUTE_TYPES.has(nodeMap[t].type));
+
+      const dbNext = validNext.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
+      const compNext = validNext.filter(t => COMPUTE_TYPES.has(nodeMap[t].type));
+      const chosenNext = currNode.type === 'MESSAGE_QUEUE'
+        ? (compNext.length > 0 ? compNext : dbNext)
+        : (dbNext.length > 0 ? dbNext : compNext);
+
+      const splits = splitAcrossTargets(chosenNext, nodeMap, sameLayerCounts, chaosVictimId, true);
+      splits.forEach(s => {
+        if (!seen.has(s.id)) {
+          seen.add(s.id);
+          walk(s.id, weight * s.share);
+          seen.delete(s.id);
+        }
+      });
+    };
+
+    if (outTargets.some(t => COMPUTE_TYPES.has(nodeMap[t].type) || STORAGE_TYPES.has(nodeMap[t].type))) {
+      walk(queueId, 1.0);
+    }
+
+    return { sqlShare, shardShares, workerShares };
+  };
+
+  // Pre-compute queue batch allocation when the first MESSAGE_QUEUE in a wave is encountered
+  const precomputedQueuePlan = {};
+  const prepareQueueBatchPlan = startIdx => {
+    deductDirectSyncWritesBeforeQueues();
+
+    const batchQueues = [];
+    for (let j = startIdx; j < topoOrder.length; j++) {
+      const nid = topoOrder[j];
+      if (nodeMap[nid]?.type !== 'MESSAGE_QUEUE') break;
+      if (!precomputedQueuePlan[nid]) batchQueues.push(nid);
+    }
+    if (batchQueues.length === 0) return;
+
+    const plans = batchQueues.map(qid => {
+      const qNode = nodeMap[qid];
+      const delivery = qNode.deliveryGuarantee || 'AT_LEAST_ONCE';
+      const speedMult = delivery === 'AT_MOST_ONCE' ? 1.25 : 1.0;
+      const base = getNodeCapacity('MESSAGE_QUEUE', qNode.tier || 1, qNode.count || 1);
+      const chaosFactor = getChaosSurvivalFactor(qNode, sameLayerCounts.MESSAGE_QUEUE, chaosVictimId);
+      const ingestCap = base.rps * speedMult * chaosFactor;
+      const bufferCap = base.bufferCapacity * (chaosFactor < 0.8 ? chaosFactor : 1.0);
+      const enqueueRate = nodeFlow[qid]?.write || 0;
+      const prevDepth = simState?.queueDepths ? (simState.queueDepths[qid] || 0) : 0;
+
+      const shares = traceQueueDownstreamShares(qid);
+      const storageShareTotal =
+        shares.sqlShare + Object.values(shares.shardShares).reduce((a, b) => a + b, 0);
+      const hasConsumerPath = storageShareTotal > 1e-6;
+
+      // Desired drain rate this tick (or steady rate when simState === null)
+      const acceptRate = Math.min(enqueueRate, ingestCap);
+      const availableRate = simState === null ? acceptRate : prevDepth / nextTickStep + acceptRate;
+      const desired = hasConsumerPath ? Math.min(availableRate, ingestCap) : 0;
+
+      return {
+        qid,
+        qNode,
+        delivery,
+        ingestCap,
+        bufferCap,
+        enqueueRate,
+        prevDepth,
+        shares,
+        hasConsumerPath,
+        desired,
+        postWorkerCap: desired,
+        allocatedDrainCap: desired
+      };
+    });
+
+    // Step A: Share any downstream Worker Compute capacity proportionally
+    const workerTotalDemand = {};
+    plans.forEach(p => {
+      Object.entries(p.shares.workerShares).forEach(([wid, wShare]) => {
+        workerTotalDemand[wid] = (workerTotalDemand[wid] || 0) + p.desired * wShare;
+      });
+    });
+    const workerRemaining = {};
+    Object.keys(workerTotalDemand).forEach(wid => {
+      const wNode = nodeMap[wid];
+      const wCap = getEffectiveCapacity(wNode, sameLayerCounts[wNode.type], chaosVictimId).rpsCap;
+      const existingLoad = nodeFlow[wid]
+        ? nodeFlow[wid].read + nodeFlow[wid].write + nodeFlow[wid].static + nodeFlow[wid].bot + nodeFlow[wid].workerWrite
+        : 0;
+      workerRemaining[wid] = Math.max(0, wCap - existingLoad);
+    });
+
+    plans.forEach(p => {
+      let factor = 1.0;
+      Object.entries(p.shares.workerShares).forEach(([wid, wShare]) => {
+        if (wShare <= 0) return;
+        const tot = workerTotalDemand[wid] || 0;
+        const rem = workerRemaining[wid] || 0;
+        if (tot > rem && tot > 0) {
+          factor = Math.min(factor, rem / tot);
+        }
+      });
+      p.postWorkerCap = p.desired * factor;
+    });
+
+    // Step B: Share SQL Primary & per-SHARD_DB remaining write pools proportionally by post-worker demand
+    let totalSqlDemand = 0;
+    const totalShardDemand = {};
+    plans.forEach(p => {
+      if (!p.hasConsumerPath) return;
+      totalSqlDemand += p.postWorkerCap * p.shares.sqlShare;
+      Object.entries(p.shares.shardShares).forEach(([sid, sShare]) => {
+        totalShardDemand[sid] = (totalShardDemand[sid] || 0) + p.postWorkerCap * sShare;
+      });
+    });
+
+    const sqlScale =
+      totalSqlDemand > remainingSqlWritePool && totalSqlDemand > 0
+        ? remainingSqlWritePool / totalSqlDemand
+        : 1.0;
+
+    const shardScale = {};
+    Object.entries(totalShardDemand).forEach(([sid, dem]) => {
+      const rem = remainingShardWritePool[sid] || 0;
+      shardScale[sid] = dem > rem && dem > 0 ? rem / dem : 1.0;
+    });
+
+    plans.forEach(p => {
+      if (!p.hasConsumerPath) {
+        p.allocatedDrainCap = 0;
+        precomputedQueuePlan[p.qid] = p;
+        return;
+      }
+
+      // Compute weighted effective storage scale factor for this queue
+      const storageTotalShare =
+        p.shares.sqlShare + Object.values(p.shares.shardShares).reduce((a, b) => a + b, 0);
+      let sinkScale = 1.0;
+      if (p.shares.sqlShare > 0) {
+        sinkScale = Math.min(sinkScale, sqlScale);
+      }
+      Object.entries(p.shares.shardShares).forEach(([sid, sShare]) => {
+        if (sShare > 0) {
+          sinkScale = Math.min(sinkScale, shardScale[sid] ?? 1.0);
+        }
+      });
+
+      const fairAllocatedRate = p.postWorkerCap * (storageTotalShare > 0 ? sinkScale : 0);
+
+      // In steady mode when under pool ceiling, drainCap for informational headroom can reflect uncontended share
+      p.allocatedDrainCap = fairAllocatedRate;
+      precomputedQueuePlan[p.qid] = p;
+    });
+
+    // Deduct consumed storage write pool from batch queues
+    plans.forEach(p => {
+      const drained = Math.min(p.postWorkerCap, p.allocatedDrainCap);
+      remainingSqlWritePool = Math.max(0, remainingSqlWritePool - drained * p.shares.sqlShare);
+      Object.entries(p.shares.shardShares).forEach(([sid, sShare]) => {
+        remainingShardWritePool[sid] = Math.max(
+          0,
+          (remainingShardWritePool[sid] || 0) - drained * sShare
+        );
+      });
+    });
+  };
 
   // 5. Traverse DAG in topological order
-  topoOrder.forEach(id => {
+  for (let idx = 0; idx < topoOrder.length; idx++) {
+    const id = topoOrder[idx];
     const node = nodeMap[id];
     const flow = nodeFlow[id];
-    if (!node || !flow) return;
+    if (!node || !flow) continue;
 
     const totalIn = flow.read + flow.write + flow.static + flow.bot + flow.workerWrite;
     flow.totalIn = totalIn;
@@ -631,7 +912,6 @@ export function solveNetworkTopology({
       const remRead = flow.read - offRead;
       staticOffloaded += offStatic + offRead;
 
-      // Forward origin traffic to non-ObjectStorage targets, or static misses to ObjectStorage if present
       const originObjTargets = outTargets.filter(t => nodeMap[t].type === 'OBJECT_STORAGE');
       const forwardTargets = outTargets.filter(t => nodeMap[t].type !== 'OBJECT_STORAGE');
 
@@ -643,9 +923,7 @@ export function solveNetworkTopology({
           chaosVictimId,
           false
         );
-        splits.forEach(s =>
-          addEdgeFlow(id, s.id, { static: remStatic * s.share }, 'ORIGIN')
-        );
+        splits.forEach(s => addEdgeFlow(id, s.id, { static: remStatic * s.share }, 'ORIGIN'));
       }
 
       const staticLeftForMain = originObjTargets.length > 0 ? 0 : remStatic;
@@ -673,7 +951,7 @@ export function solveNetworkTopology({
       } else {
         netIncomingRps += remRead + flow.write + staticLeftForMain + flow.bot;
       }
-      return;
+      continue;
     }
 
     // --- EDGE: FIREWALL ---
@@ -706,7 +984,7 @@ export function solveNetworkTopology({
       } else {
         netIncomingRps += remRead + flow.write + flow.static + remBot;
       }
-      return;
+      continue;
     }
 
     // --- ROUTING: LOAD_BALANCER / API_GATEWAY ---
@@ -739,7 +1017,7 @@ export function solveNetworkTopology({
           'HTTP'
         )
       );
-      return;
+      continue;
     }
 
     // --- COMPUTE: SERVER / LAMBDA ---
@@ -755,7 +1033,6 @@ export function solveNetworkTopology({
       const dbTargets = outTargets.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
       const downstreamCompute = outTargets.filter(t => COMPUTE_TYPES.has(nodeMap[t].type));
 
-      // Handle Object Storage offload attached directly to Compute
       let objOffloadedHere = 0;
       if (objTargets.length > 0 && flow.static > 0) {
         let bestObjOffload = 0;
@@ -766,12 +1043,9 @@ export function solveNetworkTopology({
         objOffloadedHere = flow.static * bestObjOffload;
         staticOffloaded += objOffloadedHere;
         const splits = splitAcrossTargets(objTargets, nodeMap, sameLayerCounts, chaosVictimId, false);
-        splits.forEach(s =>
-          addEdgeFlow(id, s.id, { static: flow.static * s.share }, 'STATIC')
-        );
+        splits.forEach(s => addEdgeFlow(id, s.id, { static: flow.static * s.share }, 'STATIC'));
       }
 
-      // Compute cache hit & write amplification from reachable downstream Caches
       let localCacheHit = 0;
       let localWriteAmp = 1.0;
       if (cacheTargets.length > 0) {
@@ -808,9 +1082,7 @@ export function solveNetworkTopology({
         });
 
         const cSplits = splitAcrossTargets(cacheTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
-        cSplits.forEach(s =>
-          addEdgeFlow(id, s.id, { read: flow.read * s.share }, 'CACHE')
-        );
+        cSplits.forEach(s => addEdgeFlow(id, s.id, { read: flow.read * s.share }, 'CACHE'));
       }
 
       if (flow.read > 0) {
@@ -818,7 +1090,6 @@ export function solveNetworkTopology({
         effectiveCacheHitWeightedSum += flow.read * localCacheHit;
       }
 
-      // Stateful compute penalty
       let statefulPenalty = 1.0;
       if (node.stateful && count > 1) {
         if (!hasIpHash) {
@@ -845,26 +1116,20 @@ export function solveNetworkTopology({
         effCap *= 1.15;
       }
 
-      // Unblocked L7 bot/credential-stuffing requests trigger expensive uncached auth/DB paths (2x compute cost)
       const weightedBotCompute = flow.bot * 2.0;
       const computeWork = Math.max(0, totalIn - objOffloadedHere + (weightedBotCompute - flow.bot));
       const ratio = effCap > 0 ? computeWork / effCap : 999;
       perNodeLoadRatio[id] = ratio;
       peakServerLoad = Math.max(peakServerLoad, ratio);
 
-      // Compute downstream forwarding: read misses & writes
       const readMisses = flow.read * (1 - localCacheHit);
       const amplifiedWrites = flow.write * localWriteAmp + flow.workerWrite;
-      computeReadArrivals[id] = readMisses;
-
-      // Check Cache -> Storage read-through wiring
       const cachesWithDbPath = cacheTargets.filter(cid =>
         (outAdj[cid] || []).some(t => STORAGE_TYPES.has(nodeMap[t].type))
       );
 
-      // Direct storage targets vs queued storage targets
+      // Write Routing: async writes through Queues if wired, else sync writes to DB or downstream Compute
       if (queueTargets.length > 0) {
-        // Async writes flow into MESSAGE_QUEUE(s)
         if (flow.write * localWriteAmp > 0) {
           const qSplits = splitAcrossTargets(
             queueTargets,
@@ -883,7 +1148,6 @@ export function solveNetworkTopology({
           );
         }
 
-        // If Worker write also exists on this node (mixed node), forward to direct DB
         if (flow.workerWrite > 0 && dbTargets.length > 0) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
@@ -891,7 +1155,6 @@ export function solveNetworkTopology({
           );
         }
       } else if (dbTargets.length > 0) {
-        // Synchronous writes straight to DB
         if (amplifiedWrites > 0) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
@@ -899,7 +1162,6 @@ export function solveNetworkTopology({
           );
         }
       } else if (downstreamCompute.length > 0) {
-        // Microservice hop compute -> compute
         const mSplits = splitAcrossTargets(
           downstreamCompute,
           nodeMap,
@@ -911,42 +1173,40 @@ export function solveNetworkTopology({
           addEdgeFlow(
             id,
             s.id,
-            {
-              read: readMisses * s.share,
-              write: amplifiedWrites * s.share
-            },
+            { write: amplifiedWrites * s.share },
             'RPC'
           )
         );
       }
 
-      // Route synchronous read misses cleanly:
-      if (readMisses > 0) {
+      // Sync Read Routing: ONLY via direct DB, Cache -> DB, or downstream Sync Compute (NEVER via MESSAGE_QUEUE!)
+      const syncComputeTargets = downstreamCompute.filter(cid =>
+        canReachTypes(cid, STORAGE_TYPES, QUEUE_TYPE_SET)
+      );
+
+      if (flow.read > 0 || readMisses > 0) {
         if (dbTargets.length > 0) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
             addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'DB_READ')
           );
         } else if (cachesWithDbPath.length > 0) {
-          // Read-through cache: already sent flow.read to cache; tag cache to forward misses!
           cachesWithDbPath.forEach(cid => {
-            nodeFlow[cid].forwardReadMiss = (nodeFlow[cid].forwardReadMiss || 0) + readMisses / cachesWithDbPath.length;
+            nodeFlow[cid].forwardReadMiss =
+              (nodeFlow[cid].forwardReadMiss || 0) + readMisses / cachesWithDbPath.length;
           });
-        } else if (queueTargets.length > 0 && queueTargets.some(qid => canReachTypes(qid, STORAGE_TYPES))) {
-          // Auto-wire fallback (e.g. Mission 8 initialConnections `srv-1 -> queue-1 -> shard-1`):
-          // sync read misses pass through topology to storage downstream without queuing in async write buffer
-          const reachingQueues = queueTargets.filter(qid => canReachTypes(qid, STORAGE_TYPES));
-          const qSplits = splitAcrossTargets(
-            reachingQueues,
+        } else if (syncComputeTargets.length > 0) {
+          const rSplits = splitAcrossTargets(
+            syncComputeTargets,
             nodeMap,
             sameLayerCounts,
             chaosVictimId,
             true
           );
-          qSplits.forEach(s =>
-            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'ASYNC_AND_READ')
+          rSplits.forEach(s =>
+            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'RPC')
           );
-        } else if (downstreamCompute.length === 0) {
+        } else {
           anyComputeMissingStorage = true;
         }
       } else if (
@@ -964,16 +1224,8 @@ export function solveNetworkTopology({
         !canReachTypes(id, new Set(['OBJECT_STORAGE', 'SEARCH_ENGINE']))
       ) {
         anyComputeMissingStorage = true;
-      } else if (
-        queueTargets.length === 0 &&
-        dbTargets.length === 0 &&
-        downstreamCompute.length === 0 &&
-        cachesWithDbPath.length === 0 &&
-        (flow.read > 0 || flow.write > 0)
-      ) {
-        anyComputeMissingStorage = true;
       }
-      return;
+      continue;
     }
 
     // --- CACHE / SEARCH_ENGINE ---
@@ -985,58 +1237,41 @@ export function solveNetworkTopology({
       if (dbTargets.length > 0 && (flow.forwardReadMiss || 0) > 0) {
         const splits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
         splits.forEach(s =>
-          addEdgeFlow(
-            id,
-            s.id,
-            { read: flow.forwardReadMiss * s.share },
-            'CACHE_MISS'
-          )
+          addEdgeFlow(id, s.id, { read: flow.forwardReadMiss * s.share }, 'CACHE_MISS')
         );
       }
-      return;
+      continue;
     }
 
     // --- OBJECT_STORAGE ---
     if (node.type === 'OBJECT_STORAGE') {
       const cap = getEffectiveCapacity(node, sameLayerCounts.OBJECT_STORAGE, chaosVictimId).rpsCap;
       perNodeLoadRatio[id] = cap > 0 ? totalIn / cap : 1.0;
-      return;
+      continue;
     }
 
-    // --- MESSAGE_QUEUE (Stateful Discrete-Time Buffer!) ---
+    // --- MESSAGE_QUEUE (Stateful Discrete-Time Buffer with Shared Sink Allocation) ---
     if (node.type === 'MESSAGE_QUEUE') {
       writeBufferActive = true;
-      const delivery = node.deliveryGuarantee || 'AT_LEAST_ONCE';
-      const speedMult = delivery === 'AT_MOST_ONCE' ? 1.25 : 1.0;
+      if (!precomputedQueuePlan[id]) {
+        prepareQueueBatchPlan(idx);
+      }
+      const plan = precomputedQueuePlan[id];
+      const {
+        delivery,
+        ingestCap,
+        bufferCap,
+        enqueueRate,
+        prevDepth,
+        hasConsumerPath,
+        allocatedDrainCap
+      } = plan;
 
       if (delivery === 'AT_MOST_ONCE' && requiresStrongConsistency) {
         configErrors.push(
           'Dropped Orders Detected: Message Queue is set to "At-Most-Once (Fire & Forget)" during a financial checkout sale! Switch to At-Least-Once + Idempotency.'
         );
       }
-
-      const chaosFactor = getChaosSurvivalFactor(node, sameLayerCounts.MESSAGE_QUEUE, chaosVictimId);
-      const ingestCap = (tierData.rps || 5000) * count * speedMult * chaosFactor;
-      const bufferCap = (tierData.bufferCapacity || 6000) * count * (chaosFactor < 0.8 ? chaosFactor : 1.0);
-      const enqueueRate = flow.write;
-
-      const workerTargets = outTargets.filter(t => COMPUTE_TYPES.has(nodeMap[t].type));
-      const directDbTargets = outTargets.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
-      const consumerTargets = [...workerTargets, ...directDbTargets];
-
-      let workerCap = Infinity;
-      if (workerTargets.length > 0) {
-        workerCap = workerTargets.reduce((sum, wid) => {
-          const wNode = nodeMap[wid];
-          return sum + getEffectiveCapacity(wNode, sameLayerCounts[wNode.type], chaosVictimId).rpsCap;
-        }, 0);
-      }
-
-      const downstreamDbWriteCap = computeSubtreeStorageWriteCap(id);
-      const hasConsumerPath = consumerTargets.length > 0 && downstreamDbWriteCap > 0;
-      const drainCap = hasConsumerPath
-        ? Math.min(ingestCap, workerCap, downstreamDbWriteCap)
-        : 0;
 
       if (!hasConsumerPath) {
         configErrors.push(
@@ -1050,78 +1285,99 @@ export function solveNetworkTopology({
         anyQueueIngestOverload = true;
       }
 
-      let prevDepth = simState?.queueDepths ? (simState.queueDepths[id] || 0) : 0;
       let drainedRate = 0;
       let newBacklog = 0;
+      let rejectedAtIngest = 0;
+      let bufferOverflowRate = 0;
       let overflowRate = 0;
       let peakInWindow = 0;
-      const netDelta = enqueueRate - drainCap;
+      const netDelta = enqueueRate - allocatedDrainCap;
 
       if (simState === null) {
-        // Live canvas steady-state projection (15s window) so sustained overload is caught immediately
         const horizon = DEFAULT_STEADY_PROJECTION_SEC;
-        if (enqueueRate <= drainCap) {
-          drainedRate = Math.min(enqueueRate, ingestCap);
+        rejectedAtIngest = Math.max(0, enqueueRate - ingestCap);
+        const acceptRate = Math.min(enqueueRate, ingestCap);
+        const acceptDelta = acceptRate - allocatedDrainCap;
+
+        if (enqueueRate <= allocatedDrainCap) {
+          drainedRate = acceptRate;
           newBacklog = 0;
           peakInWindow = 0;
         } else {
-          // Under sustained overload (enqueue > downstream drain), backlog grows by netDelta/sec!
-          drainedRate = Math.min(drainCap, ingestCap);
-          const projected = netDelta * horizon;
+          drainedRate = allocatedDrainCap;
+          const projected = Math.max(0, acceptDelta) * horizon;
           peakInWindow = projected;
           if (projected > bufferCap) {
-            overflowRate = (projected - bufferCap) / horizon;
+            bufferOverflowRate = (projected - bufferCap) / horizon;
             newBacklog = bufferCap;
           } else {
             newBacklog = projected;
           }
+          overflowRate = rejectedAtIngest + bufferOverflowRate;
           anySustainedQueueOverload = true;
-          const timeToFull = netDelta > 0 ? Math.max(1, Math.round(bufferCap / netDelta)) : 1;
-          configErrors.push(
-            `Sustained Queue Overload: Incoming writes (${Math.round(enqueueRate)}/s) exceed downstream DB/Worker drain rate (${Math.round(drainCap)}/s). Backlog grows +${Math.round(netDelta)}/s and overflows the ${Math.round(bufferCap).toLocaleString()} buffer in ~${timeToFull}s!`
-          );
+          if (simState === null) {
+            if (rejectedAtIngest > 0 && bufferOverflowRate > 0) {
+              configErrors.push(
+                `Queue Ingest & Buffer Overflow: Incoming writes (${Math.round(enqueueRate)}/s) exceed ingest limit (${Math.round(ingestCap)}/s) AND backlog overflows ${Math.round(bufferCap).toLocaleString()} buffer (drain ${Math.round(allocatedDrainCap)}/s).`
+              );
+            } else if (rejectedAtIngest > 0) {
+              configErrors.push(
+                `Queue Ingest Limit Exceeded: Incoming writes (${Math.round(enqueueRate)}/s) exceed broker ingest rate (${Math.round(ingestCap)}/s), rejecting ${Math.round(rejectedAtIngest)}/s.`
+              );
+            } else {
+              const rate = Math.max(1, acceptRate - allocatedDrainCap);
+              const timeToFull = Math.max(1, Math.round(bufferCap / rate));
+              configErrors.push(
+                `Sustained Queue Overload: Accepted writes (${Math.round(acceptRate)}/s) exceed shared drain rate (${Math.round(allocatedDrainCap)}/s). Backlog grows +${Math.round(rate)}/s and fills the ${Math.round(bufferCap).toLocaleString()} buffer in ~${timeToFull}s!`
+              );
+            }
+          }
         }
       } else {
-        // Explicit discrete time step: backlog(t + dt) = max(0, backlog(t) + (enqueue - drainCap) * dt)
         const acceptRate = Math.min(enqueueRate, ingestCap);
-        const rejectedAtIngest = Math.max(0, enqueueRate - ingestCap);
+        rejectedAtIngest = Math.max(0, enqueueRate - ingestCap);
         const availableMessages = prevDepth + acceptRate * nextTickStep;
-        const maxDrainMessages = drainCap * nextTickStep;
+        const maxDrainMessages = allocatedDrainCap * nextTickStep;
         const drainedMessages = Math.min(availableMessages, maxDrainMessages);
         drainedRate = drainedMessages / nextTickStep;
         const rawBacklog = Math.max(0, availableMessages - drainedMessages);
         const bufferOverflowMsgs = Math.max(0, rawBacklog - bufferCap);
+        bufferOverflowRate = bufferOverflowMsgs / nextTickStep;
         newBacklog = Math.min(rawBacklog, bufferCap);
         peakInWindow = rawBacklog;
-        overflowRate = rejectedAtIngest + bufferOverflowMsgs / nextTickStep;
+        overflowRate = rejectedAtIngest + bufferOverflowRate;
       }
 
       if (overflowRate > 0) {
         totalDroppedWrites += overflowRate;
+      }
+
+      const alertStatus =
+        rejectedAtIngest > 0 && bufferOverflowRate > 0
+          ? 'INGEST_AND_BUFFER_OVERFLOW'
+          : bufferOverflowRate > 0
+            ? 'BUFFER_OVERFLOW'
+            : rejectedAtIngest > 0
+              ? 'INGEST_REJECTED'
+              : netDelta > 0
+                ? 'ACCUMULATING'
+                : newBacklog > 0 || prevDepth > 0
+                  ? 'DRAINING'
+                  : 'HEALTHY';
+
+      if (alertStatus !== 'HEALTHY' || overflowRate > 0 || netDelta > 0 || newBacklog > 0) {
         queueAlerts.push({
           nodeId: id,
-          status: 'OVERFLOW',
+          queueName: WEAPON_REGISTRY.MESSAGE_QUEUE.name,
+          status: alertStatus,
           backlog: Math.round(newBacklog),
           bufferCapacity: Math.round(bufferCap),
           enqueueRate: Math.round(enqueueRate),
-          drainRate: Math.round(drainCap),
+          ingestCap: Math.round(ingestCap),
+          drainRate: Math.round(allocatedDrainCap),
+          ingestRejected: Math.round(rejectedAtIngest),
+          bufferDropped: Math.round(bufferOverflowRate),
           droppedWrites: Math.round(overflowRate),
-          growthRate: Math.round(netDelta)
-        });
-        if (simState !== null) {
-          configErrors.push(
-            `Queue Buffer Overflow: ${Math.round(newBacklog).toLocaleString()}/${Math.round(bufferCap).toLocaleString()} messages queued, dropping ${Math.round(overflowRate)} writes/s! Upgrade Queue tier or increase DB/Worker drain throughput.`
-          );
-        }
-      } else if (netDelta > 0 || newBacklog > 0) {
-        queueAlerts.push({
-          nodeId: id,
-          status: netDelta > 0 ? 'ACCUMULATING' : 'DRAINING',
-          backlog: Math.round(newBacklog),
-          bufferCapacity: Math.round(bufferCap),
-          enqueueRate: Math.round(enqueueRate),
-          drainRate: Math.round(drainCap),
-          droppedWrites: 0,
           growthRate: Math.round(netDelta)
         });
       }
@@ -1131,8 +1387,11 @@ export function solveNetworkTopology({
         backlog: newBacklog,
         bufferCapacity: bufferCap,
         enqueueRate,
+        ingestCap,
         drainRate: drainedRate,
-        drainCap,
+        drainCap: allocatedDrainCap,
+        ingestRejected: rejectedAtIngest,
+        bufferDropped: bufferOverflowRate,
         droppedWrites: overflowRate
       };
       queueBacklogPeak = Math.max(queueBacklogPeak, peakInWindow, newBacklog);
@@ -1140,8 +1399,9 @@ export function solveNetworkTopology({
       const bufferUtilization = bufferCap > 0 ? peakInWindow / bufferCap : 1.0;
       perNodeLoadRatio[id] = Math.max(ingestRatio, bufferUtilization, overflowRate > 0 ? 1.25 : 0);
 
-      // Forward drained writes to Worker Compute (preferred if present) else direct DB,
-      // and pass any fallback synchronous reads straight to DB path
+      // Forward async drained writes ONLY (never reads!) to downstream Worker(s) or DB(s)
+      const workerTargets = outTargets.filter(t => COMPUTE_TYPES.has(nodeMap[t].type));
+      const directDbTargets = outTargets.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
       if (workerTargets.length > 0) {
         const wSplits = splitAcrossTargets(
           workerTargets,
@@ -1151,12 +1411,7 @@ export function solveNetworkTopology({
           true
         );
         wSplits.forEach(s =>
-          addEdgeFlow(
-            id,
-            s.id,
-            { workerWrite: drainedRate * s.share, read: flow.read * s.share },
-            'CONSUME'
-          )
+          addEdgeFlow(id, s.id, { workerWrite: drainedRate * s.share }, 'CONSUME')
         );
       } else if (directDbTargets.length > 0) {
         const dSplits = splitAcrossTargets(
@@ -1167,15 +1422,10 @@ export function solveNetworkTopology({
           true
         );
         dSplits.forEach(s =>
-          addEdgeFlow(
-            id,
-            s.id,
-            { write: drainedRate * s.share, read: flow.read * s.share },
-            'DB'
-          )
+          addEdgeFlow(id, s.id, { write: drainedRate * s.share }, 'DB')
         );
       }
-      return;
+      continue;
     }
 
     // --- STORAGE: DATABASE / SHARD_DB ---
@@ -1189,95 +1439,35 @@ export function solveNetworkTopology({
         maxEventualConsistencyLatencySave = 4;
       }
     }
-  });
+  }
 
-  // 6. Compute Reachable Storage Capacity (SQL 1x Primary vs SHARD_DB Horizontal Shards)
-  let sqlReadCapacity = 0;
-  let sqlPrimaryWriteCapacity = 0;
-  let sqlReadsReceived = 0;
   let sqlWritesReceived = 0;
-
-  let shardReadCapacity = 0;
-  let shardWriteCapacity = 0;
-  let shardReadsReceived = 0;
-  let shardWritesReceived = 0;
-
-  const reachableSql = byType['DATABASE'] || [];
-  const reachableShard = byType['SHARD_DB'] || [];
-
+  let sqlReadsReceived = 0;
   reachableSql.forEach(db => {
-    const tierData = getTierData(db);
-    const count = db.count || 1;
-    const consistency = db.consistencyMode || 'STRONG';
-    if (consistency === 'EVENTUAL' && requiresStrongConsistency) {
-      configErrors.push(
-        'CAP Theorem SLA Violation: Database is set to Eventual Consistency during a financial/inventory transaction flow! Switch Database to Strong ACID Consistency.'
-      );
-    }
-    const consWriteMult = consistency === 'EVENTUAL' ? 1.35 : 1.0;
-
-    // Reads scale by replica count (with chaos degradation if single node)
-    const chaosRead = getChaosSurvivalFactor(db, reachableSql.length + reachableShard.length, chaosVictimId);
-    sqlReadCapacity += (tierData.readRps || 1600) * count * chaosRead;
-
-    // Writes go through SINGLE Primary Master (NEVER multiplied by SQL replica `count`!)
-    // If count >= 2 or tier >= 3 or another SQL node exists, failover standby preserves primary write survival under chaos
-    const hasSqlStandby = count >= 2 || (db.tier || 1) >= 3 || reachableSql.length >= 2;
-    const chaosWrite =
-      chaosVictimId === db.id ? (hasSqlStandby ? 0.95 : 0.4) : 1.0;
-    const nodePrimaryWrite = (tierData.writeRps || 700) * consWriteMult * chaosWrite;
-    sqlPrimaryWriteCapacity = Math.max(sqlPrimaryWriteCapacity, nodePrimaryWrite);
-
     const arr = dbArrivals[db.id] || { read: 0, write: 0 };
     sqlReadsReceived += arr.read;
     sqlWritesReceived += arr.write;
   });
 
-  reachableShard.forEach(sdb => {
-    const tierData = getTierData(sdb);
-    const count = sdb.count || 1;
-    const consistency = sdb.consistencyMode || 'STRONG';
-    if (consistency === 'EVENTUAL' && requiresStrongConsistency) {
-      configErrors.push(
-        'CAP Theorem SLA Violation: Sharded DB is set to Eventual Consistency on a strict transactional mission! Switch to Strong Quorum Consistency.'
-      );
-    }
-    const consWriteMult = consistency === 'EVENTUAL' ? 1.35 : 1.0;
-    const chaos = getChaosSurvivalFactor(sdb, reachableSql.length + reachableShard.length, chaosVictimId);
-
-    shardReadCapacity += (tierData.readRps || 16000) * count * chaos;
-    shardWriteCapacity += (tierData.writeRps || 6500) * count * consWriteMult * chaos;
-
-    const arr = dbArrivals[sdb.id] || { read: 0, write: 0 };
-    shardReadsReceived += arr.read;
-    shardWritesReceived += arr.write;
-  });
-
-  const dbReadCapacity = sqlReadCapacity + shardReadCapacity;
-  const dbWriteCapacity = sqlPrimaryWriteCapacity + shardWriteCapacity;
-
-  // Per-storage load ratio
   reachableSql.forEach(db => {
     const arr = dbArrivals[db.id] || { read: 0, write: 0 };
     const rLoad = sqlReadCapacity > 0 ? sqlReadsReceived / sqlReadCapacity : 999;
     const wLoad = sqlPrimaryWriteCapacity > 0 ? arr.write / sqlPrimaryWriteCapacity : 999;
     perNodeLoadRatio[db.id] = Math.max(rLoad, wLoad);
   });
+
   reachableShard.forEach(sdb => {
-    const tierData = getTierData(sdb);
-    const count = sdb.count || 1;
-    const chaos = getChaosSurvivalFactor(sdb, reachableSql.length + reachableShard.length, chaosVictimId);
-    const consWriteMult = (sdb.consistencyMode || 'STRONG') === 'EVENTUAL' ? 1.35 : 1.0;
-    const sReadCap = (tierData.readRps || 16000) * count * chaos;
-    const sWriteCap = (tierData.writeRps || 6500) * count * consWriteMult * chaos;
+    const caps = shardNodeCaps[sdb.id] || { readCap: 16000, writeCap: 6500 };
     const arr = dbArrivals[sdb.id] || { read: 0, write: 0 };
     perNodeLoadRatio[sdb.id] = Math.max(
-      sReadCap > 0 ? arr.read / sReadCap : 999,
-      sWriteCap > 0 ? arr.write / sWriteCap : 999
+      caps.readCap > 0 ? arr.read / caps.readCap : 999,
+      caps.writeCap > 0 ? arr.write / caps.writeCap : 999
     );
   });
 
-  // 7. Missing Compute or Storage Reachability Errors
+  const dbReadCapacity = sqlReadCapacity + shardReadCapacity;
+  const dbWriteCapacity = sqlPrimaryWriteCapacity + shardWriteCapacity;
+
   if (computeNodes.length === 0) {
     configErrors.push(
       'No Reachable Compute: Traffic from your entry point never reaches an EC2 Server or Serverless Lambda.'
@@ -1289,11 +1479,10 @@ export function solveNetworkTopology({
     );
   } else if (anyComputeMissingStorage) {
     configErrors.push(
-      'Broken Data Path: Compute node has no wired route for read misses or writes to reach persistent Storage.'
+      'Broken Data Path: Compute node has no synchronous route for read misses (queues carry writes only) or writes to reach persistent Storage.'
     );
   }
 
-  // 8. Global Load Ratios
   const cacheHitRate =
     totalReadIntoCacheOrCompute > 0
       ? effectiveCacheHitWeightedSum / totalReadIntoCacheOrCompute
@@ -1305,7 +1494,6 @@ export function solveNetworkTopology({
   const dbLoad = storageNodes.length > 0 ? Math.max(readLoad, writeLoad) : 999;
   const lbLoad = routingNodes.length > 0 ? peakLbLoad : 0;
 
-  // Replication lag on multi-replica SQL setups under high primary write utilization
   const hasMultiSqlReplicas = reachableSql.some(db => (db.count || 1) > 1);
   const sqlWriteRatio =
     sqlPrimaryWriteCapacity > 0 ? sqlWritesReceived / sqlPrimaryWriteCapacity : 0;
@@ -1315,7 +1503,6 @@ export function solveNetworkTopology({
       : Math.round(15 + Math.pow(Math.max(0, sqlWriteRatio - 0.7), 1.4) * 200)
     : 0;
 
-  // 9. Chaos Monkey SPOF Checks (Covers LB/APIGW, Single Non-HA Compute, Single-AZ DB, Standalone Cache)
   let chaosSpofFailed = false;
   if (chaosVictimId && reachableIds.has(chaosVictimId)) {
     const victim = nodeMap[chaosVictimId];
@@ -1371,7 +1558,6 @@ export function solveNetworkTopology({
     chaosSpofFailed ||
     configErrors.length > 0;
 
-  // 10. M/M/1 Queueing Latency Curve + Queue Ingest Saturation Penalty
   let latencyMs = Math.max(5, 11 - maxEventualConsistencyLatencySave);
   if (serverLoad < 0.75) {
     latencyMs += Math.round(serverLoad * 22);
@@ -1397,7 +1583,6 @@ export function solveNetworkTopology({
     latencyMs = 999;
   }
 
-  // 11. Per-Node Status Map (preserving UI contract + adding per-node queue & RPS telemetry)
   const nodeStatus = {};
   nodes.forEach(node => {
     const isReachable = reachableIds.has(node.id);
@@ -1427,10 +1612,14 @@ export function solveNetworkTopology({
     };
   });
 
-  // Keep netIncomingRps meaningful when edge only terminates cleanly
   if (computeNodes.length === 0 && routingTrafficTotal > 0) {
     netIncomingRps = routingTrafficTotal;
   }
+
+  const totalQueueBufferCapacity = Object.values(nodeQueueMetrics).reduce(
+    (sum, q) => sum + (q.bufferCapacity || 0),
+    0
+  );
 
   return {
     totalCost,
@@ -1452,6 +1641,7 @@ export function solveNetworkTopology({
     edgeTraffic,
     queueAlerts,
     queueBacklogPeak: Math.round(queueBacklogPeak),
+    totalQueueBufferCapacity: Math.round(totalQueueBufferCapacity),
     droppedWrites: Math.round(totalDroppedWrites),
     replicationLagMs,
     nextSimState: {

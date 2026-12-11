@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MISSIONS as INITIAL_MISSIONS } from './constants/levels';
 import { WEAPON_REGISTRY } from './constants/weapons';
+import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
 import { runSiegeEvaluation } from './engine/judge';
@@ -19,7 +20,29 @@ import { LeaderboardModal } from './components/modals/LeaderboardModal';
 import { ProblemBriefModal } from './components/modals/ProblemBriefModal';
 import { Calculator, X } from 'lucide-react';
 
-function buildAutoConnections(nodeList) {
+const STORAGE_KEYS = {
+  bestStars: 'arch_arsenal_best_stars_v1',
+  unlockedWeapons: 'arch_arsenal_unlocked_weapons_v1',
+  username: 'arch_arsenal_username_v1',
+  customMissions: 'arch_arsenal_custom_missions_v1'
+};
+
+function readStorageJson(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorageJson(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+export function buildAutoConnections(nodeList) {
   const newConns = [];
   const addEdge = (from, to) => {
     if (from !== to && !newConns.some(c => c.from === from && c.to === to)) {
@@ -45,11 +68,8 @@ function buildAutoConnections(nodeList) {
 
   computeNodes.forEach(s => {
     fastDataNodes.forEach(c => addEdge(s.id, c.id));
-    if (queueNodes.length > 0) {
-      queueNodes.forEach(q => addEdge(s.id, q.id));
-    } else {
-      dbNodes.forEach(d => addEdge(s.id, d.id));
-    }
+    dbNodes.forEach(d => addEdge(s.id, d.id));
+    queueNodes.forEach(q => addEdge(s.id, q.id));
   });
 
   queueNodes.forEach(q => dbNodes.forEach(d => addEdge(q.id, d.id)));
@@ -57,7 +77,13 @@ function buildAutoConnections(nodeList) {
 }
 
 export default function App() {
-  const [missions, setMissions] = useState(INITIAL_MISSIONS);
+  const [missions, setMissions] = useState(() => {
+    const savedCustom = readStorageJson(STORAGE_KEYS.customMissions, []);
+    if (!Array.isArray(savedCustom) || savedCustom.length === 0) return INITIAL_MISSIONS;
+    const baseIds = new Set(INITIAL_MISSIONS.map(m => String(m.id)));
+    const uniqueCustom = savedCustom.filter(m => m && !baseIds.has(String(m.id)));
+    return [...INITIAL_MISSIONS, ...uniqueCustom];
+  });
   const [currentMissionIdx, setCurrentMissionIdx] = useState(0);
   const mission = missions[currentMissionIdx];
 
@@ -70,8 +96,21 @@ export default function App() {
   const [fitTrigger, setFitTrigger] = useState(0);
   const viewportCenterRef = useRef(null);
 
-  const [unlockedWeapons, setUnlockedWeapons] = useState(mission.unlockedAtStart);
-  const [bestStarsByMission, setBestStarsByMission] = useState({});
+  const [unlockedWeapons, setUnlockedWeapons] = useState(() => {
+    const saved = readStorageJson(STORAGE_KEYS.unlockedWeapons, null);
+    if (Array.isArray(saved) && saved.length > 0) {
+      return Array.from(new Set([...INITIAL_MISSIONS[0].unlockedAtStart, ...saved]));
+    }
+    return INITIAL_MISSIONS[0].unlockedAtStart;
+  });
+  const [bestStarsByMission, setBestStarsByMission] = useState(() => {
+    const saved = readStorageJson(STORAGE_KEYS.bestStars, {});
+    return saved && typeof saved === 'object' ? saved : {};
+  });
+  const [username, setUsername] = useState(() => {
+    const saved = readStorageJson(STORAGE_KEYS.username, '');
+    return typeof saved === 'string' && saved.trim() ? saved.trim() : 'Guest_Architect';
+  });
   const [isMuted, setIsMuted] = useState(false);
 
   const [isSiegeRunning, setIsSiegeRunning] = useState(false);
@@ -91,6 +130,44 @@ export default function App() {
   const [calcPayloadKb, setCalcPayloadKb] = useState(15);
 
   useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.bestStars, bestStarsByMission);
+  }, [bestStarsByMission]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.unlockedWeapons, unlockedWeapons);
+  }, [unlockedWeapons]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.username, username);
+  }, [username]);
+
+  useEffect(() => {
+    const baseIds = new Set(INITIAL_MISSIONS.map(m => String(m.id)));
+    const customOnly = missions.filter(m => !baseIds.has(String(m.id)));
+    writeStorageJson(STORAGE_KEYS.customMissions, customOnly);
+  }, [missions]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/custom-missions`);
+        if (!res.ok) return;
+        const remote = await res.json();
+        if (!active || !Array.isArray(remote) || remote.length === 0) return;
+        setMissions(prev => {
+          const seen = new Set(prev.map(m => String(m.id)));
+          const added = remote.filter(m => m && !seen.has(String(m.id)));
+          return added.length > 0 ? [...prev, ...added] : prev;
+        });
+      } catch {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     setNodes(mission.initialNodes);
     setConnections(mission.initialConnections);
     setIngressPos({ x: 16, y: 185 });
@@ -98,7 +175,7 @@ export default function App() {
     setIsInspectorOpen(false);
     setSiegeReport(null);
     setUnlockedWeapons(prev => Array.from(new Set([...prev, ...mission.unlockedAtStart])));
-  }, [currentMissionIdx, missions]);
+  }, [currentMissionIdx, mission?.id]);
 
   const starsTotal = useMemo(() => {
     return Object.values(bestStarsByMission).reduce((sum, s) => sum + s, 0);
@@ -344,12 +421,17 @@ export default function App() {
     setTimeout(() => setFitTrigger(t => t + 1), 30);
   };
 
+  const handleUpdateUsername = (nextName) => {
+    const clean = String(nextName || '').trim().slice(0, 32);
+    if (clean) setUsername(clean);
+  };
+
   const handleAddCustomMission = async (customMission) => {
     const updated = [...missions, customMission];
     setMissions(updated);
     setCurrentMissionIdx(updated.length - 1);
     try {
-      await fetch('http://localhost:5000/api/custom-missions', {
+      await fetch(`${API_BASE_URL}/api/custom-missions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(customMission)
@@ -389,11 +471,11 @@ export default function App() {
       }
 
       try {
-        await fetch('http://localhost:5000/api/siege-record', {
+        await fetch(`${API_BASE_URL}/api/siege-record`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            username: 'Anil_Architect',
+            username,
             missionId: mission.id,
             grade: report.grade,
             stars: report.stars,
@@ -442,6 +524,8 @@ export default function App() {
         bestStarsByMission={bestStarsByMission}
         metrics={metrics}
         userLevel={userRank}
+        username={username}
+        onChangeUsername={handleUpdateUsername}
         starsTotal={starsTotal}
         isSiegeRunning={isSiegeRunning}
         siegeProgress={siegeProgress}
@@ -669,7 +753,13 @@ export default function App() {
           onClose={() => setIsCustomMissionOpen(false)}
         />
       )}
-      {isLeaderboardOpen && <LeaderboardModal onClose={() => setIsLeaderboardOpen(false)} />}
+      {isLeaderboardOpen && (
+        <LeaderboardModal
+          username={username}
+          onChangeUsername={handleUpdateUsername}
+          onClose={() => setIsLeaderboardOpen(false)}
+        />
+      )}
     </div>
   );
 }
