@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MISSIONS as INITIAL_MISSIONS, shufflePredictionOrder } from './constants/levels';
+import { SCENARIOS } from './constants/scenarios';
+import { getScenarioStageView } from './engine/scenarios';
 import { WEAPON_REGISTRY } from './constants/weapons';
 import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
@@ -58,13 +60,15 @@ function writeStorageJson(key, value) {
 
 export default function App() {
   const [missions, setMissions] = useState(() => {
+    const baseMissions = [...INITIAL_MISSIONS, ...SCENARIOS];
     const savedCustom = readStorageJson(STORAGE_KEYS.customMissions, []);
-    if (!Array.isArray(savedCustom) || savedCustom.length === 0) return INITIAL_MISSIONS;
-    const baseIds = new Set(INITIAL_MISSIONS.map(m => String(m.id)));
+    if (!Array.isArray(savedCustom) || savedCustom.length === 0) return baseMissions;
+    const baseIds = new Set(baseMissions.map(m => String(m.id)));
     const uniqueCustom = savedCustom.filter(m => m && !baseIds.has(String(m.id)));
-    return [...INITIAL_MISSIONS, ...uniqueCustom];
+    return [...baseMissions, ...uniqueCustom];
   });
   const [currentMissionIdx, setCurrentMissionIdx] = useState(0);
+  const [activeStageIdx, setActiveStageIdx] = useState(0);
   const mission = missions[currentMissionIdx];
 
   const [nodes, setNodes] = useState(mission.initialNodes);
@@ -142,7 +146,7 @@ export default function App() {
   }, [username]);
 
   useEffect(() => {
-    const baseIds = new Set(INITIAL_MISSIONS.map(m => String(m.id)));
+    const baseIds = new Set([...INITIAL_MISSIONS, ...SCENARIOS].map(m => String(m.id)));
     const customOnly = missions.filter(m => !baseIds.has(String(m.id)));
     writeStorageJson(STORAGE_KEYS.customMissions, customOnly);
   }, [missions]);
@@ -184,13 +188,16 @@ export default function App() {
     setIsIncidentConsoleOpen(false);
     setIsPredictPromptOpen(false);
     setIncidentReplayIdx(0);
+    setActiveStageIdx(0);
     setIsReplayPlaying(mission?.mode === 'INCIDENT');
     const missionUnlocks =
       mission?.unlockedAtStart ||
       (mission?.mode === 'INCIDENT'
         ? ['LOAD_BALANCER', 'API_GATEWAY', 'SERVER', 'CACHE', 'QUEUE', 'WORKER', 'DATABASE']
         : []);
-    setUnlockedWeapons(prev => Array.from(new Set([...prev, ...missionUnlocks])));
+    if (mission?.mode !== 'SANDBOX_SCENARIO' && missionUnlocks.length > 0) {
+      setUnlockedWeapons(prev => Array.from(new Set([...prev, ...missionUnlocks])));
+    }
   }, [currentMissionIdx, mission?.id]);
 
   useEffect(() => {
@@ -210,17 +217,28 @@ export default function App() {
   }, [bestStarsByMission]);
 
   const isIncidentMode = mission?.mode === 'INCIDENT';
+  const isScenarioMode = mission?.mode === 'SANDBOX_SCENARIO';
   const maxIncidentActions = mission?.maxActions ?? 4;
+
+  const canvasMission = useMemo(
+    () => (isScenarioMode ? getScenarioStageView(mission, activeStageIdx) : mission),
+    [isScenarioMode, mission, activeStageIdx]
+  );
+
+  const effectiveUnlockedWeapons = useMemo(
+    () => (isScenarioMode ? (mission?.allowedWeapons || Object.keys(WEAPON_REGISTRY)) : unlockedWeapons),
+    [isScenarioMode, mission?.allowedWeapons, unlockedWeapons]
+  );
 
   const metrics = useMemo(() => {
     return solveNetworkTopology({
       nodes,
       connections,
-      targetRps: mission.targetRps,
-      trafficProfile: mission.trafficProfile,
-      requiresStrongConsistency: Boolean(mission.requiresStrongConsistency)
+      targetRps: canvasMission.targetRps,
+      trafficProfile: canvasMission.trafficProfile,
+      requiresStrongConsistency: Boolean(canvasMission.requiresStrongConsistency)
     });
-  }, [nodes, connections, mission]);
+  }, [nodes, connections, canvasMission]);
 
   const incidentTimeline = useMemo(
     () => (isIncidentMode ? simulateIncidentTimeline({ mission, nodes, connections }) : null),
@@ -256,13 +274,13 @@ export default function App() {
   const observabilityWindow = useMemo(
     () =>
       simulateObservabilityWindow({
-        mission,
+        mission: canvasMission,
         nodes,
         connections,
         ticks: isIncidentMode ? 10 : 8,
         seed: 42
       }),
-    [mission, nodes, connections, isIncidentMode]
+    [canvasMission, nodes, connections, isIncidentMode]
   );
 
   const activeNodeHistory =
@@ -468,6 +486,8 @@ export default function App() {
     setIsInspectorOpen(false);
     setIncidentActions([]);
     setIncidentNotice('');
+    setRevealedHintsCount(0);
+    setActiveStageIdx(0);
     lastServiceRetryConfigRef.current = mission.initialNodes || [];
     setLiveSession(createLiveSession(mission));
     setFitTrigger(t => t + 1);
@@ -619,7 +639,7 @@ export default function App() {
       nodes,
       connections,
       onProgress: (prog) => setSiegeProgress(prog),
-      hintsUsed: isIncidentMode ? revealedHintsCount : 0,
+      hintsUsed: (isIncidentMode || isScenarioMode) ? revealedHintsCount : 0,
     });
 
     setIsSiegeRunning(false);
@@ -737,7 +757,7 @@ export default function App() {
 
       <div className="flex-1 flex overflow-hidden relative">
         <CanvasGrid
-          mission={mission}
+          mission={canvasMission}
           nodes={nodes}
           connections={connections}
           ingressPos={ingressPos}
@@ -752,7 +772,7 @@ export default function App() {
             setIsInspectorOpen(true);
           }}
           metrics={activeMetrics}
-          trafficProfile={mission.trafficProfile}
+          trafficProfile={canvasMission.trafficProfile}
           isSiegeRunning={isSiegeRunning || liveSession.isRunning}
           onMoveNode={handleMoveNode}
           onAddConnection={handleAddConnection}
@@ -787,6 +807,13 @@ export default function App() {
             setIncidentReplayIdx(idx);
           }}
           onToggleReplayPlay={() => setIsReplayPlaying(v => !v)}
+          scenarioStageIdx={activeStageIdx}
+          onSelectScenarioStage={(idx) => setActiveStageIdx(idx)}
+          scenarioRevealedHintsCount={revealedHintsCount}
+          onRevealScenarioHint={() => {
+            const total = mission?.hints?.length || mission?.progressiveHints?.length || 0;
+            setRevealedHintsCount(c => Math.min(total, c + 1));
+          }}
         />
 
         {showInspectorDrawer && (
@@ -813,7 +840,7 @@ export default function App() {
           <ObservabilityPanel
             activeTab={observabilityTab}
             onChangeTab={setObservabilityTab}
-            mission={mission}
+            mission={canvasMission}
             nodes={nodes}
             connections={connections}
             metrics={activeMetrics}
@@ -834,7 +861,7 @@ export default function App() {
 
       <LiveTimelineBar
         liveSession={liveSession}
-        mission={mission}
+        mission={liveSession.isRunning ? mission : canvasMission}
         metrics={activeMetrics}
         onToggleRun={handleToggleLiveRun}
         onStepOnce={handleStepLiveOnce}
@@ -845,7 +872,8 @@ export default function App() {
       />
 
       <WeaponTray
-        unlockedWeapons={unlockedWeapons}
+        unlockedWeapons={effectiveUnlockedWeapons}
+        allowedWeapons={isScenarioMode ? (mission?.allowedWeapons || null) : null}
         onDeployWeapon={handleDeployWeapon}
         currentCredits={metrics.totalCost}
         currentPower={metrics.totalPower}

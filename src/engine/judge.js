@@ -1,5 +1,6 @@
 import { step, CHAOS_ELIGIBLE_TYPES, getNodeCapacity } from './simulation';
 import { createInitialRetryState, extractRetryPolicy } from './retries';
+import { evaluateScenario } from './scenarios';
 
 function evaluateWaveTicks({
   nodes,
@@ -473,6 +474,28 @@ export async function runSiegeEvaluation({
   hintsUsed = 0,
   _skipBeforeAfter = false
 }) {
+  if (mission?.mode === 'SANDBOX_SCENARIO') {
+    const stages = Array.isArray(mission.stages) ? mission.stages : [];
+    for (let i = 0; i < Math.max(1, stages.length); i++) {
+      if (onProgress) {
+        onProgress({
+          wave: i + 1,
+          total: Math.max(1, stages.length),
+          name: stages[i]?.label || `Stage ${i + 1}`
+        });
+      }
+      if (stepDelayMs > 0) {
+        await new Promise(r => setTimeout(r, stepDelayMs));
+      }
+    }
+    return evaluateScenario({
+      scenario: mission,
+      nodes,
+      connections,
+      hintsUsed
+    });
+  }
+
   const isIncident = mission?.mode === 'INCIDENT';
   const isChaosMission = Boolean(mission?.chaos);
   const burstMult = mission.burstMult ?? 1.35;

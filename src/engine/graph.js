@@ -1,8 +1,9 @@
 import { WEAPON_REGISTRY } from '../constants/weapons';
 
 export const EDGE_TYPES = new Set(['CDN', 'FIREWALL']);
-export const ROUTING_TYPES = new Set(['LOAD_BALANCER', 'API_GATEWAY']);
+export const ROUTING_TYPES = new Set(['LOAD_BALANCER', 'API_GATEWAY', 'REVERSE_PROXY']);
 export const COMPUTE_TYPES = new Set(['SERVER', 'LAMBDA']);
+export const WORKER_TYPES = new Set(['WORKER']);
 export const FAST_DATA_TYPES = new Set(['CACHE', 'SEARCH_ENGINE', 'OBJECT_STORAGE']);
 export const STORAGE_TYPES = new Set(['DATABASE', 'SHARD_DB']);
 export const QUEUE_TYPE_SET = new Set(['MESSAGE_QUEUE']);
@@ -12,6 +13,7 @@ export const PUBLIC_ENTRY_TYPES = new Set([
   'FIREWALL',
   'LOAD_BALANCER',
   'API_GATEWAY',
+  'REVERSE_PROXY',
   'SERVER',
   'LAMBDA'
 ]);
@@ -19,8 +21,10 @@ export const PUBLIC_ENTRY_TYPES = new Set([
 export const CHAOS_ELIGIBLE_TYPES = new Set([
   'SERVER',
   'LAMBDA',
+  'WORKER',
   'LOAD_BALANCER',
   'API_GATEWAY',
+  'REVERSE_PROXY',
   'DATABASE',
   'SHARD_DB',
   'CACHE',
@@ -356,8 +360,11 @@ export function buildAutoConnections(nodeList) {
   };
 
   const edgeNodes = nodeList.filter(n => n.type === 'CDN' || n.type === 'FIREWALL');
-  const routingNodes = nodeList.filter(n => n.type === 'LOAD_BALANCER' || n.type === 'API_GATEWAY');
+  const routingNodes = nodeList.filter(
+    n => n.type === 'LOAD_BALANCER' || n.type === 'API_GATEWAY' || n.type === 'REVERSE_PROXY'
+  );
   const computeNodes = nodeList.filter(n => n.type === 'SERVER' || n.type === 'LAMBDA');
+  const workerNodes = nodeList.filter(n => n.type === 'WORKER');
   const fastDataNodes = nodeList.filter(
     n => n.type === 'CACHE' || n.type === 'SEARCH_ENGINE' || n.type === 'OBJECT_STORAGE'
   );
@@ -377,6 +384,11 @@ export function buildAutoConnections(nodeList) {
     queueNodes.forEach(q => addEdge(s.id, q.id));
   });
 
-  queueNodes.forEach(q => dbNodes.forEach(d => addEdge(q.id, d.id)));
+  if (workerNodes.length > 0 && queueNodes.length > 0) {
+    queueNodes.forEach(q => workerNodes.forEach(w => addEdge(q.id, w.id)));
+    workerNodes.forEach(w => dbNodes.forEach(d => addEdge(w.id, d.id)));
+  } else {
+    queueNodes.forEach(q => dbNodes.forEach(d => addEdge(q.id, d.id)));
+  }
   return newConns;
 }

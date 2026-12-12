@@ -2,6 +2,7 @@ import { WEAPON_REGISTRY } from '../constants/weapons';
 import {
   ROUTING_TYPES,
   COMPUTE_TYPES,
+  WORKER_TYPES,
   STORAGE_TYPES,
   QUEUE_TYPE_SET,
   FAST_DATA_TYPES,
@@ -84,10 +85,21 @@ export function step(state = null, inputs = {}, dt = 1) {
   const sameLayerCounts = {
     CDN: (byType['CDN'] || []).length,
     FIREWALL: (byType['FIREWALL'] || []).length,
-    LOAD_BALANCER: (byType['LOAD_BALANCER'] || []).length + (byType['API_GATEWAY'] || []).length,
-    API_GATEWAY: (byType['LOAD_BALANCER'] || []).length + (byType['API_GATEWAY'] || []).length,
+    LOAD_BALANCER:
+      (byType['LOAD_BALANCER'] || []).length +
+      (byType['API_GATEWAY'] || []).length +
+      (byType['REVERSE_PROXY'] || []).length,
+    API_GATEWAY:
+      (byType['LOAD_BALANCER'] || []).length +
+      (byType['API_GATEWAY'] || []).length +
+      (byType['REVERSE_PROXY'] || []).length,
+    REVERSE_PROXY:
+      (byType['LOAD_BALANCER'] || []).length +
+      (byType['API_GATEWAY'] || []).length +
+      (byType['REVERSE_PROXY'] || []).length,
     SERVER: (byType['SERVER'] || []).length + (byType['LAMBDA'] || []).length,
     LAMBDA: (byType['SERVER'] || []).length + (byType['LAMBDA'] || []).length,
+    WORKER: (byType['WORKER'] || []).length,
     DATABASE: (byType['DATABASE'] || []).length + (byType['SHARD_DB'] || []).length,
     SHARD_DB: (byType['DATABASE'] || []).length + (byType['SHARD_DB'] || []).length,
     CACHE: (byType['CACHE'] || []).length,
@@ -96,7 +108,11 @@ export function step(state = null, inputs = {}, dt = 1) {
     MESSAGE_QUEUE: (byType['MESSAGE_QUEUE'] || []).length
   };
 
-  const routingNodes = [...(byType['LOAD_BALANCER'] || []), ...(byType['API_GATEWAY'] || [])];
+  const routingNodes = [
+    ...(byType['LOAD_BALANCER'] || []),
+    ...(byType['API_GATEWAY'] || []),
+    ...(byType['REVERSE_PROXY'] || [])
+  ];
   const computeNodes = [...(byType['SERVER'] || []), ...(byType['LAMBDA'] || [])];
   const storageNodes = [...(byType['DATABASE'] || []), ...(byType['SHARD_DB'] || [])];
   const staticHandlers = [...(byType['CDN'] || []), ...(byType['OBJECT_STORAGE'] || [])];
@@ -247,6 +263,7 @@ export function step(state = null, inputs = {}, dt = 1) {
   let peakServerLoad = 0;
   let readsToDatabase = 0;
   let writesToDatabase = 0;
+  let syncWritesToDatabase = 0;
   let totalEffectiveComputeCapacity = 0;
   let effectiveCacheHitWeightedSum = 0;
   let totalReadIntoCacheOrCompute = 0;
@@ -601,7 +618,7 @@ export function step(state = null, inputs = {}, dt = 1) {
         if (flow.workerWrite > 0 && dbTargets.length > 0) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
-            addEdgeFlow(id, s.id, { write: flow.workerWrite * s.share }, 'DB', true)
+            addEdgeFlow(id, s.id, { workerWrite: flow.workerWrite * s.share }, 'DB', true)
           );
         }
       } else if (dbTargets.length > 0) {
@@ -743,6 +760,38 @@ export function step(state = null, inputs = {}, dt = 1) {
       continue;
     }
 
+    if (WORKER_TYPES.has(node.type)) {
+      const cap = getEffectiveCapacity(node, sameLayerCounts.WORKER, chaosVictimId).rpsCap;
+      perNodeLoadRatio[id] = cap > 0 ? totalIn / cap : 1.0;
+
+      const dbTargets = outTargets.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
+      const asyncWork = flow.workerWrite || 0;
+      const syncHttp = flow.read + flow.write + flow.static + flow.bot;
+      if (syncHttp > 0) {
+        netIncomingRps += syncHttp;
+      }
+
+      if (dbTargets.length > 0 && (asyncWork > 0 || flow.write > 0 || flow.read > 0)) {
+        const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
+        dbSplits.forEach(s => {
+          addEdgeFlow(
+            id,
+            s.id,
+            {
+              read: flow.read * s.share,
+              write: flow.write * s.share,
+              workerWrite: asyncWork * s.share
+            },
+            'DB',
+            true
+          );
+        });
+      } else if (totalIn > 0) {
+        anyComputeMissingStorage = true;
+      }
+      continue;
+    }
+
     if (node.type === 'OBJECT_STORAGE') {
       const cap = getEffectiveCapacity(node, sameLayerCounts.OBJECT_STORAGE, chaosVictimId).rpsCap;
       perNodeLoadRatio[id] = cap > 0 ? totalIn / cap : 1.0;
@@ -837,7 +886,9 @@ export function step(state = null, inputs = {}, dt = 1) {
       queueBacklogPeak = Math.max(queueBacklogPeak, qRes.newBacklog);
       perNodeLoadRatio[id] = qRes.loadRatio;
 
-      const workerTargets = outTargets.filter(t => COMPUTE_TYPES.has(nodeMap[t].type));
+      const workerTargets = outTargets.filter(
+        t => COMPUTE_TYPES.has(nodeMap[t].type) || WORKER_TYPES.has(nodeMap[t].type)
+      );
       const directDbTargets = outTargets.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
       if (workerTargets.length > 0) {
         const wSplits = splitAcrossTargets(
@@ -871,6 +922,7 @@ export function step(state = null, inputs = {}, dt = 1) {
       dbArrivals[id] = { read: incomingReads, write: incomingWrites };
       readsToDatabase += incomingReads;
       writesToDatabase += incomingWrites;
+      syncWritesToDatabase += flow.write;
       if (flow.uncomputedIn > 0) {
         uncomputedStorageHits += flow.uncomputedIn;
         uncomputedStorageByNode[id] = (uncomputedStorageByNode[id] || 0) + flow.uncomputedIn;
@@ -910,13 +962,20 @@ export function step(state = null, inputs = {}, dt = 1) {
       sum + (getEffectiveCapacity(n, sameLayerCounts[n.type], chaosVictimId).maxConnections || 0),
     0
   );
+  const syncDbTraffic = readsToDatabase + syncWritesToDatabase;
   const dbTrafficShare =
     netIncomingRps > 0
-      ? Math.min(1, (readsToDatabase + writesToDatabase) / netIncomingRps)
+      ? Math.min(1, syncDbTraffic / netIncomingRps)
       : 1.0;
+  const syncWriteLoad =
+    syncWritesToDatabase > 0
+      ? (dbWriteCapacity > 0 ? writesToDatabase / dbWriteCapacity : 999)
+      : 0;
+  const syncDbLoad =
+    storageNodes.length > 0 ? Math.max(baseReadLoad, syncWriteLoad) : 999;
   const dbAttemptCap =
-    storageNodes.length > 0 && baseDbLoad > 0 && baseDbLoad < 999 && netIncomingRps > 0
-      ? netIncomingRps / baseDbLoad
+    storageNodes.length > 0 && syncDbLoad > 0 && syncDbLoad < 999 && netIncomingRps > 0
+      ? netIncomingRps / syncDbLoad
       : dbReadCapacity + dbWriteCapacity;
 
   const retryOutcome =

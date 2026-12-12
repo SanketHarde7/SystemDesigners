@@ -57,6 +57,7 @@ export function Header({
   onUnlockAll
 }) {
   const [missionMenuOpen, setMissionMenuOpen] = useState(false);
+  const [trackFilter, setTrackFilter] = useState('MISSIONS');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState(username);
@@ -163,13 +164,27 @@ export function Header({
           <button
             type="button"
             onClick={() => {
-              setMissionMenuOpen(v => !v);
+              setMissionMenuOpen(v => {
+                const next = !v;
+                if (next) {
+                  setTrackFilter(mission?.mode === 'SANDBOX_SCENARIO' ? 'BUILD' : 'MISSIONS');
+                }
+                return next;
+              });
               setToolsMenuOpen(false);
             }}
             className="h-9 px-3 rounded-xl bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-xs font-semibold text-slate-900 flex items-center gap-2 transition-colors"
           >
-            <span className={`px-1.5 py-0.5 rounded text-white font-mono text-[10px] font-bold ${mission.mode === 'INCIDENT' ? 'bg-rose-600' : 'bg-blue-600'}`}>
-              {mission.mode === 'INCIDENT' ? `INC` : `M${currentMission + 1}`}
+            <span
+              className={`px-1.5 py-0.5 rounded text-white font-mono text-[10px] font-bold ${
+                mission.mode === 'INCIDENT'
+                  ? 'bg-rose-600'
+                  : mission.mode === 'SANDBOX_SCENARIO'
+                  ? 'bg-emerald-600'
+                  : 'bg-blue-600'
+              }`}
+            >
+              {mission.mode === 'INCIDENT' ? 'INC' : mission.mode === 'SANDBOX_SCENARIO' ? 'BUILD' : `M${currentMission + 1}`}
             </span>
             <span className="max-w-[140px] md:max-w-[200px] truncate">
               {mission.mode === 'INCIDENT' && !(bestStarsByMission[mission.id] > 0)
@@ -185,55 +200,92 @@ export function Header({
 
           {missionMenuOpen && (
             <div className="absolute top-full left-0 mt-1.5 w-80 max-h-[70vh] overflow-y-auto bg-[#FAF8F4] border-2 border-slate-800 rounded-xl shadow-[0_6px_0_#93C5FD] p-1.5 z-50">
-              <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-500">
-                Choose Learning Scenario
+              <div className="grid grid-cols-2 gap-1 p-1 mb-1 rounded-lg bg-slate-200/70">
+                <button
+                  type="button"
+                  onClick={() => setTrackFilter('MISSIONS')}
+                  data-track-tab="MISSIONS"
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                    trackFilter === 'MISSIONS'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Guided Missions
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrackFilter('BUILD')}
+                  data-track-tab="BUILD"
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                    trackFilter === 'BUILD'
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Build From Scratch
+                </button>
               </div>
-              {missions.map((m, idx) => {
-                const earned = bestStarsByMission[m.id] || 0;
-                const isActive = idx === currentMission;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectMission(idx);
-                      setMissionMenuOpen(false);
-                    }}
-                    className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors ${
-                      isActive
-                        ? 'bg-blue-100 text-blue-950 border border-blue-300'
-                        : 'text-slate-800 hover:bg-slate-200/60 border border-transparent'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-slate-500">#{idx + 1}</span>
-                        {m.mode === 'INCIDENT' && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
-                            INCIDENT
+              {missions
+                .map((m, idx) => ({ m, idx }))
+                .filter(({ m }) =>
+                  trackFilter === 'BUILD'
+                    ? m.mode === 'SANDBOX_SCENARIO'
+                    : m.mode !== 'SANDBOX_SCENARIO'
+                )
+                .map(({ m, idx }, listIdx) => {
+                  const earned = bestStarsByMission[m.id] || 0;
+                  const isActive = idx === currentMission;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectMission(idx);
+                        setMissionMenuOpen(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-blue-100 text-blue-950 border border-blue-300'
+                          : 'text-slate-800 hover:bg-slate-200/60 border border-transparent'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-slate-500">#{listIdx + 1}</span>
+                          {m.mode === 'INCIDENT' && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                              INCIDENT
+                            </span>
+                          )}
+                          {m.mode === 'SANDBOX_SCENARIO' && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                              SCRATCH
+                            </span>
+                          )}
+                          <span className="truncate">
+                            {m.mode === 'INCIDENT' && !(earned > 0)
+                              ? (m.symptomTitle || 'Production Incident')
+                              : m.title.replace(/^(?:Mission|Incident) \d+:\s*/i, '')}
                           </span>
-                        )}
-                        <span className="truncate">
-                          {m.mode === 'INCIDENT' && !(earned > 0)
-                            ? (m.symptomTitle || 'Production Incident')
-                            : m.title.replace(/^(?:Mission|Incident) \d+:\s*/i, '')}
-                        </span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                          {m.mode === 'SANDBOX_SCENARIO' ? (m.industryContext || m.concept) : m.concept}
+                        </div>
                       </div>
-                      <div className="text-[10px] text-slate-500 truncate mt-0.5">{m.concept}</div>
-                    </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {[1, 2, 3].map(s => (
-                        <Star
-                          key={s}
-                          className={`w-3 h-3 ${
-                            s <= earned ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </button>
-                );
-              })}
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {[1, 2, 3].map(s => (
+                          <Star
+                            key={s}
+                            className={`w-3 h-3 ${
+                              s <= earned ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
             </div>
           )}
         </div>

@@ -4,7 +4,8 @@ export function extractRetryPolicy(nodes = []) {
       n.type === 'SERVER' ||
       n.type === 'LAMBDA' ||
       n.type === 'LOAD_BALANCER' ||
-      n.type === 'API_GATEWAY'
+      n.type === 'API_GATEWAY' ||
+      n.type === 'REVERSE_PROXY'
   );
 
   // Pick explicit configured values cleanly across caller nodes

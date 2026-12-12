@@ -1,5 +1,5 @@
 import { WEAPON_REGISTRY } from '../constants/weapons';
-import { COMPUTE_TYPES, STORAGE_TYPES } from './graph';
+import { COMPUTE_TYPES, WORKER_TYPES, STORAGE_TYPES } from './graph';
 import {
   getNodeCapacity,
   getChaosSurvivalFactor,
@@ -37,21 +37,22 @@ export function traceQueueDownstreamShares({
       return;
     }
 
-    if (currId !== queueId && COMPUTE_TYPES.has(currNode.type)) {
+    if (currId !== queueId && (COMPUTE_TYPES.has(currNode.type) || WORKER_TYPES.has(currNode.type))) {
       workerShares[currId] = (workerShares[currId] || 0) + weight;
     }
 
+    const isConsumerType = t => COMPUTE_TYPES.has(t) || WORKER_TYPES.has(t);
     const validNext =
       currNode.type === 'MESSAGE_QUEUE'
         ? targets.filter(
-            t => COMPUTE_TYPES.has(nodeMap[t].type) || STORAGE_TYPES.has(nodeMap[t].type)
+            t => isConsumerType(nodeMap[t].type) || STORAGE_TYPES.has(nodeMap[t].type)
           )
         : targets.filter(
-            t => STORAGE_TYPES.has(nodeMap[t].type) || COMPUTE_TYPES.has(nodeMap[t].type)
+            t => STORAGE_TYPES.has(nodeMap[t].type) || isConsumerType(nodeMap[t].type)
           );
 
     const dbNext = validNext.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
-    const compNext = validNext.filter(t => COMPUTE_TYPES.has(nodeMap[t].type));
+    const compNext = validNext.filter(t => isConsumerType(nodeMap[t].type));
     const chosenNext =
       currNode.type === 'MESSAGE_QUEUE'
         ? compNext.length > 0
@@ -72,7 +73,12 @@ export function traceQueueDownstreamShares({
   };
 
   if (
-    outTargets.some(t => COMPUTE_TYPES.has(nodeMap[t].type) || STORAGE_TYPES.has(nodeMap[t].type))
+    outTargets.some(
+      t =>
+        COMPUTE_TYPES.has(nodeMap[t].type) ||
+        WORKER_TYPES.has(nodeMap[t].type) ||
+        STORAGE_TYPES.has(nodeMap[t].type)
+    )
   ) {
     walk(queueId, 1.0);
   }

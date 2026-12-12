@@ -7,6 +7,7 @@ import { sfx } from '../../engine/audioManager';
 
 export function WeaponTray({
   unlockedWeapons,
+  allowedWeapons = null,
   onDeployWeapon,
   currentCredits,
   currentPower,
@@ -16,7 +17,10 @@ export function WeaponTray({
   const [stageFilter, setStageFilter] = useState('ALL');
 
   const filteredWeapons = useMemo(() => {
-    const all = Object.values(WEAPON_REGISTRY);
+    const allowedSet = Array.isArray(allowedWeapons) ? new Set(allowedWeapons) : null;
+    const all = Object.values(WEAPON_REGISTRY).filter(
+      w => !allowedSet || allowedSet.has(w.id)
+    );
     const byStage =
       stageFilter === 'ALL'
         ? all
@@ -27,7 +31,7 @@ export function WeaponTray({
       const bUnlocked = unlockedWeapons.includes(b.id) ? 0 : 1;
       return aUnlocked - bUnlocked;
     });
-  }, [stageFilter, unlockedWeapons]);
+  }, [stageFilter, unlockedWeapons, allowedWeapons]);
 
   return (
     <div className="bg-[#F5F4F0] border-t border-slate-300 px-3.5 py-2 flex flex-col gap-2 z-20 select-none shrink-0">
@@ -101,7 +105,7 @@ export function WeaponTray({
                   ? `Requires $${weapon.cost} and ${weapon.power} MW`
                   : `Add ${meta.shortName} (${weapon.realName})`
               }
-              className={`group flex-shrink-0 w-44 rounded-xl px-2.5 py-2 flex flex-col gap-1.5 text-left relative transition-transform ${
+              className={`group flex-shrink-0 w-52 rounded-xl px-2.5 py-1.5 flex flex-col gap-1 text-left relative transition-transform ${
                 !isUnlocked
                   ? 'border border-slate-300 bg-slate-200/70 opacity-50 cursor-not-allowed'
                   : !canAfford
@@ -128,18 +132,25 @@ export function WeaponTray({
                     {meta.shortName}
                   </span>
                 </div>
-                {!isUnlocked ? (
-                  <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                ) : (
-                  <Plus className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 shrink-0 transition-colors" />
-                )}
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="font-mono text-[10px] text-amber-700 font-bold">
+                    ${weapon.cost}
+                  </span>
+                  {!isUnlocked ? (
+                    <Lock className="w-3 h-3 text-slate-400" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-600 transition-colors" />
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[10px]">
-                <span className="text-slate-600 truncate">{meta.roleSummary}</span>
-                <span className="font-mono text-amber-700 font-bold shrink-0">
-                  ${weapon.cost}
-                </span>
+              <div
+                data-in-production="true"
+                className="text-[9.5px] leading-tight text-slate-600 truncate"
+                title={weapon.inProduction || meta.roleSummary}
+              >
+                <span className="font-semibold text-slate-700">In production:</span>{' '}
+                {weapon.inProduction || meta.roleSummary}
               </div>
             </button>
           );

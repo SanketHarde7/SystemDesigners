@@ -10,6 +10,7 @@ export const WEAPON_REGISTRY = {
     color: '#6366f1',
     cost: 140,
     power: 20,
+    inProduction: 'AWS EC2 / Kubernetes pods running stateless REST/gRPC APIs.',
     role: 'Executes core application business logic, REST/GraphQL APIs, and authentication.',
     eli5: {
       title: 'Dedicated Kitchen Chefs (Always On)',
@@ -60,6 +61,7 @@ export const WEAPON_REGISTRY = {
     color: '#8b5cf6',
     cost: 180,
     power: 15,
+    inProduction: 'AWS Lambda / Cloud Run auto-scaling handlers for bursty endpoints.',
     role: 'Spins up ephemeral micro-containers on demand per request and scales to zero when idle.',
     eli5: {
       title: 'On-Demand Gig Delivery Drivers',
@@ -110,6 +112,7 @@ export const WEAPON_REGISTRY = {
     color: '#ec4899',
     cost: 190,
     power: 15,
+    inProduction: 'Kong / Envoy / AWS API Gateway enforcing auth, rate limits & routes.',
     role: 'Central entry point for JWT authentication, SSL termination, request routing, and protocol translation.',
     eli5: {
       title: 'The Hotel Concierge Desk',
@@ -160,6 +163,7 @@ export const WEAPON_REGISTRY = {
     color: '#10b981',
     cost: 180,
     power: 15,
+    inProduction: 'AWS ALB / HAProxy spreading requests evenly across backend instances.',
     role: 'Distributes incoming requests across multiple healthy compute instances and runs health checks.',
     eli5: {
       title: 'The Airport Immigration Line Dispatcher',
@@ -210,6 +214,7 @@ export const WEAPON_REGISTRY = {
     color: '#3b82f6',
     cost: 300,
     power: 35,
+    inProduction: 'PostgreSQL / Amazon RDS primary for writes paired with read replicas.',
     role: 'Persists structured data with strict ACID transactions, foreign keys, and row-level locking.',
     eli5: {
       title: 'The High-Security Bank Ledger',
@@ -263,6 +268,7 @@ export const WEAPON_REGISTRY = {
     color: '#f59e0b',
     cost: 240,
     power: 20,
+    inProduction: 'Redis / Memcached serving hot product & session reads from RAM in <1ms.',
     role: 'Serves hot read queries and user sessions directly from sub-millisecond RAM.',
     eli5: {
       title: 'The Sticky Note on Your Desk',
@@ -316,6 +322,7 @@ export const WEAPON_REGISTRY = {
     color: '#06b6d4',
     cost: 260,
     power: 20,
+    inProduction: 'Cloudflare / CloudFront caching media and assets at 300+ global edge PoPs.',
     role: 'Caches static assets (images, JS/CSS bundles, HLS video segments) at 300+ global edge PoPs.',
     eli5: {
       title: 'Neighborhood Vending Machines',
@@ -369,6 +376,7 @@ export const WEAPON_REGISTRY = {
     color: '#a855f7',
     cost: 320,
     power: 30,
+    inProduction: 'Apache Kafka / AWS SQS buffering checkout bursts between API & workers.',
     role: 'Buffers bursty write traffic asynchronously so downstream databases process writes at a safe pace.',
     eli5: {
       title: 'The Deli Ticket Dispenser (Shock Absorber)',
@@ -422,6 +430,7 @@ export const WEAPON_REGISTRY = {
     color: '#ef4444',
     cost: 210,
     power: 15,
+    inProduction: 'Cloudflare WAF / AWS Shield scrubbing DDoS & bots at the network perimeter.',
     role: 'Drops DDoS floods, SQL injection attacks, and abusive bot scrapers at the network perimeter.',
     eli5: {
       title: 'The VIP Nightclub Bouncer',
@@ -475,6 +484,7 @@ export const WEAPON_REGISTRY = {
     color: '#14b8a6',
     cost: 480,
     power: 45,
+    inProduction: 'DynamoDB / Cassandra partitioning high-volume writes across hash shards.',
     role: 'Horizontally partitions massive write/read workloads across multiple storage nodes via Consistent Hashing.',
     eli5: {
       title: 'Splitting Encyclopedia Volumes A–Z Across 10 Desks',
@@ -528,6 +538,7 @@ export const WEAPON_REGISTRY = {
     color: '#eab308',
     cost: 300,
     power: 30,
+    inProduction: 'Elasticsearch / OpenSearch accelerating catalog text search & filters.',
     role: 'Accelerates full-text search, autocomplete, and multi-attribute filtering using inverted indexes.',
     eli5: {
       title: 'The Alphabetical Index at the Back of a Textbook',
@@ -581,6 +592,7 @@ export const WEAPON_REGISTRY = {
     color: '#2dd4bf',
     cost: 160,
     power: 10,
+    inProduction: 'Amazon S3 / GCS storing durable images, uploads & media blobs off origin.',
     role: 'Stores unstructured blobs (photos, videos, PDFs, parquet logs) with 99.999999999% durability.',
     eli5: {
       title: 'The Infinite Self-Storage Warehouse',
@@ -620,6 +632,108 @@ export const WEAPON_REGISTRY = {
         rps: 110000,
         costMult: 3.1,
         powerMult: 2.0
+      }
+    ]
+  },
+
+  REVERSE_PROXY: {
+    id: 'REVERSE_PROXY',
+    name: 'Reverse Proxy',
+    realName: 'L7 Reverse Proxy (NGINX / Envoy)',
+    category: 'ROUTING',
+    stateType: 'STATELESS',
+    icon: 'Shuffle',
+    color: '#0D9488',
+    cost: 120,
+    power: 10,
+    inProduction: 'NGINX / Envoy terminating TLS, multiplexing sockets & micro-caching at edge.',
+    role: 'Terminates client TLS connections, pools upstream backend sockets, and spreads requests across app servers.',
+    eli5: {
+      title: 'The Reception Lobby Airlock',
+      analogy: 'Instead of making kitchen chefs answer the street door one slow customer at a time, a receptionist terminates connections quickly and hands clean pooled orders inside.',
+      whyNeedIt: 'Protects app servers from slow client TCP/TLS handshakes and balances traffic cleanly at low cost.'
+    },
+    interview: {
+      pattern: 'NGINX Edge Reverse Proxy & Keepalive Multiplexing',
+      interviewTip: 'Reverse proxies terminate slow client TLS connections and reuse persistent keepalive connections to app servers.',
+      pros: 'Very low cost, smooth connection pooling, basic static compression.',
+      cons: 'Lacks built-in distributed multi-region anycast or deep dynamic API quota plugins compared to full API Gateways.'
+    },
+    tiers: [
+      {
+        tier: 1,
+        name: 'NGINX Single-AZ Proxy',
+        specs: '2 vCPU • TLS + Keepalive Pool • 9k req/s',
+        rps: 9000,
+        costMult: 1.0,
+        powerMult: 1.0
+      },
+      {
+        tier: 2,
+        name: 'NGINX HA Pair + Micro-Cache',
+        specs: '4 vCPU • Active-Active Keepalive • 24k req/s',
+        rps: 24000,
+        costMult: 1.8,
+        powerMult: 1.5
+      },
+      {
+        tier: 3,
+        name: 'Envoy Proxy Fleet',
+        specs: '16 vCPU • gRPC/HTTP3 Multiplexing • 65k req/s',
+        rps: 65000,
+        costMult: 3.2,
+        powerMult: 2.1
+      }
+    ]
+  },
+
+  WORKER: {
+    id: 'WORKER',
+    name: 'Queue Worker',
+    realName: 'Async Consumer Worker Pool (Celery / Kafka Consumer / SQS Worker)',
+    category: 'COMPUTE',
+    stateType: 'STATELESS',
+    icon: 'Cpu',
+    color: '#6366F1',
+    cost: 110,
+    power: 15,
+    inProduction: 'Celery / Kafka consumer pods batching async jobs from queues safely into storage.',
+    role: 'Pulls messages asynchronously from a Message Queue and persists batched writes safely to storage at controlled pace.',
+    eli5: {
+      title: 'Back-of-House Order Processor',
+      analogy: 'Instead of keeping customers waiting at the register, back-of-house workers pick order tickets off the queue rail and commit them cleanly to the database.',
+      whyNeedIt: 'Decouples queue consumption from user-facing web servers so heavy write bursts never starve HTTP reads.'
+    },
+    interview: {
+      pattern: 'Competing Consumers + Batch DB Writes + Idempotent Upsert',
+      interviewTip: 'Separate web serving pools from background consumer workers so write bursts never consume front-end connection slots.',
+      pros: 'High async batch write efficiency per dollar; isolates queue lag from web API threads.',
+      cons: 'Cannot directly answer synchronous user HTTP read requests.'
+    },
+    tiers: [
+      {
+        tier: 1,
+        name: 'Small Async Worker Pool',
+        specs: '2 vCPU • 3,000 async jobs/s • Batch Flush',
+        rps: 3000,
+        costMult: 1.0,
+        powerMult: 1.0
+      },
+      {
+        tier: 2,
+        name: 'Auto-Scaled Consumer Group',
+        specs: '8 vCPU • 9,000 async jobs/s • Idempotent Upsert',
+        rps: 9000,
+        costMult: 1.9,
+        powerMult: 1.6
+      },
+      {
+        tier: 3,
+        name: 'Dedicated High-Throughput Sink',
+        specs: '16 vCPU • 24,000 async jobs/s • Zero-Copy Batch',
+        rps: 24000,
+        costMult: 3.2,
+        powerMult: 2.3
       }
     ]
   }

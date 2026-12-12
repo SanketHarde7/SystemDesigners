@@ -54,6 +54,10 @@ export function CanvasGrid({
   isReplayPlaying = false,
   onSelectReplayStep,
   onToggleReplayPlay,
+  scenarioStageIdx = 0,
+  onSelectScenarioStage = null,
+  scenarioRevealedHintsCount = 0,
+  onRevealScenarioHint = null,
 }) {
   const containerRef = useRef(null);
   const draggingNodeRef = useRef(null);
@@ -566,14 +570,18 @@ export function CanvasGrid({
               className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
                 mission?.mode === 'INCIDENT'
                   ? 'bg-rose-100 border-rose-300 text-rose-800'
+                  : mission?.mode === 'SANDBOX_SCENARIO'
+                  ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
                   : 'bg-blue-100 border-blue-300 text-blue-800'
               }`}
             >
-              {mission?.concept}
+              {mission?.mode === 'SANDBOX_SCENARIO' ? 'Build From Scratch' : mission?.concept}
             </span>
             <span className="text-xs text-slate-800 font-semibold truncate max-w-[340px]">
               {mission?.mode === 'INCIDENT'
                 ? (mission?.symptomTitle || mission?.objective)
+                : mission?.mode === 'SANDBOX_SCENARIO'
+                ? `SLOs: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% Avail · <=${mission?.slos?.p99Ms ?? 360}ms p99 · $${(mission?.budget ?? 3800).toLocaleString()} Budget`
                 : mission?.objective}
             </span>
 
@@ -600,6 +608,32 @@ export function CanvasGrid({
                   </button>
                 )}
               </>
+            ) : mission?.mode === 'SANDBOX_SCENARIO' ? (
+              <button
+                type="button"
+                data-scenario-hint-btn="true"
+                onClick={() => {
+                  const totalHints = (mission?.hints || mission?.progressiveHints || []).length;
+                  if (scenarioRevealedHintsCount === 0 && totalHints > 0 && onRevealScenarioHint) {
+                    onRevealScenarioHint();
+                    setShowHints(true);
+                  } else {
+                    setShowHints(v => !v);
+                  }
+                }}
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
+                  showHints
+                    ? 'bg-amber-500 border-amber-700 text-white'
+                    : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <HelpCircle className="w-3 h-3" />
+                <span>
+                  {scenarioRevealedHintsCount > 0
+                    ? `Hints (${scenarioRevealedHintsCount})`
+                    : `Hint (-${mission?.hintCost ?? 1} ★)`}
+                </span>
+              </button>
             ) : (
               <button
                 type="button"
@@ -630,6 +664,40 @@ export function CanvasGrid({
               </button>
             )}
           </div>
+
+          {mission?.mode === 'SANDBOX_SCENARIO' && Array.isArray(mission?.stages) && mission.stages.length > 0 && onSelectScenarioStage && (
+            <div
+              data-scenario-stages="true"
+              className="px-2.5 py-1.5 rounded-xl bg-[#FAF8F4]/95 backdrop-blur-sm border-2 border-slate-800 shadow-[0_3px_0_#93C5FD] flex flex-wrap items-center gap-1.5"
+            >
+              <span className="text-[10px] font-mono font-bold uppercase text-slate-500 mr-1">
+                Preview Stage:
+              </span>
+              {mission.stages.map((s, idx) => {
+                const isActive = idx === scenarioStageIdx;
+                const shortLabel = (s.label || `Stage ${idx + 1}`).replace(/^Stage \d+:\s*/i, '');
+                return (
+                  <button
+                    key={s.stage ?? idx}
+                    type="button"
+                    data-stage-btn={idx}
+                    onClick={() => onSelectScenarioStage(idx)}
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors flex items-center gap-1 ${
+                      isActive
+                        ? 'bg-emerald-600 border-emerald-800 text-white shadow-sm'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="font-mono">{idx + 1}.</span>
+                    <span>{shortLabel}</span>
+                    <span className={`font-mono text-[10px] ${isActive ? 'text-emerald-100' : 'text-slate-500'}`}>
+                      {Number(s.rps || 0).toLocaleString()}/s
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {mission?.mode === 'INCIDENT' && incidentReplayKeyframes.length > 0 && (
             <div
@@ -696,7 +764,51 @@ export function CanvasGrid({
             </div>
           )}
 
-          {showHints && mission?.mode !== 'INCIDENT' && mission?.guidance && (
+          {showHints && mission?.mode === 'SANDBOX_SCENARIO' && (
+            <div data-scenario-hints="true" className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#FCD34D] space-y-2 max-w-xl">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">
+                  Paid Investigation Hints (-{mission?.hintCost ?? 1} ★ each)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowHints(false)}
+                  className="text-slate-400 hover:text-slate-800"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {(() => {
+                const allHints = mission?.hints || mission?.progressiveHints || [];
+                const unlocked = allHints.slice(0, scenarioRevealedHintsCount);
+                return (
+                  <div className="space-y-2">
+                    <div className="space-y-1.5">
+                      {unlocked.map((step, i) => (
+                        <div key={i} className="flex items-start gap-2 text-xs text-slate-700">
+                          <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                            {i + 1}
+                          </span>
+                          <span className="leading-snug">{step}</span>
+                        </div>
+                      ))}
+                    </div>
+                    {scenarioRevealedHintsCount < allHints.length && onRevealScenarioHint && (
+                      <button
+                        type="button"
+                        onClick={onRevealScenarioHint}
+                        className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-400 text-amber-900 text-[11px] font-bold"
+                      >
+                        Reveal Next Hint (-{mission?.hintCost ?? 1} ★)
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
+          {showHints && mission?.mode !== 'INCIDENT' && mission?.mode !== 'SANDBOX_SCENARIO' && mission?.guidance && (
             <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#FCD34D] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">

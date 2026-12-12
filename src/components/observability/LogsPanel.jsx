@@ -172,10 +172,12 @@ export function LogsPanel({
               </div>
 
               {entry.fields && Object.keys(entry.fields).length > 0 && (
-                <div className="text-[10px] text-slate-400 break-all">
-                  {Object.entries(entry.fields)
-                    .map(([k, v]) => `${k}=${v}`)
-                    .join(' ')}
+                <div className="text-[10px] text-slate-400 flex flex-wrap gap-x-2 gap-y-0.5">
+                  {Object.entries(entry.fields).map(([k, v]) => (
+                    <span key={k} className="whitespace-nowrap">
+                      {k}={v}
+                    </span>
+                  ))}
                 </div>
               )}
             </div>

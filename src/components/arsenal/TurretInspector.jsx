@@ -74,8 +74,10 @@ export function TurretInspector({
   const hasConfigurableRules = [
     'SERVER',
     'LAMBDA',
+    'WORKER',
     'LOAD_BALANCER',
     'API_GATEWAY',
+    'REVERSE_PROXY',
     'CACHE',
     'SEARCH_ENGINE',
     'DATABASE',
@@ -83,7 +85,7 @@ export function TurretInspector({
     'MESSAGE_QUEUE'
   ].includes(selectedNode.type);
 
-  const isCallerNode = ['SERVER', 'LAMBDA', 'LOAD_BALANCER', 'API_GATEWAY'].includes(
+  const isCallerNode = ['SERVER', 'LAMBDA', 'LOAD_BALANCER', 'API_GATEWAY', 'REVERSE_PROXY'].includes(
     selectedNode.type
   );
   const supportsIdempotency = [
@@ -115,6 +117,11 @@ export function TurretInspector({
               )}
             </div>
             <div className="text-[11px] text-slate-500 truncate mt-0.5">{meta.techTag}</div>
+            {reg.inProduction && (
+              <div className="text-[10px] text-slate-600 mt-0.5 leading-snug">
+                <strong className="text-slate-700">In production:</strong> {reg.inProduction}
+              </div>
+            )}
           </div>
         </div>
 

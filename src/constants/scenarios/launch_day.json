@@ -1,0 +1,74 @@
+{
+  "id": "scenario-launch-day",
+  "mode": "SANDBOX_SCENARIO",
+  "track": "BUILD_FROM_SCRATCH",
+  "name": "Launch Day: Small Shop",
+  "concept": "Build From Scratch · Stage Scaling & Resilience",
+  "industryContext": "A boutique retail storefront opens its online shop running a single app server and PostgreSQL primary. Traffic climbs from calm launch into 10x catalog browsing, a flash sale checkout surge, and a transient database storage slowdown.",
+  "slos": {
+    "availability": 0.98,
+    "p99Ms": 360
+  },
+  "budget": 3800,
+  "maxPower": 420,
+  "requiresStrongConsistency": true,
+  "starterRetryConfig": {
+    "timeoutMs": 220,
+    "maxRetries": 2,
+    "backoffMode": "NONE"
+  },
+  "allowedComponents": [
+    "LOAD_BALANCER",
+    "REVERSE_PROXY",
+    "API_GATEWAY",
+    "CDN",
+    "SERVER",
+    "LAMBDA",
+    "WORKER",
+    "CACHE",
+    "MESSAGE_QUEUE",
+    "DATABASE",
+    "SHARD_DB"
+  ],
+  "stages": [
+    {
+      "stage": 1,
+      "label": "Stage 1: Steady Launch",
+      "rps": 450,
+      "durationSec": 6,
+      "trafficProfile": { "read": 0.75, "write": 0.25, "static": 0.0, "bot": 0.0 },
+      "events": []
+    },
+    {
+      "stage": 2,
+      "label": "Stage 2: 10x Morning Growth",
+      "rps": 4500,
+      "durationSec": 8,
+      "trafficProfile": { "read": 0.84, "write": 0.16, "static": 0.0, "bot": 0.0 },
+      "events": []
+    },
+    {
+      "stage": 3,
+      "label": "Stage 3: Flash Sale Write Burst",
+      "rps": 5200,
+      "durationSec": 5,
+      "trafficProfile": { "read": 0.50, "write": 0.50, "static": 0.0, "bot": 0.0 },
+      "events": []
+    },
+    {
+      "stage": 4,
+      "label": "Stage 4: Database Slowdown",
+      "rps": 2200,
+      "durationSec": 10,
+      "trafficProfile": { "read": 0.65, "write": 0.35, "static": 0.0, "bot": 0.0 },
+      "events": [
+        { "offsetSec": 2, "durationSec": 3, "dbSlowdownMs": 260 }
+      ]
+    }
+  ],
+  "hints": [
+    "Check saturation (CPU, Pool %, and read/write QPS) by node as traffic changes across stages.",
+    "Inspect logs for recurring slow query, error code, or timeout patterns on the busiest nodes.",
+    "Verify both peak bursts and latency/error behavior during and after Stage 4's storage slowdown."
+  ]
+}

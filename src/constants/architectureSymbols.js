@@ -77,7 +77,7 @@ export const STAGE_MAP = Object.fromEntries(ARCHITECTURE_STAGES.map(s => [s.id, 
 
 export const COMPONENT_SYMBOLS = {
   CDN: {
-    shortName: 'Edge CDN',
+    shortName: 'CDN',
     techTag: 'Cloudflare / CloudFront',
     roleSummary: 'Serves static media near users',
     stage: 'EDGE',
@@ -102,7 +102,7 @@ export const COMPONENT_SYMBOLS = {
   },
   LOAD_BALANCER: {
     shortName: 'Load Balancer',
-    techTag: 'ALB / NGINX',
+    techTag: 'ALB / HAProxy',
     roleSummary: 'Splits traffic across servers',
     stage: 'ROUTING',
     accent: '#059669',
@@ -111,6 +111,18 @@ export const COMPONENT_SYMBOLS = {
     shadowColor: '#6EE7B7',
     glyph: '🔀',
     tierNames: ['NGINX', 'ALB HA', 'Global Mesh']
+  },
+  REVERSE_PROXY: {
+    shortName: 'Reverse Proxy',
+    techTag: 'NGINX / Envoy',
+    roleSummary: 'Terminates TLS & pools sockets',
+    stage: 'ROUTING',
+    accent: '#0F766E',
+    iconBg: '#CCFBF1',
+    iconBorder: '#5EEAD4',
+    shadowColor: '#5EEAD4',
+    glyph: '🔁',
+    tierNames: ['NGINX', 'HA Pair', 'Envoy Mesh']
   },
   API_GATEWAY: {
     shortName: 'API Gateway',
@@ -136,6 +148,18 @@ export const COMPONENT_SYMBOLS = {
     glyph: '⚙️',
     tierNames: ['Small VM', 'Compute VM', 'Metal VM']
   },
+  WORKER: {
+    shortName: 'Worker',
+    techTag: 'Queue Consumer Pool',
+    roleSummary: 'Drains async queue jobs',
+    stage: 'COMPUTE',
+    accent: '#6366F1',
+    iconBg: '#E0E7FF',
+    iconBorder: '#A5B4FC',
+    shadowColor: '#A5B4FC',
+    glyph: '🔨',
+    tierNames: ['Small Pool', 'Auto Group', 'Batch Sink']
+  },
   LAMBDA: {
     shortName: 'Serverless',
     techTag: 'AWS Lambda / Cloud Run',
@@ -149,8 +173,8 @@ export const COMPONENT_SYMBOLS = {
     tierNames: ['512MB', '2GB Fast', 'Zero-Cold']
   },
   CACHE: {
-    shortName: 'Redis Cache',
-    techTag: 'In-Memory RAM',
+    shortName: 'Cache',
+    techTag: 'Redis / Memcached',
     roleSummary: 'Answers hot reads in <1ms',
     stage: 'BUFFER',
     accent: '#D97706',
@@ -185,9 +209,9 @@ export const COMPONENT_SYMBOLS = {
     tierNames: ['SQS Queue', 'Kafka 3x', 'Kafka 9x']
   },
   DATABASE: {
-    shortName: 'SQL Database',
+    shortName: 'Primary / Replica',
     techTag: 'PostgreSQL / RDS',
-    roleSummary: 'Safe ACID records & orders',
+    roleSummary: 'Primary writes + read replicas',
     stage: 'STORAGE',
     accent: '#2563EB',
     iconBg: '#DBEAFE',
@@ -197,7 +221,7 @@ export const COMPONENT_SYMBOLS = {
     tierNames: ['Single DB', 'Read Pool', 'Multi-AZ']
   },
   SHARD_DB: {
-    shortName: 'Sharded NoSQL',
+    shortName: 'Sharded DB',
     techTag: 'DynamoDB / Cassandra',
     roleSummary: 'Massive parallel write scale',
     stage: 'STORAGE',

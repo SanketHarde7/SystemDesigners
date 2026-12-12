@@ -1,6 +1,7 @@
 import { step } from './simulation';
 import { createInitialRetryState } from './retries';
 import { createInitialLogState, advanceLogState } from './observability';
+import { resolveStageFaultAt } from './scenarios';
 
 export const MAX_LIVE_HISTORY_POINTS = 60;
 
@@ -48,19 +49,40 @@ export function triggerLiveSlowdown(session, durationSec = 3, slowdownMs = 350) 
 
 export function stepLiveSession(session, { mission, nodes, connections, faultOverride = null }, dt = 1) {
   const stepDt = Math.max(0.1, dt);
+  let activeStage = mission?.activeStage || null;
+  let stageLocalSec = session.simTimeSec;
+
+  if (mission?.mode === 'SANDBOX_SCENARIO' && !activeStage && Array.isArray(mission.stages) && mission.stages.length > 0) {
+    let cursor = 0;
+    for (let i = 0; i < mission.stages.length; i++) {
+      const st = mission.stages[i];
+      const dur = Math.max(1, st.durationSec || 6);
+      if (session.simTimeSec < cursor + dur || i === mission.stages.length - 1) {
+        activeStage = st;
+        stageLocalSec = Math.max(0, session.simTimeSec - cursor);
+        break;
+      }
+      cursor += dur;
+    }
+  }
+
   const spikeActive = session.spikeRemainingSec > 0;
   const mult = spikeActive ? session.spikeMult || 1.85 : 1.0;
-  const activeRps = Math.round((mission?.targetRps || 0) * mult);
+  const baseRps = activeStage?.rps ?? mission?.targetRps ?? 0;
+  const activeRps = Math.round(baseRps * mult);
+  const activeTrafficProfile = activeStage?.trafficProfile || mission?.trafficProfile;
 
   const slowdownActive = (session.slowdownRemainingSec || 0) > 0;
   const scheduledSlowdown = slowdownActive
     ? { dbSlowdownMs: session.slowdownMs || 350, dbFailRate: 0 }
     : { dbSlowdownMs: 0, dbFailRate: 0 };
 
-  // Support optional time-scripted incident fault profile in missions (Phase 3)
+  // Support optional time-scripted incident fault profile in missions (Phase 3) and Stage events (Phase B)
   let missionFault = {};
   if (typeof mission?.getFaultAt === 'function') {
     missionFault = mission.getFaultAt(session.simTimeSec) || {};
+  } else if (activeStage && !mission?.activeStage) {
+    missionFault = resolveStageFaultAt(activeStage, stageLocalSec);
   } else if (mission?.faultSchedule) {
     const nextSec = session.simTimeSec;
     const hit = mission.faultSchedule.find(
@@ -88,7 +110,7 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
       nodes,
       connections,
       targetRps: activeRps,
-      trafficProfile: mission?.trafficProfile,
+      trafficProfile: activeTrafficProfile,
       requiresStrongConsistency: Boolean(mission?.requiresStrongConsistency),
       faults: effectiveFaults
     },

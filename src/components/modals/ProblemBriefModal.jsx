@@ -4,13 +4,20 @@ import { ArchitectureMiniFlow, TrafficMixBar } from '../shared/VisualSymbols';
 
 export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose }) {
   if (!mission) return null;
+  const isScenario = mission.mode === 'SANDBOX_SCENARIO';
   const brief = mission.problemBrief || {
-    scenario: mission.story,
-    bottleneck: mission.eli5Summary,
-    goal: mission.objective
+    scenario: mission.industryContext || mission.story || mission.objective,
+    bottleneck: isScenario
+      ? 'Watch how latency, error rate, and node saturation evolve as traffic stages progress from steady launch to flash burst and storage slowdown.'
+      : mission.eli5Summary,
+    goal: isScenario
+      ? `Meet all SLOs (${((mission.slos?.availability ?? 0.98) * 100).toFixed(1)}% availability, p99 ≤ ${mission.slos?.p99Ms ?? 360}ms) within the $${(mission.budget || 3800).toLocaleString()} budget.`
+      : mission.objective
   };
 
-  const peakRps = Math.round(mission.targetRps * 1.35);
+  const peakRps = isScenario
+    ? Math.max(...(mission.stages || []).map(s => s.rps || 0), mission.targetRps || 0)
+    : Math.round((mission.targetRps || 0) * 1.35);
 
   return (
     <div
@@ -28,7 +35,7 @@ export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose
             </div>
             <div>
               <div className="text-[10px] font-mono uppercase tracking-wider text-blue-700 font-bold">
-                Scenario Overview · {mission.concept}
+                {isScenario ? 'Build From Scratch · Scenario Context' : `Scenario Overview · ${mission.concept}`}
               </div>
               <h2 className="text-sm font-bold text-slate-900">{mission.title}</h2>
             </div>
@@ -65,17 +72,42 @@ export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose
             </div>
             <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
               <div className="text-[10px] text-sky-800 font-bold flex items-center gap-1">
-                <Zap className="w-3 h-3 text-sky-600" /> POWER CAP
+                <Zap className="w-3 h-3 text-sky-600" /> {isScenario ? 'AVAIL SLO' : 'POWER CAP'}
               </div>
-              <div className="text-sm font-bold text-slate-900 mt-0.5">{mission.maxPower} MW</div>
+              <div className="text-sm font-bold text-slate-900 mt-0.5">
+                {isScenario
+                  ? `≥ ${((mission.slos?.availability ?? 0.98) * 100).toFixed(1)}%`
+                  : `${mission.maxPower} MW`}
+              </div>
             </div>
             <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
               <div className="text-[10px] text-emerald-800 font-bold flex items-center gap-1">
-                <Activity className="w-3 h-3 text-emerald-600" /> TARGET PING
+                <Activity className="w-3 h-3 text-emerald-600" /> {isScenario ? 'P99 SLO' : 'TARGET PING'}
               </div>
-              <div className="text-sm font-bold text-emerald-900 mt-0.5">&lt; 60 ms</div>
+              <div className="text-sm font-bold text-emerald-900 mt-0.5">
+                {isScenario ? `≤ ${mission.slos?.p99Ms ?? 360} ms` : '< 60 ms'}
+              </div>
             </div>
           </div>
+
+          {isScenario && Array.isArray(mission.stages) && mission.stages.length > 0 && (
+            <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
+              <div className="text-[10px] font-mono uppercase text-slate-500 font-bold">
+                Launch Traffic Stages
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
+                {mission.stages.map(st => (
+                  <div key={st.stage || st.label} className="p-2 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                    <div className="font-bold text-slate-900">{st.label}</div>
+                    <div className="text-[10px] text-slate-600 mt-0.5">
+                      {st.rps.toLocaleString()}/s · R {Math.round((st.trafficProfile?.read || 0) * 100)}% / W {Math.round((st.trafficProfile?.write || 0) * 100)}%
+                      {st.events?.length ? ` · +${st.events[0].dbSlowdownMs || 0}ms DB lag` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
             <div className="text-[10px] font-mono uppercase text-slate-500 font-bold">
@@ -88,23 +120,25 @@ export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose
             <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
               <div className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
                 <Info className="w-3.5 h-3.5 text-blue-600" />
-                <span>Situation</span>
+                <span>Industry Context</span>
               </div>
               <p className="text-xs text-slate-700 leading-relaxed">{brief.scenario}</p>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
-              <div className="text-[11px] font-bold text-rose-800 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-                <span>Why It Fails Right Now</span>
+            {!isScenario && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
+                <div className="text-[11px] font-bold text-rose-800 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Why It Fails Right Now</span>
+                </div>
+                <p className="text-xs text-rose-950 leading-relaxed">{brief.bottleneck}</p>
               </div>
-              <p className="text-xs text-rose-950 leading-relaxed">{brief.bottleneck}</p>
-            </div>
+            )}
 
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
               <div className="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>How to Solve It</span>
+                <span>Target SLOs</span>
               </div>
               <p className="text-xs text-emerald-950 leading-relaxed">{brief.goal}</p>
             </div>

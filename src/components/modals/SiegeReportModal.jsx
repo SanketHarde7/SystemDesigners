@@ -53,6 +53,7 @@ export function SiegeReportModal({
   const learnings = mission?.learnings;
   const quiz = mission?.quiz;
   const isIncident = mission?.mode === 'INCIDENT';
+  const isScenario = Boolean(report?.isScenario || mission?.mode === 'SANDBOX_SCENARIO');
   const prediction = mission?.predictionQuestion;
   const hasPrediction = selectedPredictionIdx !== null && selectedPredictionIdx !== undefined;
   const predictedCorrectly =
@@ -113,25 +114,41 @@ export function SiegeReportModal({
               <p className="text-[11px] text-slate-600 mt-0.5">
                 {isIncident
                   ? 'Before vs After Stress Replay · Teaching model'
+                  : isScenario
+                  ? `${mission?.industryContext || 'Multi-Stage SLO Run'} · Teaching model (not a benchmark)`
                   : `3-Wave Stress Test · Peak ${peakRps.toLocaleString()} req/s · Teaching model (not a benchmark)`}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-right font-mono">
-            <div title="Average peak latency across the 3 test waves">
-              <span className="text-[10px] text-slate-500 block">AVG PEAK</span>
-              <span
-                className={`text-sm font-bold ${
-                  report.avgLatency <= 45
-                    ? 'text-emerald-700'
-                    : report.avgLatency <= 100
-                    ? 'text-amber-700'
-                    : 'text-rose-700'
-                }`}
-              >
-                {report.avgLatency} ms
-              </span>
+          <div className="flex items-center gap-4 text-right font-mono shrink-0">
+            <div
+              className="whitespace-nowrap"
+              title={isScenario ? 'Overall 99th percentile latency across stages' : 'Average peak latency across the 3 test waves'}
+            >
+              <span className="text-[10px] text-slate-500 block">{isScenario ? 'OVERALL P99' : 'AVG PEAK'}</span>
+              {(() => {
+                const p99Target = report.slos?.p99Ms ?? mission?.slos?.p99Ms ?? 360;
+                const latHealthy = isScenario
+                  ? report.avgLatency <= Math.round(p99Target * 0.8)
+                  : report.avgLatency <= 45;
+                const latWarn = isScenario
+                  ? report.avgLatency <= p99Target
+                  : report.avgLatency <= 100;
+                return (
+                  <span
+                    className={`text-sm font-bold ${
+                      latHealthy
+                        ? 'text-emerald-700'
+                        : latWarn
+                        ? 'text-amber-700'
+                        : 'text-rose-700'
+                    }`}
+                  >
+                    {report.avgLatency} ms
+                  </span>
+                );
+              })()}
             </div>
             <div className="pl-3 border-l border-slate-300 flex items-center gap-0.5">
               {[1, 2, 3].map(s => (
@@ -146,7 +163,7 @@ export function SiegeReportModal({
           </div>
         </div>
 
-        {!isIncident && (
+        {!isIncident && !isScenario && (
           <div className="px-4 pt-2.5 bg-[#ECEAE3] border-b border-slate-300 flex gap-5 text-xs">
             <button
               type="button"
@@ -411,6 +428,173 @@ export function SiegeReportModal({
                 </div>
               );
             })()
+          ) : isScenario ? (
+            <div data-scenario-report="true" className="space-y-4">
+              {/* Top Outcome vs SLO Cards */}
+              {(() => {
+                const outcomes = report.outcomes || {};
+                const slos = report.slos || mission?.slos || { availability: 0.98, p99Ms: 360 };
+                const availTargetPct = Number((slos.availability * 100).toFixed(1));
+                const availActualPct = outcomes.availabilityPct ?? 0;
+                const availMet = (outcomes.availability ?? 0) >= slos.availability;
+                const p99Actual = outcomes.p99Ms ?? report.avgLatency ?? 0;
+                const p99Target = slos.p99Ms ?? 360;
+                const p99Met = p99Actual <= p99Target;
+                const totalCost = outcomes.totalCost ?? 0;
+                const budget = outcomes.budget ?? mission?.budget ?? 0;
+                const budgetMet = totalCost <= budget;
+                const tradeoffs = report.scenarioTradeoffs;
+
+                return (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div
+                        className={`p-3 rounded-xl border-2 ${
+                          availMet ? 'bg-emerald-50/70 border-emerald-400' : 'bg-rose-50 border-rose-400'
+                        }`}
+                      >
+                        <div className="text-[10px] font-mono uppercase text-slate-500">Availability</div>
+                        <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                          {availActualPct}%
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-600">
+                          SLO ≥ {availTargetPct}%
+                        </div>
+                      </div>
+
+                      <div
+                        className={`p-3 rounded-xl border-2 ${
+                          p99Met ? 'bg-emerald-50/70 border-emerald-400' : 'bg-rose-50 border-rose-400'
+                        }`}
+                      >
+                        <div className="text-[10px] font-mono uppercase text-slate-500">Overall p99</div>
+                        <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                          {p99Actual} ms
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-600">
+                          SLO ≤ {p99Target} ms
+                        </div>
+                      </div>
+
+                      <div
+                        className={`p-3 rounded-xl border-2 ${
+                          budgetMet ? 'bg-emerald-50/70 border-emerald-400' : 'bg-rose-50 border-rose-400'
+                        }`}
+                      >
+                        <div className="text-[10px] font-mono uppercase text-slate-500">Monthly Cost</div>
+                        <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                          ${totalCost.toLocaleString()}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-600">
+                          Budget ≤ ${budget.toLocaleString()}
+                          {report.hintsUsed > 0 ? ` · -${report.hintsUsed}★ hint` : ''}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Stage-by-Stage Progression */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {(report.waveResults || []).map(w => (
+                        <div
+                          key={w.wave}
+                          data-stage-card={w.stage ?? w.wave}
+                          className={`p-3 rounded-xl border-2 space-y-2 ${
+                            w.passed ? 'bg-[#FAF8F4] border-slate-300' : 'bg-rose-50 border-rose-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-900 truncate">{w.name}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
+                                w.passed
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-rose-200 text-rose-800'
+                              }`}
+                            >
+                              {w.passed ? 'PASS' : 'FAIL'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
+                            <div className="bg-white/80 border border-slate-200 rounded-lg px-2 py-1">
+                              <span className="text-slate-500 block">LOAD</span>
+                              <span className="font-bold text-slate-900">{(w.testRps || 0).toLocaleString()}/s</span>
+                            </div>
+                            <div className="bg-white/80 border border-slate-200 rounded-lg px-2 py-1">
+                              <span className="text-slate-500 block">AVAIL</span>
+                              <span className="font-bold text-slate-900">{w.availabilityPct}%</span>
+                            </div>
+                            <div className="bg-white/80 border border-slate-200 rounded-lg px-2 py-1">
+                              <span className="text-slate-500 block">P99</span>
+                              <span className="font-bold text-slate-900">{w.p99Ms}ms</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between text-[10px] text-slate-600">
+                            <span>
+                              Peak node: <strong className="text-slate-800">{w.hottestNode}</strong> ({Math.round(w.hottestPct || 0)}%)
+                            </span>
+                            {(w.queueBacklogPeak > 0 || w.droppedWrites > 0) && (
+                              <span className="font-mono text-slate-700">
+                                Q {w.queueBacklogPeak}{w.droppedWrites > 0 ? ` · Drop ${w.droppedWrites}` : ''}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Architecture Trade-Offs */}
+                    {tradeoffs && (
+                      <div data-tradeoffs="true" className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
+                          <div className="text-[10px] font-mono uppercase font-bold text-amber-700">
+                            Trade-Off · Cost
+                          </div>
+                          <div className="text-xs font-extrabold text-slate-900">
+                            ${tradeoffs.cost.totalCost.toLocaleString()} ({tradeoffs.cost.budgetPct}% budget)
+                          </div>
+                          <div className="text-[11px] text-slate-600">
+                            ${tradeoffs.cost.costPer1kRps}/1k peak RPS
+                          </div>
+                        </div>
+                        <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
+                          <div className="text-[10px] font-mono uppercase font-bold text-blue-700">
+                            Trade-Off · Consistency
+                          </div>
+                          <div className="text-xs font-extrabold text-slate-900">
+                            {tradeoffs.consistency.label}
+                          </div>
+                          <div className="text-[11px] text-slate-600 leading-snug">
+                            {tradeoffs.consistency.detail}
+                          </div>
+                        </div>
+                        <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
+                          <div className="text-[10px] font-mono uppercase font-bold text-indigo-700">
+                            Trade-Off · Complexity
+                          </div>
+                          <div className="text-xs font-extrabold text-slate-900">
+                            {tradeoffs.complexity.level}
+                          </div>
+                          <div className="text-[11px] text-slate-600 leading-snug">
+                            {tradeoffs.complexity.detail}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Outcome Diagnostics */}
+                    {Array.isArray(report.diagnostics) && report.diagnostics.length > 0 && (
+                      <div className="p-3 rounded-xl bg-[#ECEAE3] border border-slate-300 space-y-1">
+                        {report.diagnostics.map((line, i) => (
+                          <div key={i} className="font-mono text-[11px] text-slate-800">
+                            {line}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
           ) : activeTab === 'telemetry' ? (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -800,7 +984,7 @@ export function SiegeReportModal({
               }`}
             >
               {!quizPassed && <Lock className="w-3.5 h-3.5" />}
-              <span>{quizPassed ? 'Next Mission' : 'Answer Quick Check Above'}</span>
+              <span>{quizPassed ? (isScenario ? 'Next Scenario' : 'Next Mission') : 'Answer Quick Check Above'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
