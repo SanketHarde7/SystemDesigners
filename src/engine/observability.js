@@ -117,6 +117,24 @@ export function buildNodeMetricsSnapshot({
   const dbFailRate = Math.min(1, Math.max(0, faults?.dbFailRate || 0));
   const result = {};
 
+  const callerTimeoutCapMs = retryOutcome?.active
+    ? Math.min(
+        2500,
+        Math.max(
+          80,
+          Math.round(
+            (retryOutcome.timeoutMs || 2000) *
+              (retryOutcome.retryRps > 0 ? 1 + Math.max(0, Math.min(3, retryOutcome.maxRetries || 0)) : 1)
+          )
+        )
+      )
+    : 2500;
+  const computeCeilingMs =
+    systemLatencyMs > 0 && retryOutcome?.active
+      ? Math.min(2500, callerTimeoutCapMs)
+      : 2500;
+  const maxStorageLatencyMs = 2500;
+
   nodes.forEach(node => {
     const id = node.id;
     const service = serviceMap[id] || node.type.toLowerCase();
@@ -235,11 +253,25 @@ export function buildNodeMetricsSnapshot({
       baseP50 = Math.max(5, Math.min(200, systemLatencyMs * 0.4));
     }
 
-    const percentiles = computePercentileTriple(
+    const spreadCapMs = isStorage
+      ? maxStorageLatencyMs
+      : isCompute || isRouting || isEdge
+        ? computeCeilingMs
+        : 2500;
+    const rawPercentiles = computePercentileTriple(
       baseP50,
       loadRatio,
       syncWaitMs > 0 || dbSlowdownMs > 0 ? 1.45 : 1.0
     );
+    const exceedsCap = rawPercentiles.p99Ms > spreadCapMs;
+    const p99Ms = Math.min(spreadCapMs, rawPercentiles.p99Ms);
+    const p95Ms = exceedsCap
+      ? Math.min(p99Ms, rawPercentiles.p95Ms, Math.max(1, Math.round(spreadCapMs * 0.92)))
+      : Math.min(p99Ms, rawPercentiles.p95Ms);
+    const p50Ms = exceedsCap
+      ? Math.min(p95Ms, rawPercentiles.p50Ms, Math.max(1, Math.round(spreadCapMs * 0.74)))
+      : Math.min(p95Ms, rawPercentiles.p50Ms);
+    const percentiles = { p50Ms, p95Ms, p99Ms };
 
     const rawOut = Math.round(nodeOutFlow[id] ?? rpsIn);
     const rpsOut = Math.max(0, Math.round(rawOut * (1 - nodeErr)));
@@ -337,9 +369,9 @@ function extractCandidateEvents({ metrics, nodes = [], simTimeSec = 0, faults = 
         nodeId: node.id,
         service: svc,
         level: 'ERROR',
-        code: 'invalid_client_protocol',
-        msg: 'rejected malformed non-sql client handshake',
-        fields: { status: 503, conn_rejected_rps: dropped },
+        code: 'startup_conn_closed',
+        msg: 'connection closed during startup',
+        fields: { status: 503, closed_rps: dropped },
         weight: Math.max(2, Math.round(dropped / 25))
       });
     }

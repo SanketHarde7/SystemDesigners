@@ -1126,13 +1126,20 @@ export function step(state = null, inputs = {}, dt = 1) {
     uncomputedStorageHits >= Math.max(1, targetRps * 0.99) ||
     cycleDropRps >= Math.max(1, targetRps * 0.99);
 
+  const rawSystemLatencyMs = retryOutcome.active
+    ? Math.max(baseLatencyMs, retryOutcome.attemptLatencyMs + totalSyncQueueWaitMs)
+    : baseLatencyMs;
+  const callerTimeoutCapMs = retryOutcome.active
+    ? retryOutcome.callerDeadlineMs ?? 2000
+    : retryPolicy.hasExplicitTimeout
+      ? Math.min(2500, retryPolicy.timeoutMs * (1 + Math.max(0, Math.min(3, retryPolicy.maxRetries || 0))))
+      : 2000;
+
   const latencyMs = hasBrokenPath
     ? 999
     : retryOutcome.circuitBreakerState === 'OPEN'
       ? 8
-      : retryOutcome.active
-        ? Math.max(baseLatencyMs, retryOutcome.attemptLatencyMs + totalSyncQueueWaitMs)
-        : baseLatencyMs;
+      : Math.min(rawSystemLatencyMs, callerTimeoutCapMs);
 
   let baseErrorRate = computeErrorRate({
     targetRps,

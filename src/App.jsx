@@ -236,7 +236,8 @@ export default function App() {
       connections,
       targetRps: canvasMission.targetRps,
       trafficProfile: canvasMission.trafficProfile,
-      requiresStrongConsistency: Boolean(canvasMission.requiresStrongConsistency)
+      requiresStrongConsistency: Boolean(canvasMission.requiresStrongConsistency),
+      faults: canvasMission.previewFaults
     });
   }, [nodes, connections, canvasMission]);
 

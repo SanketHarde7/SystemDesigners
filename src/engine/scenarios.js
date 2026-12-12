@@ -128,13 +128,22 @@ export function getScenarioStageView(scenario, stageIdx = 0) {
     };
   });
 
+  const previewFaults = faultSchedule.reduce(
+    (acc, f) => ({
+      dbSlowdownMs: Math.max(acc.dbSlowdownMs, f.dbSlowdownMs || 0),
+      dbFailRate: Math.max(acc.dbFailRate, f.dbFailRate || 0)
+    }),
+    { dbSlowdownMs: 0, dbFailRate: 0 }
+  );
+
   return {
     ...scenario,
     activeStageIdx: safeIdx,
     activeStage: stage,
     targetRps: stage.rps ?? scenario.targetRps ?? 500,
     trafficProfile: stage.trafficProfile || scenario.trafficProfile,
-    faultSchedule
+    faultSchedule,
+    previewFaults
   };
 }
 

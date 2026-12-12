@@ -34,7 +34,14 @@ const BANNED_LOG_PATTERNS = [
   /\bconnect\b/i,
   /\bbroken data path\b/i,
   /\breverse data flow\b/i,
-  /\binvalid topology\b/i
+  /\binvalid topology\b/i,
+  /rejected malformed non-sql client handshake/i,
+  /\bnon-sql\b/i,
+  /\bnon-http\b/i,
+  /\bmalformed\b/i,
+  /\bhandshake\b/i,
+  /\bunused\b/i,
+  /\bmisplaced\b/i
 ];
 
 function assertNoBannedWordsInLogs(entries = []) {
@@ -113,10 +120,11 @@ describe('Phase A: Free Directed Routing & Engine Observability', () => {
 
     const brokenLogs = brokenObs.logState.entries;
     expect(brokenLogs.some(l => l.code === 'no_healthy_upstream_502')).toBe(true);
-    expect(brokenLogs.some(l => l.code === 'invalid_client_protocol')).toBe(true);
+    expect(brokenLogs.some(l => l.code === 'startup_conn_closed')).toBe(true);
+    expect(brokenLogs.some(l => l.message === 'connection closed during startup')).toBe(true);
     assertNoBannedWordsInLogs(brokenLogs);
 
-    // Move LB cleanly in front of Server -> Server -> DB: repeating 502/protocol error logs stop!
+    // Move LB cleanly in front of Server -> Server -> DB: repeating 502/startup error logs stop!
     let sess = brokenObs.session;
     const fixedConns = [
       { from: 'lb-1', to: 'srv-1' },
@@ -128,7 +136,7 @@ describe('Phase A: Free Directed Routing & Engine Observability', () => {
     }
     const postFixLogs = sess.logState.entries.slice(startLen);
     expect(postFixLogs.some(l => l.code === 'no_healthy_upstream_502')).toBe(false);
-    expect(postFixLogs.some(l => l.code === 'invalid_client_protocol')).toBe(false);
+    expect(postFixLogs.some(l => l.code === 'startup_conn_closed')).toBe(false);
     expect(sess.lastMetrics.errorRate).toBe(0);
     assertNoBannedWordsInLogs(postFixLogs);
   });
@@ -414,8 +422,10 @@ describe('Phase A: Free Directed Routing & Engine Observability', () => {
       />
     );
     expect(metricsHtml).toContain('Teaching model (not a benchmark)');
-    expect(metricsHtml).toContain('0 inbound traffic');
-    expect(metricsHtml).toContain('0/s');
+    expect(metricsHtml).toContain('data-zero-traffic-metrics="true"');
+    expect(metricsHtml).toContain('Requests in: 0/s');
+    expect(metricsHtml).toContain('Hit rate: 0%');
+    expect(metricsHtml).not.toMatch(/\b(unused|misplaced|dangling)\b/i);
 
     const canvasDegradedHtml = renderToStaticMarkup(
       <CanvasGrid

@@ -116,7 +116,14 @@ export function MetricsPanel({
           const nm = nodeMetricsMap[n.id];
           const label = nm?.service || n.id;
           const active = selectedNodeId === n.id;
-          const errBadge = (nm?.errorRate || 0) > 0.05 || (nm?.cpuPct || 0) > 105;
+          const isZeroTraffic = (nm?.rpsIn || 0) <= 0;
+          const isCompute = n.type === 'SERVER' || n.type === 'LAMBDA';
+          const errBadge =
+            !isZeroTraffic &&
+            ((nm?.errorRate || 0) > 0.05 ||
+              (nm?.cpuPct || 0) > 105 ||
+              (nm?.poolPct || 0) > 95 ||
+              (isCompute && ((metrics?.timeoutRate || 0) > 0.02 || (metrics?.attemptMultiplier || 1) > 1.15)));
           return (
             <button
               key={n.id}
@@ -127,7 +134,9 @@ export function MetricsPanel({
                   ? 'bg-blue-600 text-white border-blue-800'
                   : errBadge
                     ? 'bg-rose-50 text-rose-800 border-rose-300'
-                    : 'bg-[#FAF8F4] text-slate-700 border-slate-300 hover:border-slate-500'
+                    : isZeroTraffic
+                      ? 'bg-amber-50 text-amber-800 border-amber-300'
+                      : 'bg-[#FAF8F4] text-slate-700 border-slate-300 hover:border-slate-500'
               }`}
             >
               <span>{label}</span>
@@ -226,73 +235,119 @@ export function MetricsPanel({
             </div>
           )}
 
-          {selectedMetrics.rpsIn === 0 ? (
-            <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 text-center font-mono text-[11px] text-slate-500">
-              0 inbound traffic
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
-                <MiniSparkline
-                  height={48}
-                  points={selectedSeries}
-                  series={[
-                    { key: 'rpsIn', label: 'In', color: '#2563EB' },
-                    { key: 'rpsOut', label: 'Out', color: '#059669' }
-                  ]}
-                  unit="/s"
-                />
+          {(selectedMetrics.nodeType === 'SERVER' || selectedMetrics.nodeType === 'LAMBDA') &&
+            selectedMetrics.rpsIn > 0 &&
+            ((metrics?.attemptMultiplier || 1) > 1.05 ||
+              (metrics?.timeoutRate || 0) > 0.01 ||
+              selectedMetrics.poolPct > 50) && (
+              <div
+                data-retry-metrics="true"
+                className={`p-2.5 rounded-xl border font-mono text-[10px] flex flex-wrap items-center justify-between gap-2 ${
+                  (metrics?.timeoutRate || 0) > 0.05 ||
+                  (metrics?.attemptMultiplier || 1) > 1.2 ||
+                  selectedMetrics.poolPct > 95
+                    ? 'bg-rose-50 border-rose-300 text-rose-900'
+                    : 'bg-amber-50/70 border-amber-300 text-amber-900'
+                }`}
+              >
+                <span>Timeout {metrics?.timeoutMs ?? 2000}ms</span>
+                <span>504 {Math.round((metrics?.timeoutRate || 0) * 100)}%</span>
+                <span>Retry {Number(metrics?.attemptMultiplier || 1).toFixed(1)}x</span>
+                <span>Pool {selectedMetrics.poolPct}%</span>
               </div>
+            )}
 
-              <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
-                <MiniSparkline
-                  height={48}
-                  points={selectedSeries}
-                  series={[
-                    { key: 'p50Ms', label: 'p50', color: '#0284C7' },
-                    { key: 'p95Ms', label: 'p95', color: '#D97706' },
-                    { key: 'p99Ms', label: 'p99', color: '#E11D48' }
-                  ]}
-                  unit="ms"
-                />
-              </div>
-
-              <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
-                <MiniSparkline
-                  height={48}
-                  points={selectedSeries}
-                  series={[
-                    { key: 'cpuPct', label: 'CPU %', color: '#4F46E5' },
-                    ...(selectedMetrics.nodeType === 'SERVER' || selectedMetrics.nodeType === 'LAMBDA'
-                      ? [{ key: 'poolPct', label: 'Pool %', color: '#DC2626' }]
-                      : [])
-                  ]}
-                  unit="%"
-                  minMaxOverride={{ max: Math.max(100, ...selectedSeries.map(p => Math.max(p.cpuPct || 0, p.poolPct || 0))) }}
-                />
-              </div>
+          {selectedMetrics.rpsIn === 0 && (
+            <div
+              data-zero-traffic-metrics="true"
+              className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-300 font-mono text-[10px] text-amber-900 flex items-center justify-between gap-2"
+            >
+              <span>Requests in: 0/s</span>
+              <span>
+                {selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE'
+                  ? 'Hit rate: 0%'
+                  : 'Requests out: 0/s'}
+              </span>
             </div>
           )}
+
+          <div className="space-y-2">
+            <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
+              <MiniSparkline
+                height={48}
+                points={selectedSeries}
+                series={[
+                  { key: 'rpsIn', label: 'In', color: '#2563EB' },
+                  { key: 'rpsOut', label: 'Out', color: '#059669' }
+                ]}
+                unit="/s"
+              />
+            </div>
+
+            <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
+              <MiniSparkline
+                height={48}
+                points={selectedSeries}
+                series={[
+                  { key: 'p50Ms', label: 'p50', color: '#0284C7' },
+                  { key: 'p95Ms', label: 'p95', color: '#D97706' },
+                  { key: 'p99Ms', label: 'p99', color: '#E11D48' }
+                ]}
+                unit="ms"
+              />
+            </div>
+
+            <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
+              <MiniSparkline
+                height={48}
+                points={selectedSeries}
+                series={[
+                  { key: 'cpuPct', label: 'CPU %', color: '#4F46E5' },
+                  ...(selectedMetrics.nodeType === 'SERVER' || selectedMetrics.nodeType === 'LAMBDA'
+                    ? [{ key: 'poolPct', label: 'Pool %', color: '#DC2626' }]
+                    : [])
+                ]}
+                unit="%"
+                minMaxOverride={{ max: Math.max(100, ...selectedSeries.map(p => Math.max(p.cpuPct || 0, p.poolPct || 0))) }}
+              />
+            </div>
+          </div>
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
           {orderedNodes.map(nm => {
             const errPct = Math.round((nm.errorRate || 0) * 100);
-            const hasAlert = nm.rpsIn > 0 && (errPct > 5 || nm.cpuPct > 105 || nm.poolPct > 100);
+            const isZeroTraffic = (nm.rpsIn || 0) <= 0;
+            const isCompute = nm.nodeType === 'SERVER' || nm.nodeType === 'LAMBDA';
+            const sysRetryMult = isCompute ? (metrics?.attemptMultiplier || 1) : 1;
+            const sysTimeoutPct = isCompute ? Math.round((metrics?.timeoutRate || 0) * 100) : 0;
+            const hasAlert =
+              !isZeroTraffic &&
+              (errPct > 5 || nm.cpuPct > 105 || nm.poolPct > 95 || sysTimeoutPct > 2 || sysRetryMult > 1.15);
             return (
               <button
                 key={nm.nodeId}
                 type="button"
+                data-metric-node={nm.nodeId}
                 onClick={() => onSelectNode && onSelectNode(nm.nodeId)}
                 className={`w-full text-left p-2.5 rounded-xl border transition-colors font-mono ${
                   hasAlert
                     ? 'bg-rose-50/70 border-rose-300 hover:border-rose-500'
-                    : 'bg-[#FAF8F4] border-slate-300 hover:border-blue-500'
+                    : isZeroTraffic
+                      ? 'bg-amber-50/40 border-amber-300 hover:border-amber-500'
+                      : 'bg-[#FAF8F4] border-slate-300 hover:border-blue-500'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-900 text-[11px]">{nm.service}</span>
-                  <span className="text-[10px] text-slate-600">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-bold text-slate-900 text-[11px] truncate">{nm.service}</span>
+                    {isZeroTraffic && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-bold shrink-0">
+                        0 req/s
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-600 shrink-0">
                     {nm.rpsIn.toLocaleString()} in · {nm.rpsOut.toLocaleString()} out
                   </span>
                 </div>
@@ -301,14 +356,30 @@ export function MetricsPanel({
                     Err {errPct}%
                   </span>
                   <span className="text-slate-600">p99 {nm.p99Ms}ms</span>
-                  <span className={nm.cpuPct > 100 ? 'text-rose-700 font-bold' : 'text-slate-700'}>
+                  <span
+                    className={
+                      nm.cpuPct > 100 || nm.poolPct > 95
+                        ? 'text-rose-700 font-bold'
+                        : isZeroTraffic
+                          ? 'text-amber-800 font-semibold'
+                          : 'text-slate-700'
+                    }
+                  >
                     {nm.nodeType === 'CACHE' || nm.nodeType === 'SEARCH_ENGINE'
                       ? `Hit ${Math.round(nm.cacheHitRate * 100)}%`
                       : nm.nodeType === 'MESSAGE_QUEUE'
                         ? `Depth ${nm.queueDepth.toLocaleString()}`
-                        : `CPU ${nm.cpuPct}%`}
+                        : isCompute
+                          ? `CPU ${nm.cpuPct}% · Pool ${nm.poolPct}%`
+                          : `CPU ${nm.cpuPct}%`}
                   </span>
                 </div>
+                {isCompute && !isZeroTraffic && (sysRetryMult > 1.1 || sysTimeoutPct > 2 || nm.poolPct > 70) && (
+                  <div className="mt-1 pt-1 border-t border-slate-200/80 flex items-center justify-between text-[9.5px] text-rose-800 font-bold">
+                    <span>Timeout {metrics?.timeoutMs ?? 2000}ms · 504 {sysTimeoutPct}%</span>
+                    <span>Retry {sysRetryMult.toFixed(1)}x</span>
+                  </div>
+                )}
               </button>
             );
           })}

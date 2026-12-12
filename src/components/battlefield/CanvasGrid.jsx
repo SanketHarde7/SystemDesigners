@@ -649,7 +649,13 @@ export function CanvasGrid({
               </button>
             )}
 
-            {(activeAlerts.length > 0 || (metrics?.errorRate || 0) > 0.01 || metrics?.hasSPOF || (metrics?.latencyMs || 0) > 180) && (
+            {(activeAlerts.length > 0 ||
+              (metrics?.errorRate || 0) > 0.01 ||
+              metrics?.hasSPOF ||
+              (metrics?.latencyMs || 0) > (mission?.slos?.p99Ms ?? 180) ||
+              (metrics?.attemptMultiplier || 1) > 1.15 ||
+              (metrics?.timeoutRate || 0) > 0.02 ||
+              (metrics?.connectionPoolLoad || 0) > 0.95) && (
               <button
                 type="button"
                 onClick={() => {

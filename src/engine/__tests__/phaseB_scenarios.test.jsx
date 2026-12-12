@@ -5,6 +5,7 @@ import { SCENARIOS } from '../../constants/scenarios';
 import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta } from '../../constants/architectureSymbols';
 import { step, solveNetworkTopology } from '../simulation';
+import { buildAutoConnections } from '../graph';
 import {
   evaluateScenario,
   getScenarioStageView,
@@ -17,6 +18,7 @@ import { MISSIONS as INITIAL_MISSIONS } from '../../constants/levels';
 import { WeaponTray } from '../../components/arsenal/WeaponTray';
 import { CanvasGrid } from '../../components/battlefield/CanvasGrid';
 import { SiegeReportModal } from '../../components/modals/SiegeReportModal';
+import { MetricsPanel } from '../../components/observability/MetricsPanel';
 
 const BANNED_LOG_PATTERNS = [
   /->/i,
@@ -29,7 +31,13 @@ const BANNED_LOG_PATTERNS = [
   /\bswitch to\b/i,
   /\badd a\b/i,
   /\bmove the\b/i,
-  /\bconnect\b/i
+  /\bconnect\b/i,
+  /rejected malformed non-sql client handshake/i,
+  /\bnon-sql\b/i,
+  /\bmalformed\b/i,
+  /\bhandshake\b/i,
+  /\bunused\b/i,
+  /\bmisplaced\b/i
 ];
 
 describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
@@ -326,5 +334,185 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
     );
     expect(headerHtml).toContain('BUILD');
     expect(headerHtml).toContain('Launch Day: Small Shop');
+  });
+
+  it('caps latency at the caller timeout layer instead of reporting 34,009ms on overloaded starters', () => {
+    const stage2View = getScenarioStageView(launchDay, 1);
+    const obsStage2 = simulateObservabilityWindow({
+      mission: stage2View,
+      nodes: launchDay.initialNodes,
+      connections: launchDay.initialConnections,
+      ticks: 6,
+      seed: 42
+    });
+    expect(obsStage2.lastMetrics.latencyMs).toBeLessThanOrEqual(660);
+    expect(obsStage2.lastMetrics.nodeMetrics['srv-1'].p99Ms).toBeLessThanOrEqual(660);
+    expect(obsStage2.lastMetrics.nodeMetrics['db-1'].p99Ms).toBeLessThanOrEqual(2500);
+
+    // With maxRetries=0 and timeoutMs=220, observed compute latency stays <= 220ms request timeout
+    const noRetryStarter = launchDay.initialNodes.map(n =>
+      n.id === 'srv-1' ? { ...n, maxRetries: 0, timeoutMs: 220 } : n
+    );
+    const noRetryObs = simulateObservabilityWindow({
+      mission: stage2View,
+      nodes: noRetryStarter,
+      connections: launchDay.initialConnections,
+      ticks: 4,
+      seed: 42
+    });
+    expect(noRetryObs.lastMetrics.latencyMs).toBeLessThanOrEqual(220);
+    expect(noRetryObs.lastMetrics.nodeMetrics['srv-1'].p99Ms).toBeLessThanOrEqual(220);
+  });
+
+  it('Stage 4 DB slowdown degrades topologies passing Stages 1-3 via timeouts/retries/pool% until retries are tuned (Design A & B pass with Chrome 500ms preset)', async () => {
+    // Design A via UI Auto-Wire + exact TurretInspector 500ms preset vs starter 220ms retry config
+    const baseDesignANodes = [
+      { id: 'rp-1', type: 'REVERSE_PROXY', tier: 1, count: 1, x: 140, y: 185 },
+      {
+        id: 'srv-1',
+        type: 'SERVER',
+        tier: 2,
+        count: 2,
+        timeoutMs: 220,
+        maxRetries: 2,
+        backoffMode: 'NONE',
+        retryBudgetPct: 0,
+        circuitBreaker: false,
+        loadShedding: false,
+        idempotencyKey: true,
+        x: 340,
+        y: 185
+      },
+      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 520, y: 120 },
+      { id: 'mq-1', type: 'MESSAGE_QUEUE', tier: 1, count: 1, deliveryGuarantee: 'AT_LEAST_ONCE', x: 520, y: 270 },
+      { id: 'wrk-1', type: 'WORKER', tier: 1, count: 1, x: 700, y: 270 },
+      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, consistencyMode: 'STRONG', x: 880, y: 185 }
+    ];
+    const autoConnsA = buildAutoConnections(baseDesignANodes);
+
+    const untunedEval = await runSiegeEvaluation({
+      mission: launchDay,
+      nodes: baseDesignANodes,
+      connections: autoConnsA,
+      stepDelayMs: 0
+    });
+    expect(untunedEval.waveResults[0].passed).toBe(true);
+    expect(untunedEval.waveResults[1].passed).toBe(true);
+    expect(untunedEval.waveResults[2].passed).toBe(true);
+    expect(untunedEval.waveResults[3].passed).toBe(false);
+
+    // Stage 4 preview emits 504 timeouts + retry multiplier + retry metrics without naming the fix
+    const stage4View = getScenarioStageView(launchDay, 3);
+    const stage4PreviewMetrics = solveNetworkTopology({
+      nodes: baseDesignANodes,
+      connections: autoConnsA,
+      targetRps: stage4View.targetRps,
+      trafficProfile: stage4View.trafficProfile,
+      faults: stage4View.previewFaults
+    });
+    expect(stage4PreviewMetrics.timeoutRate).toBeGreaterThan(0.1);
+    expect(stage4PreviewMetrics.attemptMultiplier).toBeGreaterThan(1.2);
+
+    const stage4Obs = simulateObservabilityWindow({
+      mission: stage4View,
+      nodes: baseDesignANodes,
+      connections: autoConnsA,
+      ticks: 6,
+      seed: 42
+    });
+    expect(stage4Obs.logState.entries.some(e => e.code === 'upstream_timeout_504')).toBe(true);
+    expect(stage4Obs.logState.entries.some(e => e.code === 'retry_amplification')).toBe(true);
+    stage4Obs.logState.entries.forEach(entry => {
+      const line = `${entry.formatted} ${entry.message}`;
+      BANNED_LOG_PATTERNS.forEach(p => expect(line).not.toMatch(p));
+    });
+
+    const retryMetricsHtml = renderToStaticMarkup(
+      <MetricsPanel
+        nodes={baseDesignANodes}
+        metrics={stage4PreviewMetrics}
+        nodeHistory={stage4Obs.nodeHistory}
+        selectedNodeId="srv-1"
+      />
+    );
+    expect(retryMetricsHtml).toContain('data-retry-metrics="true"');
+    expect(retryMetricsHtml).toContain('504');
+    expect(retryMetricsHtml).toContain('Retry');
+
+    // Tuning with TurretInspector presets (500ms, 1x, Exponential, Circuit Breaker) passes Design A & Design B cleanly
+    const tunedDesignANodes = baseDesignANodes.map(n =>
+      n.id === 'srv-1'
+        ? { ...n, timeoutMs: 500, maxRetries: 1, backoffMode: 'EXPONENTIAL', circuitBreaker: true }
+        : n
+    );
+    const tunedDesignBNodes = [
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 1, count: 1 },
+      {
+        id: 'srv-1',
+        type: 'SERVER',
+        tier: 3,
+        count: 2,
+        timeoutMs: 500,
+        maxRetries: 1,
+        backoffMode: 'EXPONENTIAL',
+        circuitBreaker: true,
+        idempotencyKey: true
+      },
+      { id: 'shard-1', type: 'SHARD_DB', tier: 1, count: 1, consistencyMode: 'STRONG' }
+    ];
+    const autoConnsB = buildAutoConnections(tunedDesignBNodes);
+
+    const passA = await runSiegeEvaluation({
+      mission: launchDay,
+      nodes: tunedDesignANodes,
+      connections: autoConnsA,
+      stepDelayMs: 0
+    });
+    const passB = await runSiegeEvaluation({
+      mission: launchDay,
+      nodes: tunedDesignBNodes,
+      connections: autoConnsB,
+      stepDelayMs: 0
+    });
+    expect(passA.success).toBe(true);
+    expect(passA.waveResults.every(w => w.passed)).toBe(true);
+    expect(passB.success).toBe(true);
+    expect(passB.waveResults.every(w => w.passed)).toBe(true);
+  });
+
+  it('shows clear zero-traffic symptoms (0 req/s, Hit 0%) in per-node Metrics for dangling Cache after DB without spoiler words', () => {
+    const danglingNodes = [
+      { id: 'srv-1', type: 'SERVER', tier: 2, count: 2 },
+      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, consistencyMode: 'STRONG' },
+      { id: 'cache-1', type: 'CACHE', tier: 2, count: 1 }
+    ];
+    const danglingConns = [
+      { from: 'srv-1', to: 'db-1' },
+      { from: 'db-1', to: 'cache-1' }
+    ];
+    const obs = simulateObservabilityWindow({
+      mission: getScenarioStageView(launchDay, 1),
+      nodes: danglingNodes,
+      connections: danglingConns,
+      ticks: 4,
+      seed: 42
+    });
+    expect(obs.lastMetrics.nodeMetrics['cache-1'].rpsIn).toBe(0);
+    expect(obs.lastMetrics.nodeMetrics['cache-1'].cacheHitRate).toBe(0);
+
+    const overviewHtml = renderToStaticMarkup(
+      <MetricsPanel nodes={danglingNodes} metrics={obs.lastMetrics} nodeHistory={obs.nodeHistory} selectedNodeId={null} />
+    );
+    expect(overviewHtml).toContain('0 req/s');
+    expect(overviewHtml).toContain('Hit 0%');
+    expect(overviewHtml).not.toMatch(/\b(unused|misplaced|dangling)\b/i);
+
+    const cacheDetailHtml = renderToStaticMarkup(
+      <MetricsPanel nodes={danglingNodes} metrics={obs.lastMetrics} nodeHistory={obs.nodeHistory} selectedNodeId="cache-1" />
+    );
+    expect(cacheDetailHtml).toContain('data-zero-traffic-metrics="true"');
+    expect(cacheDetailHtml).toContain('Requests in: 0/s');
+    expect(cacheDetailHtml).toContain('Hit rate: 0%');
+    expect(cacheDetailHtml).not.toMatch(/\b(unused|misplaced|dangling)\b/i);
   });
 });

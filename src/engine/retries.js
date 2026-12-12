@@ -486,6 +486,19 @@ export function evaluateTimeoutAndRetries({
 
   const nextOverloadRatio = Math.max(0, totalAttempts / bottleneckCap - 0.92);
 
+  const callerDeadlineMs = policy.hasExplicitTimeout
+    ? Math.min(
+        2500,
+        Math.max(
+          50,
+          Math.round(
+            policy.timeoutMs *
+              (totalAttempts > admittedRps * 1.05 ? 1 + Math.max(0, Math.min(3, policy.maxRetries)) : 1)
+          )
+        )
+      )
+    : 2000;
+
   return {
     active: true,
     attemptMultiplier: Number(attemptMultiplier.toFixed(2)),
@@ -493,6 +506,7 @@ export function evaluateTimeoutAndRetries({
     effectiveDbRpsScale: overallLoadScale,
     timeoutMs: policy.timeoutMs,
     maxRetries: policy.maxRetries,
+    callerDeadlineMs,
     attemptLatencyMs,
     timeoutRate: Number(timeoutRate.toFixed(4)),
     attemptFailProb: Number(attemptFailProb.toFixed(4)),

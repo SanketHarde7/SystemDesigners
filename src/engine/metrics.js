@@ -95,7 +95,7 @@ export function computeLatencyMs({
     latencyMs = Math.max(4, Math.round(latencyMs * 0.85));
   }
 
-  return latencyMs;
+  return Math.min(2500, latencyMs);
 }
 
 export function computeErrorRate({
