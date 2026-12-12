@@ -27,55 +27,70 @@ export const CHAOS_ELIGIBLE_TYPES = new Set([
   'MESSAGE_QUEUE'
 ]);
 
-export function validateWiringRules(edges, nodeMap) {
-  const errors = [];
-  const seenMsg = new Set();
-  const pushUnique = msg => {
-    if (!seenMsg.has(msg)) {
-      seenMsg.add(msg);
-      errors.push(msg);
+export function validateWiringRules() {
+  // Phase A: Free wiring model accepts any directed wire; behaviour is derived from traffic routing.
+  return [];
+}
+
+function computeCycleData(reachableIds, outAdj) {
+  let indexCounter = 0;
+  const indices = {};
+  const lowlink = {};
+  const onStack = new Set();
+  const stack = [];
+  const sccIdByNode = {};
+  let sccCounter = 0;
+  const cycleNodeIds = new Set();
+
+  const sortedNodes = Array.from(reachableIds).sort();
+
+  const strongConnect = v => {
+    indices[v] = indexCounter;
+    lowlink[v] = indexCounter;
+    indexCounter += 1;
+    stack.push(v);
+    onStack.add(v);
+
+    const neighbors = (outAdj[v] || []).filter(w => reachableIds.has(w));
+    for (const w of neighbors) {
+      if (indices[w] === undefined) {
+        strongConnect(w);
+        lowlink[v] = Math.min(lowlink[v], lowlink[w]);
+      } else if (onStack.has(w)) {
+        lowlink[v] = Math.min(lowlink[v], indices[w]);
+      }
+    }
+
+    if (lowlink[v] === indices[v]) {
+      const comp = [];
+      let w;
+      do {
+        w = stack.pop();
+        onStack.delete(w);
+        sccIdByNode[w] = sccCounter;
+        comp.push(w);
+      } while (w !== v);
+      if (comp.length > 1) {
+        comp.forEach(id => cycleNodeIds.add(id));
+      }
+      sccCounter += 1;
     }
   };
 
-  edges.forEach(({ from, to }) => {
-    const src = nodeMap[from];
-    const dst = nodeMap[to];
-    if (!src || !dst) return;
-
-    const srcName = WEAPON_REGISTRY[src.type]?.name || src.type;
-    const dstName = WEAPON_REGISTRY[dst.type]?.name || dst.type;
-
-    const srcIsEdgeOrRoute = EDGE_TYPES.has(src.type) || ROUTING_TYPES.has(src.type);
-    const dstIsData =
-      STORAGE_TYPES.has(dst.type) ||
-      FAST_DATA_TYPES.has(dst.type) ||
-      dst.type === 'MESSAGE_QUEUE';
-
-    if (srcIsEdgeOrRoute && dstIsData && !(src.type === 'CDN' && dst.type === 'OBJECT_STORAGE')) {
-      pushUnique(
-        `Invalid Topology Wire: ${srcName} cannot talk directly to ${dstName} without a Compute layer (EC2 or Lambda) in between!`
-      );
-      return;
-    }
-
-    const isBackwards =
-      (STORAGE_TYPES.has(src.type) &&
-        (EDGE_TYPES.has(dst.type) || ROUTING_TYPES.has(dst.type) || COMPUTE_TYPES.has(dst.type))) ||
-      (FAST_DATA_TYPES.has(src.type) &&
-        (EDGE_TYPES.has(dst.type) || ROUTING_TYPES.has(dst.type) || COMPUTE_TYPES.has(dst.type))) ||
-      (COMPUTE_TYPES.has(src.type) &&
-        (EDGE_TYPES.has(dst.type) || dst.type === 'LOAD_BALANCER')) ||
-      (src.type === 'MESSAGE_QUEUE' &&
-        (EDGE_TYPES.has(dst.type) || ROUTING_TYPES.has(dst.type)));
-
-    if (isBackwards) {
-      pushUnique(
-        `Reverse Data Flow: ${srcName} is wired backwards into ${dstName}. Cut the wire and connect Left-to-Right.`
-      );
-    }
+  sortedNodes.forEach(id => {
+    if (indices[id] === undefined) strongConnect(id);
   });
 
-  return errors;
+  const cycleEdgeKeys = new Set();
+  sortedNodes.forEach(u => {
+    (outAdj[u] || []).forEach(v => {
+      if (reachableIds.has(v) && sccIdByNode[u] === sccIdByNode[v]) {
+        cycleEdgeKeys.add(`${u}->${v}`);
+      }
+    });
+  });
+
+  return { cycleNodeIds, cycleEdgeKeys, sccIdByNode };
 }
 
 export function buildGraphTopology(nodes, connections) {
@@ -195,12 +210,22 @@ export function buildGraphTopology(nodes, connections) {
     });
   }
 
+  const { cycleNodeIds, cycleEdgeKeys } = computeCycleData(reachableIds, outAdj);
+  const hasCycle = cycleNodeIds.size > 0;
+
+  const dagOutAdj = {};
+  reachableIds.forEach(id => {
+    dagOutAdj[id] = (outAdj[id] || []).filter(
+      v => reachableIds.has(v) && !cycleEdgeKeys.has(`${id}->${v}`)
+    );
+  });
+
   const isDownstreamOfQueue = new Set();
   const qMark = [];
   reachableIds.forEach(id => {
     if (nodeMap[id]?.type === 'MESSAGE_QUEUE') {
-      (outAdj[id] || []).forEach(nxt => {
-        if (reachableIds.has(nxt) && !isDownstreamOfQueue.has(nxt)) {
+      (dagOutAdj[id] || []).forEach(nxt => {
+        if (!isDownstreamOfQueue.has(nxt)) {
           isDownstreamOfQueue.add(nxt);
           qMark.push(nxt);
         }
@@ -209,8 +234,8 @@ export function buildGraphTopology(nodes, connections) {
   });
   while (qMark.length > 0) {
     const curr = qMark.shift();
-    (outAdj[curr] || []).forEach(nxt => {
-      if (reachableIds.has(nxt) && !isDownstreamOfQueue.has(nxt)) {
+    (dagOutAdj[curr] || []).forEach(nxt => {
+      if (!isDownstreamOfQueue.has(nxt)) {
         isDownstreamOfQueue.add(nxt);
         qMark.push(nxt);
       }
@@ -222,8 +247,8 @@ export function buildGraphTopology(nodes, connections) {
     subInDegree[id] = 0;
   });
   reachableIds.forEach(u => {
-    outAdj[u].forEach(v => {
-      if (reachableIds.has(v)) subInDegree[v] += 1;
+    dagOutAdj[u].forEach(v => {
+      subInDegree[v] += 1;
     });
   });
 
@@ -252,8 +277,7 @@ export function buildGraphTopology(nodes, connections) {
     if (inTopo.has(u)) continue;
     inTopo.add(u);
     topoOrder.push(u);
-    outAdj[u].forEach(v => {
-      if (!reachableIds.has(v)) return;
+    dagOutAdj[u].forEach(v => {
       subInDegree[v] -= 1;
       if (subInDegree[v] <= 0 && !inTopo.has(v)) {
         readyNodes.push(v);
@@ -261,12 +285,25 @@ export function buildGraphTopology(nodes, connections) {
     });
   }
 
-  const hasCycle = topoOrder.length < reachableIds.size;
-  if (hasCycle) {
-    reachableIds.forEach(id => {
-      if (!inTopo.has(id)) topoOrder.push(id);
+  reachableIds.forEach(id => {
+    if (!inTopo.has(id)) topoOrder.push(id);
+  });
+
+  // Track which nodes genuinely sit behind a non-cyclic path through Routing (LB/GW) or Compute (Server/Lambda)
+  const hasUpstreamRouting = new Set();
+  const hasUpstreamCompute = new Set();
+  topoOrder.forEach(u => {
+    const uType = nodeMap[u]?.type;
+    const passRouting = hasUpstreamRouting.has(u) || ROUTING_TYPES.has(uType);
+    const passCompute = hasUpstreamCompute.has(u) || COMPUTE_TYPES.has(uType);
+    if (!passRouting && !passCompute) return;
+    // Storage terminates requests (does not act as upstream client into downstream hops)
+    if (STORAGE_TYPES.has(uType)) return;
+    (dagOutAdj[u] || []).forEach(v => {
+      if (passRouting) hasUpstreamRouting.add(v);
+      if (passCompute) hasUpstreamCompute.add(v);
     });
-  }
+  });
 
   const canReachTypes = (startId, targetTypeSet, excludedTypeSet = null) => {
     const q = [startId];
@@ -276,7 +313,7 @@ export function buildGraphTopology(nodes, connections) {
       const currType = nodeMap[curr]?.type;
       if (curr !== startId && excludedTypeSet?.has(currType)) continue;
       if (targetTypeSet.has(currType)) return true;
-      for (const nxt of outAdj[curr] || []) {
+      for (const nxt of dagOutAdj[curr] || []) {
         const nxtType = nodeMap[nxt]?.type;
         if (excludedTypeSet?.has(nxtType)) continue;
         if (!seen.has(nxt)) {
@@ -291,6 +328,7 @@ export function buildGraphTopology(nodes, connections) {
   return {
     nodeMap,
     outAdj,
+    dagOutAdj,
     inAdj,
     validEdges,
     components,
@@ -299,6 +337,10 @@ export function buildGraphTopology(nodes, connections) {
     primarySet,
     ingressRoots,
     reachableIds,
+    cycleNodeIds,
+    cycleEdgeKeys,
+    hasUpstreamRouting,
+    hasUpstreamCompute,
     topoOrder,
     hasCycle,
     canReachTypes

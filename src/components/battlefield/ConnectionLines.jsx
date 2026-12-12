@@ -8,23 +8,65 @@ function formatCompactRps(val) {
   return `${Math.round(val)}/s`;
 }
 
+function sampleCubicPoint(x1, y1, c1x, c1y, c2x, c2y, x2, y2, t) {
+  const mt = 1 - t;
+  const x = mt * mt * mt * x1 + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * x2;
+  const y = mt * mt * mt * y1 + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * y2;
+  return { x, y };
+}
+
+function pointHitsAnyBox(x, y, boxes = [], padX = 10, padY = 14) {
+  return boxes.some(
+    b => x >= b.x1 - padX && x <= b.x2 + padX && y >= b.y1 - padY && y <= b.y2 + padY
+  );
+}
+
 /**
  * Computes a clean cubic Bezier curve between two ports,
- * including adaptive arcing if the target is dragged to the left of the source.
+ * including adaptive arching if the target is dragged to the left or another node card lies in between.
  */
-function buildBezierWire(x1, y1, x2, y2) {
+function buildBezierWire(x1, y1, x2, y2, obstacleBoxes = []) {
   const dxRaw = x2 - x1;
   if (dxRaw >= 20) {
     const dx = Math.min(200, Math.max(45, dxRaw * 0.45));
     const c1x = x1 + dx;
-    const c1y = y1;
     const c2x = x2 - dx;
-    const c2y = y2;
-    return {
-      d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
-      midX: 0.125 * x1 + 0.375 * c1x + 0.375 * c2x + 0.125 * x2,
-      midY: 0.125 * y1 + 0.375 * c1y + 0.375 * c2y + 0.125 * y2
+
+    const tryCurve = offsetY => {
+      const c1y = y1 + offsetY;
+      const c2y = y2 + offsetY;
+      const mid = sampleCubicPoint(x1, y1, c1x, c1y, c2x, c2y, x2, y2, 0.5);
+      return {
+        d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
+        c1y,
+        c2y,
+        midX: mid.x,
+        midY: mid.y
+      };
     };
+
+    const hitsObstacle = cand => {
+      if (!obstacleBoxes || obstacleBoxes.length === 0) return false;
+      for (const t of [0.22, 0.36, 0.5, 0.64, 0.78]) {
+        const pt = sampleCubicPoint(x1, y1, c1x, cand.c1y, c2x, cand.c2y, x2, y2, t);
+        if (pointHitsAnyBox(pt.x, pt.y, obstacleBoxes, 8, 12)) return true;
+      }
+      return false;
+    };
+
+    const straight = tryCurve(0);
+    if (!hitsObstacle(straight)) {
+      return { d: straight.d, midX: straight.midX, midY: straight.midY };
+    }
+
+    for (const offsetY of [145, -165, 225, -245]) {
+      const detour = tryCurve(offsetY);
+      if (!hitsObstacle(detour)) {
+        return { d: detour.d, midX: detour.midX, midY: detour.midY };
+      }
+    }
+    const fallback = tryCurve(145);
+    return { d: fallback.d, midX: fallback.midX, midY: fallback.midY };
   }
 
   // Adaptive loop-around when target is placed to the left or vertically aligned
@@ -35,10 +77,11 @@ function buildBezierWire(x1, y1, x2, y2) {
   const c1y = y1 + arcOffset;
   const c2x = x2 - horiz;
   const c2y = y2 + arcOffset;
+  const mid = sampleCubicPoint(x1, y1, c1x, c1y, c2x, c2y, x2, y2, 0.5);
   return {
     d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
-    midX: 0.125 * x1 + 0.375 * c1x + 0.375 * c2x + 0.125 * x2,
-    midY: 0.125 * y1 + 0.375 * c1y + 0.375 * c2y + 0.125 * y2
+    midX: mid.x,
+    midY: mid.y
   };
 }
 
@@ -61,8 +104,10 @@ export function ConnectionLines({
   });
 
   const nodesWithIncoming = new Set(connections.map(c => c.to));
-  let entryNodes = nodes.filter(n => !nodesWithIncoming.has(n.id));
-  if (entryNodes.length === 0 && nodes.length > 0) {
+  let entryNodes = Array.isArray(metrics?.ingressRoots)
+    ? metrics.ingressRoots.map(id => nodeMap[id]).filter(Boolean)
+    : nodes.filter(n => !nodesWithIncoming.has(n.id));
+  if (entryNodes.length === 0 && nodes.length > 0 && !metrics?.ingressRoots) {
     entryNodes = [nodes[0]];
   }
 
@@ -116,11 +161,30 @@ export function ConnectionLines({
       circuitBreakerBlocked: Boolean(edgeData?.circuitBreakerBlocked)
     };
 
-    if (target.type === 'CACHE' || target.type === 'SEARCH_ENGINE') {
-      const cacheRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.read || 0.7));
+    if (edgeData?.kind === 'SYNC_QUEUE') {
       return {
         ...commonMeta,
-        label: `${formatCompactRps(cacheRps)} · ${Math.round(hitRate * 100)}% hit`,
+        label: `${formatCompactRps(Math.round(edgeData.rps))} sync`,
+        color: '#D97706',
+        markerId: 'arrow-amber'
+      };
+    }
+
+    if (edgeData?.kind === 'CACHE_BYPASS') {
+      return {
+        ...commonMeta,
+        label: `${formatCompactRps(Math.round(edgeData.rps))} bypass`,
+        color: '#D97706',
+        markerId: 'arrow-amber'
+      };
+    }
+
+    if (target.type === 'CACHE' || target.type === 'SEARCH_ENGINE') {
+      const cacheRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.read || 0.7));
+      const targetHit = metrics?.nodeStatus?.[target.id]?.cacheHitRate ?? hitRate;
+      return {
+        ...commonMeta,
+        label: `${formatCompactRps(cacheRps)} · ${Math.round(targetHit * 100)}% hit`,
         color: '#D97706',
         markerId: 'arrow-amber'
       };
@@ -365,8 +429,10 @@ export function ConnectionLines({
           const hasBots = (trafficProfile?.bot || 0) > 0;
           const strokeColor = hasBots ? '#E11D48' : '#2563EB';
           const marker = hasBots ? 'url(#arrow-rose)' : 'url(#arrow-blue)';
+          const entryIngress =
+            metrics?.nodeStatus?.[target.id]?.userIngressRps ?? metrics?.netIncomingRps ?? 0;
           const entryTelemetry = {
-            rps: metrics?.netIncomingRps || 0,
+            rps: entryIngress,
             failedRps: metrics?.failedRps || 0,
             attemptMultiplier: 1,
             shedRps: target.type === 'SERVER' || target.type === 'LAMBDA' ? metrics?.shedRps || 0 : 0,
@@ -411,7 +477,10 @@ export function ConnectionLines({
           const x2 = target.x - 5;
           const y2 = target.y + PORT_CENTER_Y;
 
-          const { d, midX, midY } = buildBezierWire(x1, y1, x2, y2);
+          const obstacleBoxes = nodes
+            .filter(n => n.id !== source.id && n.id !== target.id)
+            .map(n => ({ x1: n.x, y1: n.y, x2: n.x + NODE_WIDTH, y2: n.y + 116 }));
+          const { d, midX, midY } = buildBezierWire(x1, y1, x2, y2, obstacleBoxes);
           const telemetry = getLinkTelemetry(source, target);
           const pillWidth = Math.max(52, telemetry.label.length * 5.8 + 12);
           const { labelX, labelY } = showLabels ? pickLabelPos(midX, midY, pillWidth) : { labelX: midX, labelY: midY - 21 };

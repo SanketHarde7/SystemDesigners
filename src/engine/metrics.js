@@ -22,13 +22,13 @@ export function evaluateChaosSpof({
   if (ROUTING_TYPES.has(victim.type) && routingNodes.length === 1 && (victim.count || 1) === 1) {
     chaosSpofFailed = true;
     configErrors.push(
-      `Single Point of Failure (SPOF): Your single 1x ${WEAPON_REGISTRY[victim.type].name} was terminated by Chaos Monkey! Scale Routing to 2x replicas.`
+      `Availability Fault: single 1x ${WEAPON_REGISTRY[victim.type].name} instance became unreachable during zone outage.`
     );
   }
   if (victim.type === 'SERVER' && computeNodes.length === 1 && (victim.count || 1) === 1) {
     chaosSpofFailed = true;
     configErrors.push(
-      'Single Point of Failure (SPOF): Your single 1x EC2 Server was terminated by Chaos Monkey! Scale Compute to 2x+ replicas.'
+      'Availability Fault: single 1x compute instance became unreachable during zone outage.'
     );
   }
   if (
@@ -40,7 +40,7 @@ export function evaluateChaosSpof({
   ) {
     chaosSpofFailed = true;
     configErrors.push(
-      'Single Point of Failure (SPOF): Single-AZ SQL Database had no Multi-AZ standby during Chaos Monkey! Upgrade DB to Tier 3 (Multi-AZ) or add a standby replica.'
+      'Availability Fault: single-zone primary database lost availability during zone outage.'
     );
   }
   if (
@@ -51,7 +51,7 @@ export function evaluateChaosSpof({
   ) {
     chaosSpofFailed = true;
     configErrors.push(
-      'Single Point of Failure (SPOF): Standalone Tier-1 Redis Cache crashed during Chaos Monkey! Upgrade to Tier 2 (Redis Sentinel HA) or 2x replicas.'
+      'Availability Fault: standalone cache node lost availability during zone outage.'
     );
   }
 
@@ -140,25 +140,36 @@ export function buildNodeStatusMap({
   chaosSpofFailed,
   nodeQueueMetrics,
   nodeFlow,
+  nodeMetrics = {},
   retryOutcome = null,
-  errorRate = 0
+  errorRate = 0,
+  userIngressByNode = {}
 }) {
   const computeCount = nodes.filter((n) => reachableIds.has(n.id) && COMPUTE_TYPES.has(n.type)).length || 1;
   const nodeStatus = {};
   nodes.forEach(node => {
     const isReachable = reachableIds.has(node.id);
+    const nm = nodeMetrics[node.id];
     if (!isReachable) {
       nodeStatus[node.id] = {
         loadRatio: 0,
         isOverloaded: false,
         isDead: false,
         isUnconnected: true,
-        incomingRps: 0
+        incomingRps: 0,
+        rpsIn: 0,
+        rpsOut: 0,
+        errorRate: 0,
+        p50Ms: 0,
+        p95Ms: 0,
+        p99Ms: 0,
+        cacheHitRate: 0,
+        userIngressRps: 0
       };
       return;
     }
 
-    const loadRatio = perNodeLoadRatio[node.id] ?? 0.35;
+    const loadRatio = perNodeLoadRatio[node.id] ?? 0;
     const isAffectedByChaos =
       chaosVictimId === node.id && (node.count || 1) === 1 && (node.tier || 1) < 3;
 
@@ -170,7 +181,7 @@ export function buildNodeStatusMap({
       ? getNodeCapacity(node.type, node.tier || 1, node.count || 1)
       : null;
     const nodeMaxConns = cap?.maxConnections || 0;
-    const poolLoad = isCompute
+    const poolLoad = isCompute && incomingRps > 0
       ? retryOutcome?.active
         ? retryOutcome.connectionPoolLoad || 0
         : nodeMaxConns > 0
@@ -182,12 +193,25 @@ export function buildNodeStatusMap({
       : 0;
 
     nodeStatus[node.id] = {
-      loadRatio: Math.max(0, Number(loadRatio.toFixed(4))),
-      isOverloaded: loadRatio > 1.05 || (qMeta ? qMeta.droppedWrites > 0 : false),
+      loadRatio: incomingRps > 0 ? Math.max(0, Number(loadRatio.toFixed(4))) : 0,
+      isOverloaded:
+        incomingRps > 0 && (loadRatio > 1.05 || (qMeta ? qMeta.droppedWrites > 0 : false)),
       isDead: isAffectedByChaos && (loadRatio > 1.1 || chaosSpofFailed),
       isUnconnected: false,
       incomingRps,
-      errorRate: Number((errorRate || 0).toFixed(4)),
+      rpsIn: incomingRps,
+      rpsOut: nm?.rpsOut ?? incomingRps,
+      errorRate: nm ? nm.errorRate : incomingRps > 0 ? Number((errorRate || 0).toFixed(4)) : 0,
+      p50Ms: nm?.p50Ms ?? 0,
+      p95Ms: nm?.p95Ms ?? 0,
+      p99Ms: nm?.p99Ms ?? 0,
+      cpuPct: nm?.cpuPct ?? Math.round(loadRatio * 100),
+      poolPct: nm?.poolPct ?? Math.round(poolLoad * 100),
+      queueDepth: nm?.queueDepth ?? (qMeta ? Math.round(qMeta.backlog) : 0),
+      cacheHitRate: nm?.cacheHitRate ?? 0,
+      replicaSkewPct: nm?.replicaSkewPct ?? 0,
+      instanceLoadsPct: nm?.instanceLoadsPct ?? [],
+      userIngressRps: Math.round(userIngressByNode[node.id] || 0),
       ...(isCompute
         ? {
             maxConnections: nodeMaxConns,
@@ -207,8 +231,8 @@ export function buildNodeStatusMap({
         : {}),
       ...(isStorage
         ? {
-            isTankOverflowing: loadRatio > 1.0,
-            overflowAmount: Math.max(0, Number((loadRatio - 1.0).toFixed(2)))
+            isTankOverflowing: incomingRps > 0 && loadRatio > 1.0,
+            overflowAmount: incomingRps > 0 ? Math.max(0, Number((loadRatio - 1.0).toFixed(2))) : 0
           }
         : {}),
       ...(qMeta

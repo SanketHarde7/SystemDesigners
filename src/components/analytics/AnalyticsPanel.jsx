@@ -8,7 +8,9 @@ import {
   KeyRound,
   CheckCircle2,
   AlertTriangle,
-  Sliders
+  Sliders,
+  Activity,
+  Terminal
 } from 'lucide-react';
 import { COMPONENT_SYMBOLS, ARCHITECTURE_STAGES } from '../../constants/architectureSymbols';
 
@@ -31,7 +33,8 @@ export function AnalyticsPanel({
   metrics,
   selectedNodeId,
   onOpenInspector,
-  onClose
+  onClose,
+  onChangeDrawerTab = null
 }) {
   const [chartTab, setChartTab] = useState('load');
   const [apiKeyInput, setApiKeyInput] = useState(() => {
@@ -104,7 +107,7 @@ export function AnalyticsPanel({
       <div className="p-3.5 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
         <div>
           <h2 className="text-sm font-bold text-slate-900">System Analytics</h2>
-          <div className="text-[11px] text-slate-600">Teaching model · approximate telemetry</div>
+          <div className="text-[11px] text-slate-600">Teaching model (not a benchmark)</div>
         </div>
         <div className="flex items-center gap-1.5">
           {selectedNodeId && (
@@ -128,6 +131,36 @@ export function AnalyticsPanel({
           </button>
         </div>
       </div>
+
+      {onChangeDrawerTab && (
+        <div className="px-3.5 pt-2.5 bg-[#ECEAE3]">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/90 text-[11px]">
+            {[
+              { id: 'metrics', label: 'Metrics', icon: Activity },
+              { id: 'logs', label: 'Logs', icon: Terminal },
+              { id: 'analytics', label: 'Overview', icon: BarChart3 }
+            ].map(tab => {
+              const Icon = tab.icon;
+              const active = tab.id === 'analytics';
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => onChangeDrawerTab(tab.id)}
+                  className={`py-1.5 rounded-lg font-bold flex items-center justify-center gap-1 transition-all ${
+                    active
+                      ? 'bg-[#FAF8F4] text-blue-700 shadow-sm border border-slate-300'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="w-3 h-3" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="px-3.5 pt-2.5 pb-2 border-b border-slate-300 bg-[#ECEAE3]">
         <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-200/90 text-[11px]">
@@ -250,8 +283,8 @@ export function AnalyticsPanel({
                 </div>
                 <p className="text-[11px] opacity-90 leading-relaxed">
                   {peakStage.pct > 100
-                    ? `This stage cannot keep up with incoming traffic. Upgrade its hardware size, add replicas, or place a Cache/Queue ahead of it.`
-                    : `System has healthy headroom right now. Remember Wave 2 stress tests push load 1.35× higher!`}
+                    ? `This stage is saturated above capacity. Open Metrics & Logs and click nodes to investigate bottlenecks.`
+                    : `Headroom is healthy at current traffic. Remember stress waves can push demand higher!`}
                 </p>
               </div>
             )}

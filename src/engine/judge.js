@@ -666,11 +666,6 @@ export async function runSiegeEvaluation({
         `Sustained Queue Overload (${step.name}): Queue backlog grew from ${outcome.startBacklog.toLocaleString()} to ${outcome.endBacklog.toLocaleString()} without draining.`
       );
     }
-    if (outcome.unconnectedCount > 0) {
-      collectedErrors.add(
-        `${outcome.unconnectedCount} deployed component(s) are UNWIRED! Connect them into the graph or delete unused nodes.`
-      );
-    }
 
     waveResults.push({
       wave: step.wave,
@@ -851,7 +846,7 @@ export async function runSiegeEvaluation({
   const diagnostics = [];
   if (budgetFailed) {
     diagnostics.push(
-      '[FAIL] Budget Exceeded: Total hardware cost exceeded the mission budget. Try using caching, queues, or lower-tier horizontal replicas.'
+      '[FAIL] Budget Exceeded: Total hardware cost exceeded the mission budget.'
     );
   }
   if (powerFailed) {
@@ -865,13 +860,13 @@ export async function runSiegeEvaluation({
   if (waveResults.some(w => (isIncident ? (w.endServerLoad ?? w.serverLoad) : w.serverLoad) > 1.1)) {
     const peakSrv = Math.max(...waveResults.map(w => Math.round((isIncident ? (w.endServerLoad ?? w.serverLoad) : w.serverLoad) * 100)));
     diagnostics.push(
-      `[FAIL] Compute Bottleneck (Peak ${peakSrv}% CPU): Upgrade Server tier (e.g., Tier 2/3), scale out replicas, add Serverless Lambda, or offload traffic via CDN/WAF/Cache.`
+      `[FAIL] Compute Saturation (Peak ${peakSrv}% CPU): compute demand exceeded active capacity; inspect node metrics and logs.`
     );
   }
   if (waveResults.some(w => (isIncident ? (w.endDbLoad ?? w.dbLoad) : w.dbLoad) > 1.15)) {
     const peakDb = Math.max(...waveResults.map(w => Math.round((isIncident ? (w.endDbLoad ?? w.dbLoad) : w.dbLoad) * 100)));
     diagnostics.push(
-      `[FAIL] Storage I/O Bottleneck (${isIncident ? 'Post-Fault' : 'Peak'} ${peakDb}% DB Load): ${isIncident ? 'Retry amplification kept DB saturated after lag cleared! Limit retries (Retry Budget / Circuit Breaker / Exp+Jitter Backoff / Load Shedding) or scale storage.' : 'Upgrade SQL Database tier for more Primary write capacity, add Redis Cache for reads, add a Message Queue for write bursts, or shard writes with Sharded NoSQL.'}`
+      `[FAIL] Storage Saturation (${isIncident ? 'Post-Fault' : 'Peak'} ${peakDb}% DB Load): storage queries exceeded capacity; inspect node metrics and logs.`
     );
   }
   if (allPassed) {

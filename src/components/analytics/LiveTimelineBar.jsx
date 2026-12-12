@@ -134,6 +134,7 @@ function MiniTimelineChart({
 export function LiveTimelineBar({
   liveSession,
   mission,
+  metrics = null,
   onToggleRun,
   onStepOnce,
   onToggleSpeed,
@@ -157,15 +158,18 @@ export function LiveTimelineBar({
   }, [liveSession.isRunning, liveSession.history.length, liveSession.simTimeSec]);
 
   const history = liveSession.history || [];
+  const fallbackMetrics = liveSession.lastMetrics || metrics;
   const latest = history[history.length - 1] || {
     rps: mission?.targetRps || 0,
-    latencyMs: liveSession.lastMetrics?.latencyMs ?? 0,
-    hasBrokenPath: Boolean(liveSession.lastMetrics?.hasBrokenPath),
-    errorRate: liveSession.lastMetrics?.errorRate ?? 0,
-    queueBacklog: 0,
-    bufferCapacity: 0,
-    droppedWrites: 0,
-    connectionPoolLoad: liveSession.lastMetrics?.connectionPoolLoad ?? 0,
+    goodput: fallbackMetrics?.goodput ?? (mission?.targetRps || 0),
+    latencyMs: fallbackMetrics?.latencyMs ?? 0,
+    hasBrokenPath: Boolean(fallbackMetrics?.hasBrokenPath),
+    errorRate: fallbackMetrics?.errorRate ?? 0,
+    attemptMultiplier: fallbackMetrics?.attemptMultiplier ?? 1,
+    queueBacklog: fallbackMetrics?.queueBacklogPeak ?? 0,
+    bufferCapacity: fallbackMetrics?.totalQueueBufferCapacity ?? 0,
+    droppedWrites: fallbackMetrics?.droppedWrites ?? 0,
+    connectionPoolLoad: fallbackMetrics?.connectionPoolLoad ?? 0,
     spikeActive: false
   };
 

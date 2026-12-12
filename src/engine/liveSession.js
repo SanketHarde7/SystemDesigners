@@ -1,12 +1,14 @@
 import { step } from './simulation';
 import { createInitialRetryState } from './retries';
+import { createInitialLogState, advanceLogState } from './observability';
 
 export const MAX_LIVE_HISTORY_POINTS = 60;
 
-export function createLiveSession(mission = null) {
+export function createLiveSession(mission = null, seed = 42) {
   return {
     isRunning: false,
     speed: 1,
+    seed,
     simTimeSec: 0,
     spikeRemainingSec: 0,
     spikeMult: mission?.burstMult ?? 1.85,
@@ -20,7 +22,9 @@ export function createLiveSession(mission = null) {
       retryState: createInitialRetryState()
     },
     lastMetrics: null,
-    history: []
+    history: [],
+    nodeHistory: {},
+    logState: createInitialLogState(seed, 10)
   };
 }
 
@@ -124,6 +128,41 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
 
   const nextHistory = [...session.history, point].slice(-MAX_LIVE_HISTORY_POINTS);
 
+  const prevNodeHistory = session.nodeHistory || {};
+  const nextNodeHistory = {};
+  const nodeMetricsMap = metrics.nodeMetrics || {};
+  (nodes || []).forEach(n => {
+    const nm = nodeMetricsMap[n.id];
+    const entry = nm
+      ? { t: nextTimeSec, ...nm }
+      : {
+          t: nextTimeSec,
+          nodeId: n.id,
+          service: n.type.toLowerCase(),
+          rpsIn: 0,
+          rpsOut: 0,
+          errorRate: 0,
+          p50Ms: 0,
+          p95Ms: 0,
+          p99Ms: 0,
+          cpuPct: 0,
+          poolPct: 0,
+          queueDepth: 0,
+          cacheHitRate: 0
+        };
+    nextNodeHistory[n.id] = [...(prevNodeHistory[n.id] || []), entry].slice(-MAX_LIVE_HISTORY_POINTS);
+  });
+
+  const nextLogState = advanceLogState(
+    session.logState || createInitialLogState(session.seed ?? 42, 10),
+    {
+      metrics,
+      nodes,
+      simTimeSec: nextTimeSec,
+      faults: effectiveFaults
+    }
+  );
+
   return {
     session: {
       ...session,
@@ -132,9 +171,35 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
       slowdownRemainingSec: nextSlowdownRemaining,
       simState: nextSimState,
       lastMetrics: metrics,
-      history: nextHistory
+      history: nextHistory,
+      nodeHistory: nextNodeHistory,
+      logState: nextLogState
     },
     metrics,
     point
+  };
+}
+
+/**
+ * Deterministically runs `ticks` 1-second simulation steps on the current topology to produce
+ * initial log aggregation (`xN in last 10s`) and per-node metric time-series.
+ */
+export function simulateObservabilityWindow({
+  mission,
+  nodes = [],
+  connections = [],
+  ticks = 8,
+  seed = 42,
+  faultOverride = null
+}) {
+  let sess = createLiveSession(mission, seed);
+  for (let i = 0; i < Math.max(1, ticks); i++) {
+    sess = stepLiveSession(sess, { mission, nodes, connections, faultOverride }, 1).session;
+  }
+  return {
+    session: sess,
+    logState: sess.logState,
+    nodeHistory: sess.nodeHistory,
+    lastMetrics: sess.lastMetrics
   };
 }

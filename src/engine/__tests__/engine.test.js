@@ -84,8 +84,8 @@ describe('Architecture Simulation Engine & Judge', () => {
     });
   });
 
-  describe('Issue 2: Queues Carry Writes Only (No Sync Reads via Queue)', () => {
-    it('rejects Server -> Queue -> Database under read traffic with Broken Data Path', () => {
+  describe('Issue 2 & Phase A: Free Directed Queue Routing vs Synchronous Paths', () => {
+    it('allows Server -> Queue -> Database under read traffic and degrades via synchronous queue wait latency', () => {
       const res = solveNetworkTopology({
         nodes: [
           { id: 'srv-1', type: 'SERVER', tier: 3, count: 2, stateful: false },
@@ -101,9 +101,10 @@ describe('Architecture Simulation Engine & Judge', () => {
       });
 
       expect(res.hasSPOF).toBe(true);
-      expect(res.latencyMs).toBe(999);
-      expect(res.edgeTraffic['srv-1->q-1']).toBeUndefined();
-      expect(res.configErrors.some(e => e.includes('Broken Data Path'))).toBe(true);
+      expect(res.latencyMs).toBeGreaterThanOrEqual(450);
+      expect(res.edgeTraffic['srv-1->q-1'].rps).toBe(3000);
+      expect(res.edgeTraffic['q-1->db-1'].rps).toBe(3000);
+      expect(res.configErrors).toEqual([]);
     });
 
     it('supports Server -> Cache -> Database synchronous read-through path', () => {

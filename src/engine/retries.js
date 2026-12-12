@@ -445,12 +445,12 @@ export function evaluateTimeoutAndRetries({
   const configErrors = [];
   if (poolExhaustedPersistent) {
     configErrors.push(
-      `Server Connection Pool Exhausted (${Math.round(inFlight).toLocaleString()}/${Math.round(effMaxConn).toLocaleString()} concurrent connections active): Long request waits saturated worker sockets (in-flight = rps × latency). Add Server capacity/Cache, lower timeout safely, or shed load.`
+      `Server Connection Pool Exhausted (${Math.round(inFlight).toLocaleString()}/${Math.round(effMaxConn).toLocaleString()} concurrent connections active): long request waits saturated active worker sockets.`
     );
   }
   if (duplicateCharges > 0 && (requiresStrongConsistency || hasWrites)) {
     configErrors.push(
-      `Duplicate Payment Charges: ${duplicateCharges.toLocaleString()}/s duplicate writes committed while retrying timed-out requests without an Idempotency Key! Enable Idempotency Key on Compute or Database.`
+      `Duplicate Payment Charges: ${duplicateCharges.toLocaleString()}/s duplicate mutations committed across timed-out attempts.`
     );
   }
 

@@ -40,6 +40,7 @@ export function CanvasGrid({
   onDeleteNode,
   onAutoWire,
   activeAlerts = [],
+  onOpenObservability,
   fitTrigger = 0,
   viewportCenterRef,
   onOpenIncidentConsole,
@@ -614,16 +615,18 @@ export function CanvasGrid({
               </button>
             )}
 
-            {activeAlerts.length > 0 && (
+            {(activeAlerts.length > 0 || (metrics?.errorRate || 0) > 0.01 || metrics?.hasSPOF || (metrics?.latencyMs || 0) > 180) && (
               <button
                 type="button"
-                onClick={() => setShowAlerts(v => !v)}
+                onClick={() => {
+                  if (onOpenObservability) onOpenObservability('logs');
+                  else setShowAlerts(v => !v);
+                }}
+                data-degraded-pill="true"
                 className="px-2 py-0.5 rounded-md bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-800 text-[11px] font-bold flex items-center gap-1 transition-colors"
               >
                 <AlertTriangle className="w-3 h-3 text-rose-600" />
-                <span>
-                  {activeAlerts.length} Issue{activeAlerts.length > 1 ? 's' : ''}
-                </span>
+                <span>Degraded · Inspect Logs</span>
               </button>
             )}
           </div>
@@ -720,7 +723,7 @@ export function CanvasGrid({
             </div>
           )}
 
-          {showAlerts && activeAlerts.length > 0 && (
+          {showAlerts && !onOpenObservability && activeAlerts.length > 0 && (
             <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-rose-600 shadow-[0_4px_0_#FDA4AF] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wide">

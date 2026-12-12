@@ -4,8 +4,8 @@ import {
   COMPUTE_TYPES,
   STORAGE_TYPES,
   QUEUE_TYPE_SET,
+  FAST_DATA_TYPES,
   CHAOS_ELIGIBLE_TYPES,
-  validateWiringRules,
   buildGraphTopology
 } from './graph';
 import {
@@ -18,6 +18,7 @@ import { computeStorageCapacities, finalizeStorageMetrics } from './storage';
 import { computeQueueBatchAllocation, stepQueueNode } from './queue';
 import { evaluateChaosSpof, computeLatencyMs, computeErrorRate, buildNodeStatusMap } from './metrics';
 import { extractRetryPolicy, evaluateTimeoutAndRetries } from './retries';
+import { buildNodeMetricsSnapshot } from './observability';
 
 /**
  * Pure discrete-time simulation step.
@@ -53,46 +54,25 @@ export function step(state = null, inputs = {}, dt = 1) {
   const {
     nodeMap,
     outAdj,
-    validEdges,
+    dagOutAdj,
     isolatedNodes,
     wiredGroups,
     ingressRoots,
     reachableIds,
+    cycleNodeIds,
+    cycleEdgeKeys,
+    hasUpstreamRouting,
+    hasUpstreamCompute,
     topoOrder,
     hasCycle,
     canReachTypes
   } = graph;
-
-  if (isolatedNodes.length > 0) {
-    spofWarnings.push(
-      `${isolatedNodes.length} component(s) are UNWIRED! Drag a wire from Right Dot → Left Dot (or click Auto-Wire) so traffic can flow.`
-    );
-  }
-
-  if (wiredGroups.length > 1) {
-    configErrors.push(
-      `Disconnected Architecture: Found ${wiredGroups.length} isolated component groups with no network path between them. Traffic from the entry layer cannot reach other islands!`
-    );
-  }
 
   const connectedButUnreachable = nodes.filter(
     n =>
       !reachableIds.has(n.id) &&
       (outAdj[n.id].length > 0 || graph.inAdj[n.id].length > 0)
   );
-  if (connectedButUnreachable.length > 0 && wiredGroups.length <= 1) {
-    configErrors.push(
-      `Unreachable Component(s): ${connectedButUnreachable.length} wired node(s) have no incoming directed path from your Internet entry point.`
-    );
-  }
-
-  if (hasCycle) {
-    configErrors.push(
-      'Routing Loop Detected: Directed wires contain a cycle. Remove circular backward wires so requests flow forward.'
-    );
-  }
-
-  validateWiringRules(validEdges, nodeMap).forEach(err => configErrors.push(err));
 
   const activeNodes = nodes.filter(n => reachableIds.has(n.id));
   const byType = {};
@@ -153,6 +133,8 @@ export function step(state = null, inputs = {}, dt = 1) {
   const totalWrite = incomingRps * (profile.write ?? 0.3);
 
   const nodeFlow = {};
+  const nodeOutFlow = {};
+  const userIngressByNode = {};
   nodes.forEach(n => {
     nodeFlow[n.id] = {
       read: 0,
@@ -161,12 +143,15 @@ export function step(state = null, inputs = {}, dt = 1) {
       bot: 0,
       edgeStaticRead: 0,
       workerWrite: 0,
+      computedIn: 0,
+      uncomputedIn: 0,
       totalIn: 0
     };
+    nodeOutFlow[n.id] = 0;
   });
 
   const edgeTraffic = {};
-  const addEdgeFlow = (from, to, flowObj, kind = 'HTTP') => {
+  const addEdgeFlow = (from, to, flowObj, kind = 'HTTP', isComputed = false) => {
     const key = `${from}->${to}`;
     const rps =
       (flowObj.read || 0) +
@@ -183,6 +168,7 @@ export function step(state = null, inputs = {}, dt = 1) {
     edgeTraffic[key].staticRps += flowObj.static || 0;
     edgeTraffic[key].botRps += flowObj.bot || 0;
     edgeTraffic[key].kind = kind;
+    nodeOutFlow[from] = (nodeOutFlow[from] || 0) + rps;
 
     const target = nodeFlow[to];
     if (target) {
@@ -192,32 +178,63 @@ export function step(state = null, inputs = {}, dt = 1) {
       target.bot += flowObj.bot || 0;
       target.edgeStaticRead += flowObj.edgeStaticRead || 0;
       target.workerWrite += flowObj.workerWrite || 0;
+      if (isComputed) target.computedIn += rps;
+      else target.uncomputedIn += rps;
     }
   };
 
   const cdnRoots = ingressRoots.filter(id => nodeMap[id].type === 'CDN');
   const fwRoots = ingressRoots.filter(id => nodeMap[id].type === 'FIREWALL');
+  const unevenComputeMap = {};
+  const sessionBrokenNodes = new Set();
+  const cacheOomNodes = new Set();
+  const writeBackRiskNodes = new Set();
+  const cacheMissNoOrigin = new Set();
+  const cacheHitByNode = {};
+  const uncomputedProxyByNode = {};
+  const uncomputedStorageByNode = {};
+  const cycleDropByNode = {};
+  const syncQueueWaitByNode = {};
 
   if (cdnRoots.length > 0 && fwRoots.length > 0) {
     const edgeReadPortion = totalRead * 0.3;
     const dynamicReadPortion = totalRead - edgeReadPortion;
     cdnRoots.forEach(id => {
-      nodeFlow[id].static += totalStatic / cdnRoots.length;
-      nodeFlow[id].read += edgeReadPortion / cdnRoots.length;
-      nodeFlow[id].edgeStaticRead += edgeReadPortion / cdnRoots.length;
+      const staticAdd = totalStatic / cdnRoots.length;
+      const readAdd = edgeReadPortion / cdnRoots.length;
+      nodeFlow[id].static += staticAdd;
+      nodeFlow[id].read += readAdd;
+      nodeFlow[id].edgeStaticRead += readAdd;
+      nodeFlow[id].uncomputedIn += staticAdd + readAdd;
+      userIngressByNode[id] = (userIngressByNode[id] || 0) + staticAdd + readAdd;
     });
     fwRoots.forEach(id => {
-      nodeFlow[id].read += dynamicReadPortion / fwRoots.length;
-      nodeFlow[id].write += totalWrite / fwRoots.length;
-      nodeFlow[id].bot += totalBot / fwRoots.length;
+      const readAdd = dynamicReadPortion / fwRoots.length;
+      const writeAdd = totalWrite / fwRoots.length;
+      const botAdd = totalBot / fwRoots.length;
+      nodeFlow[id].read += readAdd;
+      nodeFlow[id].write += writeAdd;
+      nodeFlow[id].bot += botAdd;
+      nodeFlow[id].uncomputedIn += readAdd + writeAdd + botAdd;
+      userIngressByNode[id] = (userIngressByNode[id] || 0) + readAdd + writeAdd + botAdd;
     });
   } else if (ingressRoots.length > 0) {
-    const share = 1 / ingressRoots.length;
-    ingressRoots.forEach(id => {
+    const allComputeRoots =
+      ingressRoots.length > 1 && ingressRoots.every(id => COMPUTE_TYPES.has(nodeMap[id].type));
+    const orderedRoots = [...ingressRoots].sort();
+    const rawWeights = allComputeRoots
+      ? orderedRoots.map((_, i) => Math.pow(0.28, i))
+      : orderedRoots.map(() => 1);
+    const weightSum = rawWeights.reduce((a, b) => a + b, 0) || 1;
+    orderedRoots.forEach((id, idx) => {
+      const share = rawWeights[idx] / weightSum;
+      const addTot = (totalRead + totalWrite + totalStatic + totalBot) * share;
       nodeFlow[id].read += totalRead * share;
       nodeFlow[id].write += totalWrite * share;
       nodeFlow[id].static += totalStatic * share;
       nodeFlow[id].bot += totalBot * share;
+      nodeFlow[id].uncomputedIn += addTot;
+      userIngressByNode[id] = (userIngressByNode[id] || 0) + addTot;
     });
   }
 
@@ -239,6 +256,10 @@ export function step(state = null, inputs = {}, dt = 1) {
   let maxQueueIngestRatio = 0;
   let anySustainedQueueOverload = false;
   let maxEventualConsistencyLatencySave = 0;
+  let uncomputedStorageHits = 0;
+  let totalSyncQueueWaitMs = 0;
+  let syncProxyHopMs = 0;
+  let cycleDropRps = 0;
 
   const perNodeLoadRatio = {};
   const nextQueueDepths = {};
@@ -286,22 +307,34 @@ export function step(state = null, inputs = {}, dt = 1) {
     flow.totalIn = totalIn;
     const tierData = getTierData(node);
     const count = node.count || 1;
-    const outTargets = (outAdj[id] || []).filter(t => reachableIds.has(t));
+    const outTargets = dagOutAdj[id] || [];
+    const nodeIsComputed = flow.computedIn > 0 && flow.computedIn >= flow.uncomputedIn;
+
+    if (cycleNodeIds.has(id) && totalIn > 0) {
+      const hasCyclicOut = (outAdj[id] || []).some(
+        t => reachableIds.has(t) && cycleEdgeKeys.has(`${id}->${t}`)
+      );
+      if (hasCyclicOut) {
+        cycleDropByNode[id] = totalIn;
+        cycleDropRps += totalIn;
+      }
+    }
 
     if (node.type === 'CDN') {
       const cap = getEffectiveCapacity(node, sameLayerCounts.CDN, chaosVictimId).rpsCap;
       perNodeLoadRatio[id] = cap > 0 ? totalIn / cap : 1.0;
 
-      const offloadRate = tierData.staticOffload || 0.75;
+      const isBehindCompute = hasUpstreamCompute.has(id);
+      const offloadRate = isBehindCompute ? 0.1 : tierData.staticOffload || 0.75;
       const offStatic = flow.static * offloadRate;
       const remStatic = flow.static - offStatic;
 
       let offRead = 0;
-      if (flow.edgeStaticRead > 0) {
+      if (!isBehindCompute && flow.edgeStaticRead > 0) {
         const directEdgeOffload = Math.min(flow.read, flow.edgeStaticRead) * offloadRate;
         const leftoverRead = Math.max(0, flow.read - flow.edgeStaticRead) * (offloadRate * 0.3);
         offRead = directEdgeOffload + leftoverRead;
-      } else {
+      } else if (!isBehindCompute) {
         offRead = flow.read * (offloadRate * 0.3);
       }
       const remRead = flow.read - offRead;
@@ -318,7 +351,7 @@ export function step(state = null, inputs = {}, dt = 1) {
           chaosVictimId,
           false
         );
-        splits.forEach(s => addEdgeFlow(id, s.id, { static: remStatic * s.share }, 'ORIGIN'));
+        splits.forEach(s => addEdgeFlow(id, s.id, { static: remStatic * s.share }, 'ORIGIN', nodeIsComputed));
       }
 
       const staticLeftForMain = originObjTargets.length > 0 ? 0 : remStatic;
@@ -330,19 +363,19 @@ export function step(state = null, inputs = {}, dt = 1) {
           chaosVictimId,
           true
         );
-        splits.forEach(s =>
-          addEdgeFlow(
-            id,
-            s.id,
-            {
-              read: remRead * s.share,
-              write: flow.write * s.share,
-              static: staticLeftForMain * s.share,
-              bot: flow.bot * s.share
-            },
-            'HTTP'
-          )
-        );
+        splits.forEach(s => {
+          const sent = {
+            read: remRead * s.share,
+            write: flow.write * s.share,
+            static: staticLeftForMain * s.share,
+            bot: flow.bot * s.share
+          };
+          addEdgeFlow(id, s.id, sent, 'HTTP', nodeIsComputed);
+          const sentTotal = sent.read + sent.write + sent.static + sent.bot;
+          if (!nodeIsComputed && STORAGE_TYPES.has(nodeMap[s.id].type)) {
+            uncomputedProxyByNode[id] = (uncomputedProxyByNode[id] || 0) + sentTotal;
+          }
+        });
       } else {
         netIncomingRps += remRead + flow.write + staticLeftForMain + flow.bot;
       }
@@ -362,19 +395,19 @@ export function step(state = null, inputs = {}, dt = 1) {
 
       if (outTargets.length > 0) {
         const splits = splitAcrossTargets(outTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
-        splits.forEach(s =>
-          addEdgeFlow(
-            id,
-            s.id,
-            {
-              read: remRead * s.share,
-              write: flow.write * s.share,
-              static: flow.static * s.share,
-              bot: remBot * s.share
-            },
-            'CLEAN'
-          )
-        );
+        splits.forEach(s => {
+          const sent = {
+            read: remRead * s.share,
+            write: flow.write * s.share,
+            static: flow.static * s.share,
+            bot: remBot * s.share
+          };
+          addEdgeFlow(id, s.id, sent, 'CLEAN', nodeIsComputed);
+          const sentTotal = sent.read + sent.write + sent.static + sent.bot;
+          if (!nodeIsComputed && STORAGE_TYPES.has(nodeMap[s.id].type)) {
+            uncomputedProxyByNode[id] = (uncomputedProxyByNode[id] || 0) + sentTotal;
+          }
+        });
       } else {
         netIncomingRps += remRead + flow.write + flow.static + remBot;
       }
@@ -388,28 +421,33 @@ export function step(state = null, inputs = {}, dt = 1) {
       peakLbLoad = Math.max(peakLbLoad, ratio);
       routingTrafficTotal += totalIn;
 
-      const validForward = outTargets.filter(t => !STORAGE_TYPES.has(nodeMap[t].type));
+      // Free routing forwards across ALL directed outgoing wires (no storage exclusion)
       const useCapWeight = (node.routingAlgo || 'LEAST_CONN') === 'LEAST_CONN';
       const splits = splitAcrossTargets(
-        validForward,
+        outTargets,
         nodeMap,
         sameLayerCounts,
         chaosVictimId,
         useCapWeight
       );
-      splits.forEach(s =>
-        addEdgeFlow(
-          id,
-          s.id,
-          {
-            read: flow.read * s.share,
-            write: flow.write * s.share,
-            static: flow.static * s.share,
-            bot: flow.bot * s.share
-          },
-          'HTTP'
-        )
-      );
+      if (hasUpstreamCompute.has(id) && totalIn > 0) {
+        syncProxyHopMs = Math.max(syncProxyHopMs, 25);
+      }
+      splits.forEach(s => {
+        const targetType = nodeMap[s.id]?.type;
+        const edgeKind = STORAGE_TYPES.has(targetType) ? 'DIRECT_DB' : 'HTTP';
+        const sent = {
+          read: flow.read * s.share,
+          write: flow.write * s.share,
+          static: flow.static * s.share,
+          bot: flow.bot * s.share
+        };
+        addEdgeFlow(id, s.id, sent, edgeKind, nodeIsComputed);
+        const sentTotal = sent.read + sent.write + sent.static + sent.bot;
+        if (!nodeIsComputed && STORAGE_TYPES.has(targetType)) {
+          uncomputedProxyByNode[id] = (uncomputedProxyByNode[id] || 0) + sentTotal;
+        }
+      });
       continue;
     }
 
@@ -435,7 +473,7 @@ export function step(state = null, inputs = {}, dt = 1) {
         objOffloadedHere = flow.static * bestObjOffload;
         staticOffloaded += objOffloadedHere;
         const splits = splitAcrossTargets(objTargets, nodeMap, sameLayerCounts, chaosVictimId, false);
-        splits.forEach(s => addEdgeFlow(id, s.id, { static: flow.static * s.share }, 'STATIC'));
+        splits.forEach(s => addEdgeFlow(id, s.id, { static: flow.static * s.share }, 'STATIC', true));
       }
 
       let localCacheHit = 0;
@@ -451,9 +489,7 @@ export function step(state = null, inputs = {}, dt = 1) {
 
           if (eviction === 'NO_EVICTION' && incomingRps >= 3000) {
             effectiveHit = 0.25;
-            configErrors.push(
-              'Redis Cache OOM Error: Eviction Policy is set to "NO_EVICTION"! RAM filled up and new keys are rejected. Switch to LRU or LFU.'
-            );
+            cacheOomNodes.add(cid);
           } else if (eviction === 'LFU') {
             effectiveHit = Math.min(0.98, effectiveHit + 0.03);
           }
@@ -461,20 +497,19 @@ export function step(state = null, inputs = {}, dt = 1) {
           if (strategy === 'WRITE_BACK') {
             localWriteAmp = 0.65;
             if (requiresStrongConsistency) {
-              configErrors.push(
-                'Data Loss Risk: Write-Back Cache buffers financial writes in volatile RAM! Switch Cache Strategy to Cache-Aside or Write-Through.'
-              );
+              writeBackRiskNodes.add(cid);
             }
           } else if (strategy === 'WRITE_THROUGH') {
             localWriteAmp = 1.08;
             effectiveHit = Math.min(0.98, effectiveHit + 0.04);
           }
 
+          cacheHitByNode[cid] = Math.max(cacheHitByNode[cid] || 0, effectiveHit);
           localCacheHit = 1 - (1 - localCacheHit) * (1 - effectiveHit);
         });
 
         const cSplits = splitAcrossTargets(cacheTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
-        cSplits.forEach(s => addEdgeFlow(id, s.id, { read: flow.read * s.share }, 'CACHE'));
+        cSplits.forEach(s => addEdgeFlow(id, s.id, { read: flow.read * s.share }, 'CACHE', true));
       }
 
       if (flow.read > 0) {
@@ -486,9 +521,7 @@ export function step(state = null, inputs = {}, dt = 1) {
       if (node.stateful && count > 1) {
         if (!hasIpHash) {
           statefulPenalty = 0.65;
-          configErrors.push(
-            'Session Broken: EC2 Cluster is STATEFUL with multiple replicas, but Load Balancer is not using IP-Hash! Switch EC2 to Stateless (recommended) or LB to IP-Hash.'
-          );
+          sessionBrokenNodes.add(id);
         } else {
           statefulPenalty = 0.85;
         }
@@ -496,15 +529,16 @@ export function step(state = null, inputs = {}, dt = 1) {
 
       const baseCap = getEffectiveCapacity(node, sameLayerCounts[node.type], chaosVictimId).rpsCap;
       let effCap = baseCap * statefulPenalty;
-      if (routingNodes.length > 0) {
+      const isLoadBalanced = hasUpstreamRouting.has(id);
+      if (isLoadBalanced) {
         effCap *= lbEfficiencyMult;
       } else if (count > 1 || computeNodes.length > 1) {
-        effCap *= 0.88;
+        effCap *= count > 1 ? 0.68 : 0.85;
       }
       if (localCacheHit > 0) {
         effCap *= 1 + localCacheHit * 0.25;
       }
-      if (queueTargets.length > 0) {
+      if (queueTargets.length > 0 && flow.write > 0) {
         effCap *= 1.15;
       }
 
@@ -515,11 +549,40 @@ export function step(state = null, inputs = {}, dt = 1) {
       perNodeLoadRatio[id] = ratio;
       peakServerLoad = Math.max(peakServerLoad, ratio);
 
+      // Track uneven load across compute instances when not fronted by an upstream Load Balancer
+      if (!isLoadBalanced && (count > 1 || computeNodes.length > 1) && totalIn > 0) {
+        if (count > 1) {
+          const hotRatio = ratio / 0.68;
+          const coldRatio = ratio * 0.36;
+          const instanceLoadsPct = Array.from({ length: count }, (_, rIdx) =>
+            Math.round((rIdx === 0 ? hotRatio : coldRatio) * 100)
+          );
+          const maxInstancePct = Math.max(...instanceLoadsPct);
+          const minInstancePct = Math.min(...instanceLoadsPct);
+          unevenComputeMap[id] = {
+            skewPct: maxInstancePct - minInstancePct,
+            maxInstancePct,
+            minInstancePct,
+            instanceLoadsPct
+          };
+        } else if (computeNodes.length > 1) {
+          unevenComputeMap[id] = {
+            skewPct: 45,
+            maxInstancePct: Math.round(ratio * 100),
+            minInstancePct: Math.round(ratio * 55),
+            instanceLoadsPct: [Math.round(ratio * 100)]
+          };
+        }
+      }
+
       const readMisses = flow.read * (1 - localCacheHit);
       const amplifiedWrites = flow.write * localWriteAmp + flow.workerWrite;
       const cachesWithDbPath = cacheTargets.filter(cid =>
-        (outAdj[cid] || []).some(t => STORAGE_TYPES.has(nodeMap[t].type))
+        (dagOutAdj[cid] || []).some(t => STORAGE_TYPES.has(nodeMap[t].type))
       );
+
+      // Routing behind Compute: also handle compute forwarding to downstream Routing (LB placed after Server!)
+      const downstreamRouters = outTargets.filter(t => ROUTING_TYPES.has(nodeMap[t].type));
 
       if (queueTargets.length > 0) {
         if (flow.write * localWriteAmp > 0) {
@@ -531,21 +594,21 @@ export function step(state = null, inputs = {}, dt = 1) {
             true
           );
           qSplits.forEach(s =>
-            addEdgeFlow(id, s.id, { write: flow.write * localWriteAmp * s.share }, 'ASYNC')
+            addEdgeFlow(id, s.id, { write: flow.write * localWriteAmp * s.share }, 'ASYNC', true)
           );
         }
 
         if (flow.workerWrite > 0 && dbTargets.length > 0) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
-            addEdgeFlow(id, s.id, { write: flow.workerWrite * s.share }, 'DB')
+            addEdgeFlow(id, s.id, { write: flow.workerWrite * s.share }, 'DB', true)
           );
         }
       } else if (dbTargets.length > 0) {
         if (amplifiedWrites > 0) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
-            addEdgeFlow(id, s.id, { write: amplifiedWrites * s.share }, 'DB')
+            addEdgeFlow(id, s.id, { write: amplifiedWrites * s.share }, 'DB', true)
           );
         }
       } else if (downstreamCompute.length > 0) {
@@ -557,7 +620,18 @@ export function step(state = null, inputs = {}, dt = 1) {
           true
         );
         mSplits.forEach(s =>
-          addEdgeFlow(id, s.id, { write: amplifiedWrites * s.share }, 'RPC')
+          addEdgeFlow(id, s.id, { write: amplifiedWrites * s.share }, 'RPC', true)
+        );
+      } else if (downstreamRouters.length > 0 && amplifiedWrites > 0) {
+        const rSplits = splitAcrossTargets(
+          downstreamRouters,
+          nodeMap,
+          sameLayerCounts,
+          chaosVictimId,
+          true
+        );
+        rSplits.forEach(s =>
+          addEdgeFlow(id, s.id, { write: amplifiedWrites * s.share }, 'HTTP', true)
         );
       }
 
@@ -569,7 +643,7 @@ export function step(state = null, inputs = {}, dt = 1) {
         if (dbTargets.length > 0) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
-            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'DB_READ')
+            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'DB_READ', true)
           );
         } else if (cachesWithDbPath.length > 0) {
           cachesWithDbPath.forEach(cid => {
@@ -585,16 +659,41 @@ export function step(state = null, inputs = {}, dt = 1) {
             true
           );
           rSplits.forEach(s =>
-            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'RPC')
+            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'RPC', true)
+          );
+        } else if (queueTargets.length > 0 && canReachTypes(id, STORAGE_TYPES)) {
+          // Queue placed directly on synchronous read path -> forwards reads cleanly at high blocking latency cost!
+          const qSplits = splitAcrossTargets(
+            queueTargets,
+            nodeMap,
+            sameLayerCounts,
+            chaosVictimId,
+            true
+          );
+          qSplits.forEach(s =>
+            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'SYNC_QUEUE', true)
+          );
+        } else if (downstreamRouters.length > 0) {
+          const rSplits = splitAcrossTargets(
+            downstreamRouters,
+            nodeMap,
+            sameLayerCounts,
+            chaosVictimId,
+            true
+          );
+          rSplits.forEach(s =>
+            addEdgeFlow(id, s.id, { read: readMisses * s.share }, 'HTTP', true)
           );
         } else {
           anyComputeMissingStorage = true;
+          cacheTargets.forEach(cid => cacheMissNoOrigin.add(cid));
         }
       } else if (
         amplifiedWrites > 0 &&
         queueTargets.length === 0 &&
         dbTargets.length === 0 &&
-        downstreamCompute.length === 0
+        downstreamCompute.length === 0 &&
+        downstreamRouters.length === 0
       ) {
         anyComputeMissingStorage = true;
       }
@@ -611,13 +710,34 @@ export function step(state = null, inputs = {}, dt = 1) {
 
     if (node.type === 'CACHE' || node.type === 'SEARCH_ENGINE') {
       const cap = getEffectiveCapacity(node, sameLayerCounts[node.type], chaosVictimId).rpsCap;
-      perNodeLoadRatio[id] = cap > 0 ? flow.read / cap : 1.0;
+      perNodeLoadRatio[id] = cap > 0 ? totalIn / cap : 1.0;
+
+      if (!hasUpstreamCompute.has(id) && totalIn > 0) {
+        // Cache placed before Compute or directly from Edge/LB: cannot answer application reads -> 0% hit rate
+        cacheHitByNode[id] = 0;
+        const splits = splitAcrossTargets(outTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
+        splits.forEach(s => {
+          const targetType = nodeMap[s.id]?.type;
+          const sent = {
+            read: flow.read * s.share,
+            write: flow.write * s.share,
+            static: flow.static * s.share,
+            bot: flow.bot * s.share
+          };
+          addEdgeFlow(id, s.id, sent, 'CACHE_BYPASS', false);
+          if (STORAGE_TYPES.has(targetType)) {
+            uncomputedProxyByNode[id] =
+              (uncomputedProxyByNode[id] || 0) + sent.read + sent.write + sent.static + sent.bot;
+          }
+        });
+        continue;
+      }
 
       const dbTargets = outTargets.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
       if (dbTargets.length > 0 && (flow.forwardReadMiss || 0) > 0) {
         const splits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
         splits.forEach(s =>
-          addEdgeFlow(id, s.id, { read: flow.forwardReadMiss * s.share }, 'CACHE_MISS')
+          addEdgeFlow(id, s.id, { read: flow.forwardReadMiss * s.share }, 'CACHE_MISS', true)
         );
       }
       continue;
@@ -630,6 +750,48 @@ export function step(state = null, inputs = {}, dt = 1) {
     }
 
     if (node.type === 'MESSAGE_QUEUE') {
+      const hasComputeAhead = hasUpstreamCompute.has(id);
+      const syncIn = flow.read + flow.static + flow.bot + (!hasComputeAhead ? flow.write : 0);
+
+      if (syncIn > 0) {
+        // Queue placed on a path requiring an immediate synchronous answer adds wait latency rather than offloading!
+        const baseQCap = getEffectiveCapacity(node, sameLayerCounts.MESSAGE_QUEUE, chaosVictimId).rpsCap || 5000;
+        const qWait = Math.round(420 + 180 * Math.min(3, totalIn / Math.max(1, baseQCap)));
+        totalSyncQueueWaitMs = Math.max(totalSyncQueueWaitMs, qWait);
+        syncQueueWaitByNode[id] = qWait;
+        (graph.inAdj[id] || []).forEach(srcId => {
+          if (COMPUTE_TYPES.has(nodeMap[srcId]?.type)) {
+            syncQueueWaitByNode[srcId] = Math.max(syncQueueWaitByNode[srcId] || 0, qWait);
+          }
+        });
+
+        const forwardTargets = outTargets.filter(
+          t => STORAGE_TYPES.has(nodeMap[t].type) || COMPUTE_TYPES.has(nodeMap[t].type)
+        );
+        const effTargets = forwardTargets.length > 0 ? forwardTargets : outTargets;
+        if (effTargets.length > 0) {
+          const splits = splitAcrossTargets(effTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
+          splits.forEach(s => {
+            addEdgeFlow(
+              id,
+              s.id,
+              {
+                read: flow.read * s.share,
+                write: (!hasComputeAhead ? flow.write : 0) * s.share,
+                static: flow.static * s.share,
+                bot: flow.bot * s.share
+              },
+              'SYNC_QUEUE',
+              hasComputeAhead
+            );
+          });
+        }
+        if (flow.write === 0 || !hasComputeAhead) {
+          perNodeLoadRatio[id] = baseQCap > 0 ? totalIn / baseQCap : 1.0;
+          continue;
+        }
+      }
+
       writeBufferActive = true;
       if (!precomputedQueuePlan[id]) {
         deductDirectSyncWritesBeforeQueues();
@@ -643,7 +805,7 @@ export function step(state = null, inputs = {}, dt = 1) {
           batchQueues,
           nodeMap,
           nodeFlow,
-          outAdj,
+          outAdj: dagOutAdj,
           reachableIds,
           sameLayerCounts,
           chaosVictimId,
@@ -686,7 +848,7 @@ export function step(state = null, inputs = {}, dt = 1) {
           true
         );
         wSplits.forEach(s =>
-          addEdgeFlow(id, s.id, { workerWrite: qRes.drainedRate * s.share }, 'CONSUME')
+          addEdgeFlow(id, s.id, { workerWrite: qRes.drainedRate * s.share }, 'CONSUME', true)
         );
       } else if (directDbTargets.length > 0) {
         const dSplits = splitAcrossTargets(
@@ -697,7 +859,7 @@ export function step(state = null, inputs = {}, dt = 1) {
           true
         );
         dSplits.forEach(s =>
-          addEdgeFlow(id, s.id, { write: qRes.drainedRate * s.share }, 'DB')
+          addEdgeFlow(id, s.id, { write: qRes.drainedRate * s.share }, 'DB', true)
         );
       }
       continue;
@@ -709,6 +871,10 @@ export function step(state = null, inputs = {}, dt = 1) {
       dbArrivals[id] = { read: incomingReads, write: incomingWrites };
       readsToDatabase += incomingReads;
       writesToDatabase += incomingWrites;
+      if (flow.uncomputedIn > 0) {
+        uncomputedStorageHits += flow.uncomputedIn;
+        uncomputedStorageByNode[id] = (uncomputedStorageByNode[id] || 0) + flow.uncomputedIn;
+      }
       if ((node.consistencyMode || 'STRONG') === 'EVENTUAL') {
         maxEventualConsistencyLatencySave = 4;
       }
@@ -726,21 +892,6 @@ export function step(state = null, inputs = {}, dt = 1) {
     shardWriteCapacity,
     perNodeLoadRatio
   });
-
-  if (computeNodes.length === 0) {
-    configErrors.push(
-      'No Reachable Compute: Traffic from your entry point never reaches an EC2 Server or Serverless Lambda.'
-    );
-  }
-  if (storageNodes.length === 0) {
-    configErrors.push(
-      'No Reachable Storage: Requests cannot reach a Database or Sharded DB along your wired path.'
-    );
-  } else if (anyComputeMissingStorage) {
-    configErrors.push(
-      'Broken Data Path: Compute node has no synchronous route for read misses (queues carry writes only) or writes to reach persistent Storage.'
-    );
-  }
 
   const cacheHitRate =
     totalReadIntoCacheOrCompute > 0
@@ -813,7 +964,7 @@ export function step(state = null, inputs = {}, dt = 1) {
         perNodeLoadRatio[n.id] *= dbScale;
       }
     });
-    const RETRY_SCALED_EDGE_KINDS = new Set(['DB', 'DB_READ', 'CACHE', 'CACHE_MISS', 'RPC']);
+    const RETRY_SCALED_EDGE_KINDS = new Set(['DB', 'DB_READ', 'CACHE', 'CACHE_MISS', 'RPC', 'SYNC_QUEUE']);
     const admittedRatio =
       netIncomingRps > 0
         ? Math.max(
@@ -881,35 +1032,50 @@ export function step(state = null, inputs = {}, dt = 1) {
     isolatedNodes.length > 0 ||
     connectedButUnreachable.length > 0 ||
     wiredGroups.length > 1 ||
+    hasCycle ||
     anyComputeMissingStorage ||
+    uncomputedStorageHits > 0 ||
+    totalSyncQueueWaitMs > 0 ||
+    sessionBrokenNodes.size > 0 ||
+    cacheOomNodes.size > 0 ||
+    writeBackRiskNodes.size > 0 ||
     anyQueueIngestOverload ||
     anySustainedQueueOverload ||
     totalDroppedWrites > 0 ||
     chaosSpofFailed ||
     configErrors.length > 0;
 
-  const baseLatencyMs = computeLatencyMs({
-    serverLoad,
-    dbLoad,
-    maxQueueIngestRatio,
-    cacheHitRate,
-    hasStaticHandlers: staticHandlers.length > 0,
-    hasCompute: computeNodes.length > 0,
-    hasStorage: storageNodes.length > 0,
-    anyComputeMissingStorage,
-    eventualLatencySave: maxEventualConsistencyLatencySave
-  });
+  const baseLatencyMs =
+    computeLatencyMs({
+      serverLoad,
+      dbLoad,
+      maxQueueIngestRatio,
+      cacheHitRate,
+      hasStaticHandlers: staticHandlers.length > 0,
+      hasCompute: computeNodes.length > 0,
+      hasStorage: storageNodes.length > 0,
+      anyComputeMissingStorage,
+      eventualLatencySave: maxEventualConsistencyLatencySave
+    }) +
+    totalSyncQueueWaitMs +
+    syncProxyHopMs;
 
-  const latencyMs =
-    !computeNodes.length || !storageNodes.length || anyComputeMissingStorage
-      ? 999
-      : retryOutcome.circuitBreakerState === 'OPEN'
-        ? 8
-        : retryOutcome.active
-          ? Math.max(baseLatencyMs, retryOutcome.attemptLatencyMs)
-          : baseLatencyMs;
+  const hasBrokenPath =
+    computeNodes.length === 0 ||
+    storageNodes.length === 0 ||
+    anyComputeMissingStorage ||
+    uncomputedStorageHits >= Math.max(1, targetRps * 0.99) ||
+    cycleDropRps >= Math.max(1, targetRps * 0.99);
 
-  const baseErrorRate = computeErrorRate({
+  const latencyMs = hasBrokenPath
+    ? 999
+    : retryOutcome.circuitBreakerState === 'OPEN'
+      ? 8
+      : retryOutcome.active
+        ? Math.max(baseLatencyMs, retryOutcome.attemptLatencyMs + totalSyncQueueWaitMs)
+        : baseLatencyMs;
+
+  let baseErrorRate = computeErrorRate({
     targetRps,
     serverLoad,
     dbLoad,
@@ -922,9 +1088,54 @@ export function step(state = null, inputs = {}, dt = 1) {
     hasCycle
   });
 
+  if (uncomputedStorageHits > 0 && targetRps > 0) {
+    baseErrorRate = Math.max(baseErrorRate, Math.min(1, uncomputedStorageHits / targetRps));
+  }
+  if (sessionBrokenNodes.size > 0) {
+    baseErrorRate = Math.max(baseErrorRate, 0.25);
+  }
+  if (totalSyncQueueWaitMs >= 300) {
+    baseErrorRate = Math.max(baseErrorRate, 0.28);
+  }
+
   const errorRate = retryOutcome.active
     ? Math.max(baseErrorRate, 1 - retryOutcome.successRate)
     : baseErrorRate;
+
+  const observabilitySignals = {
+    nodeQueueMetrics,
+    dbArrivals,
+    unevenComputeMap,
+    uncomputedProxyByNode,
+    uncomputedStorageByNode,
+    cycleDropByNode,
+    syncQueueWaitByNode,
+    sessionBrokenNodes,
+    cacheOomNodes,
+    writeBackRiskNodes,
+    cacheMissNoOrigin,
+    chaosAffectedId: chaosVictimId
+  };
+
+  const nodeMetrics = buildNodeMetricsSnapshot({
+    nodes,
+    reachableIds,
+    nodeFlow,
+    nodeOutFlow,
+    perNodeLoadRatio,
+    nodeQueueMetrics,
+    cacheHitByNode,
+    cacheMissNoOrigin,
+    unevenComputeMap,
+    uncomputedByNode: { ...uncomputedProxyByNode, ...uncomputedStorageByNode },
+    syncQueueWaitByNode,
+    cycleDropByNode,
+    chaosVictimId,
+    replicationLagMs,
+    faults: inputs.faults,
+    retryOutcome,
+    systemLatencyMs: latencyMs
+  });
 
   const nodeStatus = buildNodeStatusMap({
     nodes,
@@ -934,8 +1145,10 @@ export function step(state = null, inputs = {}, dt = 1) {
     chaosSpofFailed,
     nodeQueueMetrics,
     nodeFlow,
+    nodeMetrics,
     retryOutcome,
-    errorRate
+    errorRate,
+    userIngressByNode
   });
 
   if (computeNodes.length === 0 && routingTrafficTotal > 0) {
@@ -955,7 +1168,6 @@ export function step(state = null, inputs = {}, dt = 1) {
     retryState: retryOutcome.nextRetryState
   };
 
-  const hasBrokenPath = computeNodes.length === 0 || storageNodes.length === 0 || anyComputeMissingStorage;
   const successRate = hasBrokenPath
     ? 0
     : Number((1 - errorRate).toFixed(4));
@@ -970,9 +1182,15 @@ export function step(state = null, inputs = {}, dt = 1) {
       totalPower,
       hasSPOF,
       hasBrokenPath,
+      hasCycle,
+      uncomputedStorageHits,
+      syncQueueWaitMs: totalSyncQueueWaitMs,
       spofWarnings,
       configErrors,
       unconnectedCount: isolatedNodes.length + connectedButUnreachable.length,
+      ingressRoots,
+      readsToDatabase: Math.round(readsToDatabase),
+      writesToDatabase: Math.round(writesToDatabase),
       serverLoad,
       dbLoad,
       lbLoad,
@@ -1008,6 +1226,8 @@ export function step(state = null, inputs = {}, dt = 1) {
       writeBufferActive,
       netIncomingRps,
       nodeStatus,
+      nodeMetrics,
+      observabilitySignals,
       edgeTraffic,
       queueAlerts,
       queueBacklogPeak: Math.round(queueBacklogPeak),

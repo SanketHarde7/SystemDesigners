@@ -22,7 +22,8 @@ import {
   Check,
   BarChart3,
   LayoutGrid,
-  Pencil
+  Pencil,
+  Terminal
 } from 'lucide-react';
 
 export function Header({
@@ -39,6 +40,8 @@ export function Header({
   siegeProgress,
   isAnalyticsOpen,
   onToggleAnalytics,
+  observabilityTab = null,
+  onOpenObservabilityTab = null,
   onTidyLayout,
   onRunTest,
   onAutoWire,
@@ -290,7 +293,7 @@ export function Header({
 
         <div
           className="h-9 px-3 rounded-xl bg-[#FAF8F4] border border-slate-300 flex items-center gap-1.5 text-xs font-mono"
-          title="Estimated Response Time (Target < 60ms)"
+          title="Estimated latency · Teaching model (not a benchmark)"
         >
           <Activity
             className={`w-3.5 h-3.5 ${
@@ -309,19 +312,52 @@ export function Header({
 
       {/* Right: Studio Controls + Primary Tactile CTA */}
       <div className="flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={onToggleAnalytics}
-          className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
-            isAnalyticsOpen
-              ? 'bg-indigo-600 border-indigo-800 text-white'
-              : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
-          }`}
-          title="Live Graphs & AI Coach Panel"
-        >
-          <BarChart3 className={`w-3.5 h-3.5 ${isAnalyticsOpen ? 'text-white' : 'text-indigo-600'}`} />
-          <span className="hidden md:inline">Analytics</span>
-        </button>
+        {onOpenObservabilityTab ? (
+          <>
+            <button
+              type="button"
+              onClick={() => onOpenObservabilityTab('metrics')}
+              data-header-metrics="true"
+              className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                isAnalyticsOpen && observabilityTab === 'metrics'
+                  ? 'bg-blue-600 border-blue-800 text-white'
+                  : 'bg-[#FAF8F4] hover:bg-blue-50 border-slate-300 text-slate-800'
+              }`}
+              title="Per-node latency, throughput, error rate & saturation time series"
+            >
+              <Activity className={`w-3.5 h-3.5 ${isAnalyticsOpen && observabilityTab === 'metrics' ? 'text-white' : 'text-blue-600'}`} />
+              <span className="hidden md:inline">Metrics</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenObservabilityTab('logs')}
+              data-header-logs="true"
+              className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                isAnalyticsOpen && observabilityTab === 'logs'
+                  ? 'bg-indigo-600 border-indigo-800 text-white'
+                  : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
+              }`}
+              title="Structured service logs filtered by node, service & level"
+            >
+              <Terminal className={`w-3.5 h-3.5 ${isAnalyticsOpen && observabilityTab === 'logs' ? 'text-white' : 'text-indigo-600'}`} />
+              <span className="hidden md:inline">Logs</span>
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={onToggleAnalytics}
+            className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+              isAnalyticsOpen
+                ? 'bg-indigo-600 border-indigo-800 text-white'
+                : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
+            }`}
+            title="Live Graphs & AI Coach Panel"
+          >
+            <BarChart3 className={`w-3.5 h-3.5 ${isAnalyticsOpen ? 'text-white' : 'text-indigo-600'}`} />
+            <span className="hidden md:inline">Analytics</span>
+          </button>
+        )}
 
         <button
           type="button"

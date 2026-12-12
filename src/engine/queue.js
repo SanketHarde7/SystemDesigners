@@ -252,13 +252,7 @@ export function stepQueueNode({
 
   if (delivery === 'AT_MOST_ONCE' && requiresStrongConsistency) {
     configErrors.push(
-      'Dropped Orders Detected: Message Queue is set to "At-Most-Once (Fire & Forget)" during a financial checkout sale! Switch to At-Least-Once + Idempotency.'
-    );
-  }
-
-  if (!hasConsumerPath) {
-    configErrors.push(
-      `Unconsumed Queue: ${WEAPON_REGISTRY.MESSAGE_QUEUE.name} has no downstream Worker or Database consumer path!`
+      'Dropped Orders Detected: non-durable message delivery dropped in-flight writes during transactional checkout traffic.'
     );
   }
 
@@ -375,7 +369,8 @@ export function stepQueueNode({
       drainCap: allocatedDrainCap,
       ingestRejected: rejectedAtIngest,
       bufferDropped: bufferOverflowRate,
-      droppedWrites: overflowRate
+      droppedWrites: overflowRate,
+      hasConsumerPath: Boolean(hasConsumerPath)
     }
   };
 }

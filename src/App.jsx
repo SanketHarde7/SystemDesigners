@@ -11,15 +11,17 @@ import {
   createLiveSession,
   stepLiveSession,
   triggerLiveSpike,
-  triggerLiveSlowdown
+  triggerLiveSlowdown,
+  simulateObservabilityWindow
 } from './engine/liveSession';
+import { createEngineLogSource } from './engine/observability';
 import { runSiegeEvaluation, simulateIncidentTimeline } from './engine/judge';
 import { sfx } from './engine/audioManager';
 import { Header } from './components/layout/Header';
 import { CanvasGrid } from './components/battlefield/CanvasGrid';
 import { WeaponTray } from './components/arsenal/WeaponTray';
 import { TurretInspector } from './components/arsenal/TurretInspector';
-import { AnalyticsPanel } from './components/analytics/AnalyticsPanel';
+import { ObservabilityPanel } from './components/observability/ObservabilityPanel';
 import { LiveTimelineBar } from './components/analytics/LiveTimelineBar';
 import { SiegeReportModal } from './components/modals/SiegeReportModal';
 import { UnlockCelebrationModal } from './components/modals/UnlockCelebrationModal';
@@ -71,6 +73,7 @@ export default function App() {
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
+  const [observabilityTab, setObservabilityTab] = useState('metrics');
   const [fitTrigger, setFitTrigger] = useState(0);
   const viewportCenterRef = useRef(null);
 
@@ -114,7 +117,11 @@ export default function App() {
   const [incidentReplayIdx, setIncidentReplayIdx] = useState(0);
   const [isReplayPlaying, setIsReplayPlaying] = useState(false);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
-  const [liveSession, setLiveSession] = useState(() => createLiveSession(mission));
+  const [liveSession, setLiveSession] = useState(() => createLiveSession(mission, 42));
+  const logSourceRef = useRef(null);
+  if (!logSourceRef.current) {
+    logSourceRef.current = createEngineLogSource({ seed: 42 });
+  }
   const liveInputsRef = useRef({ mission, nodes, connections });
   liveInputsRef.current = { mission, nodes, connections };
 
@@ -245,6 +252,38 @@ export default function App() {
     incidentReplayIdx,
     metrics
   ]);
+
+  const observabilityWindow = useMemo(
+    () =>
+      simulateObservabilityWindow({
+        mission,
+        nodes,
+        connections,
+        ticks: isIncidentMode ? 10 : 8,
+        seed: 42
+      }),
+    [mission, nodes, connections, isIncidentMode]
+  );
+
+  const activeNodeHistory =
+    (liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.nodeHistory
+      ? liveSession.nodeHistory
+      : observabilityWindow.nodeHistory;
+
+  const activeLogState =
+    (liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.logState
+      ? liveSession.logState
+      : observabilityWindow.logState;
+
+  if (logSourceRef.current && activeLogState) {
+    logSourceRef.current.syncLogState(activeLogState);
+  }
+
+  useEffect(() => {
+    if (logSourceRef.current && activeLogState) {
+      logSourceRef.current.setLogState(activeLogState);
+    }
+  }, [activeLogState]);
 
   const userRank = useMemo(() => {
     if (starsTotal >= 22) return { level: 5, title: 'Principal Architect' };
@@ -470,9 +509,7 @@ export default function App() {
 
   const handleAddConnection = (fromId, toId) => {
     if (!fromId || !toId || fromId === toId) return;
-    const exists = connections.some(
-      c => (c.from === fromId && c.to === toId) || (c.from === toId && c.to === fromId)
-    );
+    const exists = connections.some(c => c.from === fromId && c.to === toId);
     if (exists) return;
     if (!tryRecordIncidentAction(`Wired ${fromId} -> ${toId}`)) return;
 
@@ -650,6 +687,16 @@ export default function App() {
   const showInspectorDrawer = Boolean(selectedNodeId && isInspectorOpen);
   const showAnalyticsDrawer = Boolean(!showInspectorDrawer && isAnalyticsOpen);
 
+  const handleOpenObservabilityTab = (tabId) => {
+    setIsInspectorOpen(false);
+    if (isAnalyticsOpen && observabilityTab === tabId) {
+      setIsAnalyticsOpen(false);
+    } else {
+      setObservabilityTab(tabId);
+      setIsAnalyticsOpen(true);
+    }
+  };
+
   return (
     <div className="flex flex-col h-screen w-screen bg-[#EDF1F7] text-slate-900 overflow-hidden select-none">
       <Header
@@ -665,6 +712,8 @@ export default function App() {
         isSiegeRunning={isSiegeRunning}
         siegeProgress={siegeProgress}
         isAnalyticsOpen={isAnalyticsOpen}
+        observabilityTab={observabilityTab}
+        onOpenObservabilityTab={handleOpenObservabilityTab}
         onToggleAnalytics={() => {
           setIsInspectorOpen(false);
           setIsAnalyticsOpen(v => !v);
@@ -714,6 +763,11 @@ export default function App() {
           onDeleteNode={handleDeleteNode}
           onAutoWire={handleSmartAutoWire}
           activeAlerts={activeAlerts}
+          onOpenObservability={(tab = 'logs') => {
+            setIsInspectorOpen(false);
+            setObservabilityTab(tab);
+            setIsAnalyticsOpen(true);
+          }}
           fitTrigger={fitTrigger}
           viewportCenterRef={viewportCenterRef}
           onOpenIncidentConsole={() => setIsIncidentConsoleOpen(true)}
@@ -756,12 +810,20 @@ export default function App() {
         )}
 
         {showAnalyticsDrawer && (
-          <AnalyticsPanel
+          <ObservabilityPanel
+            activeTab={observabilityTab}
+            onChangeTab={setObservabilityTab}
             mission={mission}
             nodes={nodes}
             connections={connections}
             metrics={activeMetrics}
+            nodeHistory={activeNodeHistory}
+            logSource={logSourceRef.current}
             selectedNodeId={selectedNodeId}
+            onSelectNode={(id) => {
+              setSelectedNodeId(id);
+              setIsInspectorOpen(false);
+            }}
             onOpenInspector={() => {
               if (selectedNodeId) setIsInspectorOpen(true);
             }}
@@ -773,6 +835,7 @@ export default function App() {
       <LiveTimelineBar
         liveSession={liveSession}
         mission={mission}
+        metrics={activeMetrics}
         onToggleRun={handleToggleLiveRun}
         onStepOnce={handleStepLiveOnce}
         onToggleSpeed={handleToggleLiveSpeed}

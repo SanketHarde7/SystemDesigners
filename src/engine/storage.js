@@ -17,7 +17,7 @@ export function computeStorageCapacities({
     const consistency = db.consistencyMode || 'STRONG';
     if (consistency === 'EVENTUAL' && requiresStrongConsistency) {
       configErrors.push(
-        'CAP Theorem SLA Violation: Database is set to Eventual Consistency during a financial/inventory transaction flow! Switch Database to Strong ACID Consistency.'
+        'Strong Consistency SLA Violation: Stale reads and consistency drift detected under transactional workload.'
       );
     }
     const base = getNodeCapacity('DATABASE', db.tier || 1, db.count || 1, {
@@ -40,7 +40,7 @@ export function computeStorageCapacities({
     const consistency = sdb.consistencyMode || 'STRONG';
     if (consistency === 'EVENTUAL' && requiresStrongConsistency) {
       configErrors.push(
-        'CAP Theorem SLA Violation: Sharded DB is set to Eventual Consistency on a strict transactional mission! Switch to Strong Quorum Consistency.'
+        'Strong Consistency SLA Violation: Stale reads detected under strict transactional workload.'
       );
     }
     const base = getNodeCapacity('SHARD_DB', sdb.tier || 1, sdb.count || 1, {
