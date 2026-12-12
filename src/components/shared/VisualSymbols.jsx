@@ -71,7 +71,7 @@ export function TrafficMixBar({ trafficProfile, compact = false }) {
   ].filter(s => s.pct > 0);
 
   return (
-    <div className="space-y-1.5">
+    <div className={compact ? 'space-y-1' : 'space-y-1.5'}>
       <div className={`w-full ${compact ? 'h-1.5' : 'h-2.5'} rounded-full overflow-hidden bg-slate-200 flex gap-0.5`}>
         {segments.map(seg => (
           <div
@@ -82,12 +82,18 @@ export function TrafficMixBar({ trafficProfile, compact = false }) {
           />
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-mono">
+      <div
+        className={
+          compact
+            ? 'grid grid-cols-2 gap-x-1 gap-y-0.5 text-[9px] leading-tight'
+            : 'flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-mono'
+        }
+      >
         {segments.map(seg => (
-          <span key={seg.key} className="flex items-center gap-1 text-slate-600">
-            <span className={`w-2 h-2 rounded-full ${seg.color}`} />
+          <span key={seg.key} className={`flex items-center ${compact ? 'gap-0.5 whitespace-nowrap' : 'gap-1'} text-slate-600`}>
+            <span className={`${compact ? 'w-1.5 h-1.5' : 'w-2 h-2'} rounded-full shrink-0 ${seg.color}`} />
             <span>{seg.label}</span>
-            <span className={`font-bold ${seg.text}`}>{seg.pct}%</span>
+            <span className={`font-bold font-mono ${seg.text}`}>{seg.pct}%</span>
           </span>
         ))}
       </div>

@@ -247,6 +247,103 @@ function isWorseChaosOutcome(candidate, currentWorst) {
   return (candidate.chaosVictimId || '').localeCompare(currentWorst.chaosVictimId || '') < 0;
 }
 
+function joinPhraseList(items = []) {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+export function buildIncidentTakeaway({
+  mission,
+  nodes = [],
+  waveResults = [],
+  retryPolicy,
+  allPassed,
+  stars,
+  budgetFailed,
+  powerFailed
+}) {
+  if (budgetFailed) {
+    return 'Over budget: use lower-cost caching or retry controls instead of expensive over-provisioning.';
+  }
+  if (powerFailed) {
+    return 'Over power limit: trim hardware draw while keeping retry protection enabled.';
+  }
+
+  const initNodes = mission?.initialNodes || [];
+  const initPolicy = extractRetryPolicy(initNodes);
+  const initCompute = initNodes.filter(n => n.type === 'SERVER' || n.type === 'LAMBDA');
+  const initComputeUnits = initCompute.reduce((s, n) => s + (n.count || 1), 0);
+  const initServerMaxTier = Math.max(...initCompute.map(n => n.tier || 1), 1);
+  const initDbTier = Math.max(
+    ...initNodes.filter(n => n.type === 'DATABASE' || n.type === 'SHARD_DB').map(n => n.tier || 1),
+    1
+  );
+
+  const currCompute = nodes.filter(n => n.type === 'SERVER' || n.type === 'LAMBDA');
+  const currComputeUnits = currCompute.reduce((s, n) => s + (n.count || 1), 0);
+  const currServerMaxTier = Math.max(...currCompute.map(n => n.tier || 1), 1);
+  const currDbNodes = nodes.filter(n => n.type === 'DATABASE' || n.type === 'SHARD_DB');
+  const currDbTier = Math.max(...currDbNodes.map(n => n.tier || 1), 1);
+
+  const addedCache =
+    nodes.some(n => n.type === 'CACHE') && !initNodes.some(n => n.type === 'CACHE');
+  const addedQueue =
+    nodes.some(n => n.type === 'MESSAGE_QUEUE') && !initNodes.some(n => n.type === 'MESSAGE_QUEUE');
+  const scaledServers = currComputeUnits > initComputeUnits || currServerMaxTier > initServerMaxTier;
+  const scaledDb = currDbTier > initDbTier || currDbNodes.some(n => n.type === 'SHARD_DB');
+
+  const curr = retryPolicy || extractRetryPolicy(nodes);
+  const raisedTimeout = curr.timeoutMs > initPolicy.timeoutMs;
+  const loweredTimeout = curr.timeoutMs < initPolicy.timeoutMs;
+  const disabledRetries = curr.maxRetries === 0 && initPolicy.maxRetries > 0;
+  const loweredRetries = curr.maxRetries > 0 && curr.maxRetries < initPolicy.maxRetries;
+  const enabledBackoff =
+    curr.backoffMode === 'EXPONENTIAL' || curr.backoffMode === 'EXPONENTIAL_JITTER';
+  const enabledBudget = curr.retryBudgetPct > 0;
+  const enabledBreaker = Boolean(curr.circuitBreaker);
+  const enabledShedding = Boolean(curr.loadShedding);
+
+  const usedChanges = [];
+  if (addedCache) usedChanges.push('cache offloading');
+  if (addedQueue) usedChanges.push('queue buffering');
+  if (scaledServers) usedChanges.push('extra server pool capacity');
+  if (scaledDb) usedChanges.push('higher DB capacity');
+  if (raisedTimeout) usedChanges.push(`${curr.timeoutMs}ms timeout`);
+  if (loweredTimeout) usedChanges.push(`${curr.timeoutMs}ms timeout`);
+  if (enabledBreaker) usedChanges.push('circuit breaker');
+  if (enabledShedding) usedChanges.push('load shedding');
+  if (enabledBudget) usedChanges.push('retry budget');
+  if (enabledBackoff) usedChanges.push('exponential backoff');
+  if (disabledRetries) usedChanges.push('0× retries');
+  if (loweredRetries) usedChanges.push(`${curr.maxRetries}× retries`);
+
+  const faultWave = waveResults[1] || waveResults[0] || {};
+  const recoveryWave = waveResults[waveResults.length - 1] || faultWave;
+  const failedDuringFault = faultWave.failedOrRejectedTotal || 0;
+  const poolExhausted = waveResults.some(w => w.poolExhausted);
+
+  if (!allPassed) {
+    if (usedChanges.length === 0) {
+      return 'With no fix applied, retries kept spawning 4× traffic into the DB tank after the lag ended.';
+    }
+    if (poolExhausted) {
+      return `${joinPhraseList(usedChanges)} held sockets open until worker pool slots filled (${Math.round((faultWave.peakConnectionPoolLoad || 1) * 100)}% pool).`;
+    }
+    if (scaledServers && usedChanges.length === 1) {
+      return 'Adding server capacity alone left 200ms timeouts retrying 4× into the DB tank.';
+    }
+    return `${joinPhraseList(usedChanges)} still left DB at ${Math.round((recoveryWave.endDbLoad || 0) * 100)}% after the lag ended.`;
+  }
+
+  const label = usedChanges.length > 0 ? joinPhraseList(usedChanges) : 'your changes';
+  if (stars === 3) {
+    return `${label[0].toUpperCase()}${label.slice(1)} kept users served through the lag and drained the DB tank.`;
+  }
+  return `${label[0].toUpperCase()}${label.slice(1)} recovered the DB, at the cost of ${failedDuringFault.toLocaleString()} dropped requests during the lag.`;
+}
+
 function buildIncidentSnapshot(waveResults = [], targetRps = 2000) {
   const baselineWave = waveResults[0] || {};
   const faultWave = waveResults[1] || baselineWave;
@@ -786,6 +883,19 @@ export async function runSiegeEvaluation({
   }
 
   let beforeAfter = null;
+  let incidentTakeaway = null;
+  if (isIncident) {
+    incidentTakeaway = buildIncidentTakeaway({
+      mission,
+      nodes,
+      waveResults,
+      retryPolicy: retryPolicyUsed,
+      allPassed,
+      stars,
+      budgetFailed,
+      powerFailed
+    });
+  }
   if (isIncident && !_skipBeforeAfter && Array.isArray(mission?.initialNodes)) {
     const baselineEval = await runSiegeEvaluation({
       mission,
@@ -811,6 +921,7 @@ export async function runSiegeEvaluation({
     hintsUsed,
     tradeoffs,
     beforeAfter,
+    incidentTakeaway,
     rejectedByBreakerTotal: totalBreakerRejected,
     shedTotal: totalShed,
     waveResults,

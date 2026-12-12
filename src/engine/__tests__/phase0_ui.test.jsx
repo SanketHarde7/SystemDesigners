@@ -6,6 +6,7 @@ import { TurretInspector } from '../../components/arsenal/TurretInspector';
 import { ConnectionLines } from '../../components/battlefield/ConnectionLines';
 import { SiegeReportModal } from '../../components/modals/SiegeReportModal';
 import { AnalyticsPanel } from '../../components/analytics/AnalyticsPanel';
+import { TrafficMixBar } from '../../components/shared/VisualSymbols';
 import { MISSIONS } from '../../constants/levels';
 
 describe('Phase 0 UI Verification', () => {
@@ -100,5 +101,19 @@ describe('Phase 0 UI Verification', () => {
       <AnalyticsPanel mission={MISSIONS[0]} nodes={MISSIONS[0].initialNodes} connections={MISSIONS[0].initialConnections} metrics={{ serverLoad: 0.5, dbLoad: 0.5, latencyMs: 25 }} />
     );
     expect(analyticsHtml).toContain('Teaching model');
+  });
+
+  it('uses a compact 2-column grid for 4-segment TrafficMixBar on Users card', () => {
+    const mixHtml = renderToStaticMarkup(
+      <TrafficMixBar
+        trafficProfile={{ read: 0.45, write: 0.25, static: 0.18, bot: 0.12 }}
+        compact
+      />
+    );
+    expect(mixHtml).toContain('grid-cols-2');
+    expect(mixHtml).toContain('Reads');
+    expect(mixHtml).toContain('45%');
+    expect(mixHtml).toContain('Bots');
+    expect(mixHtml).toContain('12%');
   });
 });

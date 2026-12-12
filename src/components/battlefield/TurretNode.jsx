@@ -305,170 +305,227 @@ export function TurretNode({
         </div>
       </div>
 
-      {/* Middle Row */}
-      <div className="flex items-center justify-between gap-1 text-[10px] font-mono">
-        <span className="text-slate-800 font-bold truncate">{totalRps}</span>
-        <div className="flex items-center gap-1">
-          {(node.circuitBreaker || status?.circuitBreakerEnabled) && (
-            <span
-              data-breaker-switch={status?.circuitBreakerState || 'CLOSED'}
-              title={`Breaker Switch: ${status?.circuitBreakerState || 'CLOSED'}`}
-              className={`px-1 py-0.5 rounded border inline-flex items-center gap-1 text-[9px] font-bold ${
-                status?.circuitBreakerState === 'OPEN'
-                  ? 'bg-amber-100 border-amber-500 text-amber-900'
-                  : status?.circuitBreakerState === 'HALF_OPEN'
-                    ? 'bg-yellow-100 border-yellow-500 text-yellow-900'
-                    : 'bg-emerald-100 border-emerald-400 text-emerald-800'
-              }`}
-            >
-              <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true">
-                <circle cx="2.5" cy="7.5" r="1.6" fill="currentColor" />
-                <circle cx="13.5" cy="7.5" r="1.6" fill="currentColor" />
-                {status?.circuitBreakerState === 'OPEN' ? (
-                  <line x1="2.5" y1="7.5" x2="11" y2="1.5" stroke="#D97706" strokeWidth="2" strokeLinecap="round" />
-                ) : status?.circuitBreakerState === 'HALF_OPEN' ? (
-                  <line x1="2.5" y1="7.5" x2="12.5" y2="4" stroke="#B45309" strokeWidth="2" strokeLinecap="round" />
-                ) : (
-                  <line x1="2.5" y1="7.5" x2="13.5" y2="7.5" stroke="#059669" strokeWidth="2" strokeLinecap="round" />
-                )}
-              </svg>
-              <span>{status?.circuitBreakerState === 'OPEN' ? 'OPEN' : status?.circuitBreakerState === 'HALF_OPEN' ? 'PROBE' : 'SW'}</span>
+      {node.type === 'DATABASE' || node.type === 'SHARD_DB' ? (
+        <div className="flex items-stretch justify-between gap-2 pt-1 border-t border-slate-200/80 flex-1 min-h-0">
+          <div className="flex flex-col justify-between min-w-0 flex-1 py-0.5">
+            <div className="text-[10px] font-mono text-slate-800 font-bold truncate">{totalRps}</div>
+            <div className="flex items-center gap-1">
+              {node.consistencyMode === 'EVENTUAL' ? (
+                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 text-[9px] font-bold">
+                  Eventual
+                </span>
+              ) : (
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${stage?.badgeClass || 'bg-blue-50 text-blue-800 border-blue-200'}`}>
+                  {stage?.shortTitle || 'DB'}
+                </span>
+              )}
+            </div>
+            <span className={`text-[10px] font-bold flex items-center gap-1 truncate ${statusTextClass}`}>
+              {isUnconnected ? (
+                <>
+                  <Unplug className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{statusText}</span>
+                </>
+              ) : (
+                <>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot}`} />
+                  <span className="truncate">{statusText}</span>
+                </>
+              )}
             </span>
-          )}
-          {(status?.shedRps || 0) > 0 && (
-            <span
-              data-shed-active="true"
-              className="px-1 py-0.5 rounded bg-rose-100 border border-rose-300 text-rose-800 text-[9px] font-bold"
-              title="Shedding excess requests at entry"
-            >
-              ↩Shed
-            </span>
-          )}
-          {node.type === 'SERVER' && isStateful && (
-            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold">
-              Sticky
-            </span>
-          )}
-          {(node.type === 'DATABASE' || node.type === 'SHARD_DB') &&
-            node.consistencyMode === 'EVENTUAL' && (
-              <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 text-[9px] font-bold">
-                Eventual
-              </span>
-            )}
-          {stage && !(node.circuitBreaker || status?.circuitBreakerEnabled) && !(status?.shedRps > 0) && (
-            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${stage.badgeClass}`}>
-              {stage.shortTitle}
-            </span>
-          )}
-        </div>
-      </div>
+          </div>
 
-      {/* Bottom Row: Visual Pool Slots (Server), Overflowing Tank (DB), or Load Bar */}
-      <div className="pt-1 border-t border-slate-200/80">
-        <div className="flex items-center justify-between text-[10px] mb-1">
-          <span className={`font-bold flex items-center gap-1.5 ${statusTextClass}`}>
-            {isUnconnected ? (
-              <>
-                <Unplug className="w-3 h-3" />
-                <span>{statusText}</span>
-              </>
-            ) : (
-              <>
-                <span className={`w-1.5 h-1.5 rounded-full ${statusDot}`} />
-                <span>{statusText}</span>
-              </>
-            )}
-          </span>
-          {node.type === 'MESSAGE_QUEUE' &&
-            status?.queueBacklog !== undefined &&
-            status?.bufferCapacity > 0 && (
-              <span className="font-mono text-[9px] font-bold text-violet-700">
-                {formatCompactCap(status.queueBacklog)}/{formatCompactCap(status.bufferCapacity)}
-              </span>
-            )}
-          {(node.type === 'SERVER' || node.type === 'LAMBDA') && status?.maxConnections > 0 && (
-            <span className="font-mono text-[9px] font-bold text-slate-600">
-              {status.inFlightConnections ?? 0}/{status.maxConnections}
-            </span>
-          )}
-          {(node.type === 'DATABASE' || node.type === 'SHARD_DB') && !isUnconnected && (
-            <span className="font-mono text-[9px] font-bold text-slate-600 flex items-center gap-1">
-              <svg
-                width="18"
-                height="16"
-                viewBox="0 0 18 16"
-                data-db-tank="true"
-                data-db-overflow={loadRatio > 1.0 ? 'true' : 'false'}
-                aria-label="Database Tank"
-              >
-                <rect x="3" y="3" width="12" height="12" rx="2" fill="#E2E8F0" stroke="#334155" strokeWidth="1.2" />
-                {(() => {
-                  const fillH = Math.min(11, Math.max(1.5, Math.round(Math.min(1, loadRatio) * 11)));
-                  const fillColor = loadRatio > 1.0 ? '#E11D48' : loadRatio > 0.78 ? '#F59E0B' : '#2563EB';
-                  return (
+          <div className="shrink-0 flex items-center justify-center">
+            {(() => {
+              const tankFillMax = 38;
+              const rawFill = isUnconnected ? 0 : Math.min(1, loadRatio);
+              const fillH = isUnconnected ? 0 : Math.max(4, Math.round(rawFill * tankFillMax));
+              const isOverflow = !isUnconnected && loadRatio > 1.0;
+              const liquidColor = isOverflow
+                ? '#E11D48'
+                : loadRatio > 0.78
+                  ? '#F59E0B'
+                  : '#2563EB';
+              return (
+                <svg
+                  width="64"
+                  height="54"
+                  viewBox="0 0 64 54"
+                  data-db-tank="true"
+                  data-db-overflow={isOverflow ? 'true' : 'false'}
+                  aria-label="Database Tank"
+                >
+                  {/* Tank cylinder */}
+                  <rect
+                    x="10"
+                    y="8"
+                    width="44"
+                    height="42"
+                    rx="6"
+                    fill="#E2E8F0"
+                    stroke={isOverflow ? '#BE123C' : '#334155'}
+                    strokeWidth="1.8"
+                  />
+                  {/* Liquid fill */}
+                  {fillH > 0 && (
                     <rect
-                      x="3.6"
-                      y={14.4 - fillH}
-                      width="10.8"
+                      x="12"
+                      y={48 - fillH}
+                      width="40"
                       height={fillH}
-                      rx="1"
-                      fill={fillColor}
+                      rx="4"
+                      fill={liquidColor}
+                      opacity="0.92"
                     />
-                  );
-                })()}
-                {loadRatio > 1.0 && (
+                  )}
+                  {/* Top wave & rim */}
+                  <ellipse cx="32" cy="8" rx="22" ry="3.2" fill={isOverflow ? '#FB7185' : '#F8FAFC'} stroke={isOverflow ? '#BE123C' : '#334155'} strokeWidth="1.5" />
+                  {/* Gauge markings */}
+                  <line x1="13" y1="29" x2="21" y2="29" stroke="#64748B" strokeWidth="1" strokeDasharray="2 2" />
+                  <line x1="43" y1="16" x2="51" y2="16" stroke={isOverflow ? '#FFF1F2' : '#475569'} strokeWidth="1" />
+                  {/* Overflow streams & droplets */}
+                  {isOverflow && (
+                    <>
+                      <path d="M 10 9 Q 4 12 4 24" fill="none" stroke="#E11D48" strokeWidth="3" strokeLinecap="round" />
+                      <path d="M 54 9 Q 60 12 60 26" fill="none" stroke="#E11D48" strokeWidth="3" strokeLinecap="round" />
+                      <circle cx="4" cy="31" r="2.4" fill="#E11D48" />
+                      <circle cx="5" cy="40" r="2.0" fill="#FB7185" />
+                      <circle cx="60" cy="33" r="2.4" fill="#E11D48" />
+                      <circle cx="59" cy="42" r="2.0" fill="#FB7185" />
+                    </>
+                  )}
+                </svg>
+              );
+            })()}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Middle Row */}
+          <div className="flex items-center justify-between gap-1 text-[10px] font-mono">
+            <span className="text-slate-800 font-bold truncate">{totalRps}</span>
+            <div className="flex items-center gap-1">
+              {(node.circuitBreaker || status?.circuitBreakerEnabled) && (
+                <span
+                  data-breaker-switch={status?.circuitBreakerState || 'CLOSED'}
+                  title={`Breaker Switch: ${status?.circuitBreakerState || 'CLOSED'}`}
+                  className={`px-1 py-0.5 rounded border inline-flex items-center gap-1 text-[9px] font-bold ${
+                    status?.circuitBreakerState === 'OPEN'
+                      ? 'bg-amber-100 border-amber-500 text-amber-900'
+                      : status?.circuitBreakerState === 'HALF_OPEN'
+                        ? 'bg-yellow-100 border-yellow-500 text-yellow-900'
+                        : 'bg-emerald-100 border-emerald-400 text-emerald-800'
+                  }`}
+                >
+                  <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true">
+                    <circle cx="2.5" cy="7.5" r="1.6" fill="currentColor" />
+                    <circle cx="13.5" cy="7.5" r="1.6" fill="currentColor" />
+                    {status?.circuitBreakerState === 'OPEN' ? (
+                      <line x1="2.5" y1="7.5" x2="11" y2="1.5" stroke="#D97706" strokeWidth="2" strokeLinecap="round" />
+                    ) : status?.circuitBreakerState === 'HALF_OPEN' ? (
+                      <line x1="2.5" y1="7.5" x2="12.5" y2="4" stroke="#B45309" strokeWidth="2" strokeLinecap="round" />
+                    ) : (
+                      <line x1="2.5" y1="7.5" x2="13.5" y2="7.5" stroke="#059669" strokeWidth="2" strokeLinecap="round" />
+                    )}
+                  </svg>
+                  <span>{status?.circuitBreakerState === 'OPEN' ? 'OPEN' : status?.circuitBreakerState === 'HALF_OPEN' ? 'PROBE' : 'SW'}</span>
+                </span>
+              )}
+              {(status?.shedRps || 0) > 0 && (
+                <span
+                  data-shed-active="true"
+                  className="px-1 py-0.5 rounded bg-rose-100 border border-rose-300 text-rose-800 text-[9px] font-bold"
+                  title="Shedding excess requests at entry"
+                >
+                  ↩Shed
+                </span>
+              )}
+              {node.type === 'SERVER' && isStateful && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold">
+                  Sticky
+                </span>
+              )}
+              {stage && !(node.circuitBreaker || status?.circuitBreakerEnabled) && !(status?.shedRps > 0) && (
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${stage.badgeClass}`}>
+                  {stage.shortTitle}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Bottom Row: Visual Pool Slots (Server) or Load Bar */}
+          <div className="pt-1 border-t border-slate-200/80">
+            <div className="flex items-center justify-between text-[10px] mb-1">
+              <span className={`font-bold flex items-center gap-1.5 ${statusTextClass}`}>
+                {isUnconnected ? (
                   <>
-                    <circle cx="2" cy="5.5" r="1.4" fill="#E11D48" />
-                    <circle cx="16" cy="6.5" r="1.4" fill="#E11D48" />
-                    <path d="M 4 3 Q 9 0.5 14 3" fill="none" stroke="#E11D48" strokeWidth="1.6" />
+                    <Unplug className="w-3 h-3" />
+                    <span>{statusText}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusDot}`} />
+                    <span>{statusText}</span>
                   </>
                 )}
-              </svg>
-            </span>
-          )}
-        </div>
+              </span>
+              {node.type === 'MESSAGE_QUEUE' &&
+                status?.queueBacklog !== undefined &&
+                status?.bufferCapacity > 0 && (
+                  <span className="font-mono text-[9px] font-bold text-violet-700">
+                    {formatCompactCap(status.queueBacklog)}/{formatCompactCap(status.bufferCapacity)}
+                  </span>
+                )}
+              {(node.type === 'SERVER' || node.type === 'LAMBDA') && status?.maxConnections > 0 && (
+                <span className="font-mono text-[9px] font-bold text-slate-600">
+                  {status.inFlightConnections ?? 0}/{status.maxConnections}
+                </span>
+              )}
+            </div>
 
-        {(node.type === 'SERVER' || node.type === 'LAMBDA') && !isUnconnected && (status?.maxConnections > 0 || nodeCap.maxConnections > 0) ? (
-          (() => {
-            const poolRatio = status?.connectionPoolLoad ?? Math.min(1, loadRatio);
-            const filledCount = Math.min(10, Math.max(0, Math.round(poolRatio * 10)));
-            const isFull = poolRatio >= 1.0;
-            return (
-              <div
-                data-pool-slots="true"
-                data-filled-slots={filledCount}
-                data-pool-full={isFull ? 'true' : 'false'}
-                className="flex items-center gap-0.5 w-full h-2"
-                title={`Connection Slots: ${status?.inFlightConnections ?? 0}/${status?.maxConnections ?? nodeCap.maxConnections}`}
-              >
-                {Array.from({ length: 10 }).map((_, idx) => {
-                  const active = idx < filledCount;
-                  const slotColor = !active
-                    ? 'bg-slate-200 border-slate-300'
-                    : isFull
-                      ? 'bg-rose-600 border-rose-800 animate-pulse'
-                      : poolRatio >= 0.75
-                        ? 'bg-amber-500 border-amber-700'
-                        : 'bg-emerald-500 border-emerald-700';
-                  return (
-                    <span
-                      key={idx}
-                      className={`h-full flex-1 rounded-[2px] border ${slotColor}`}
-                    />
-                  );
-                })}
+            {(node.type === 'SERVER' || node.type === 'LAMBDA') && !isUnconnected && (status?.maxConnections > 0 || nodeCap.maxConnections > 0) ? (
+              (() => {
+                const poolRatio = status?.connectionPoolLoad ?? Math.min(1, loadRatio);
+                const filledCount = Math.min(10, Math.max(0, Math.round(poolRatio * 10)));
+                const isFull = poolRatio >= 1.0;
+                return (
+                  <div
+                    data-pool-slots="true"
+                    data-filled-slots={filledCount}
+                    data-pool-full={isFull ? 'true' : 'false'}
+                    className="flex items-center gap-0.5 w-full h-2"
+                    title={`Connection Slots: ${status?.inFlightConnections ?? 0}/${status?.maxConnections ?? nodeCap.maxConnections}`}
+                  >
+                    {Array.from({ length: 10 }).map((_, idx) => {
+                      const active = idx < filledCount;
+                      const slotColor = !active
+                        ? 'bg-slate-200 border-slate-300'
+                        : isFull
+                          ? 'bg-rose-600 border-rose-800 animate-pulse'
+                          : poolRatio >= 0.75
+                            ? 'bg-amber-500 border-amber-700'
+                            : 'bg-emerald-500 border-emerald-700';
+                      return (
+                        <span
+                          key={idx}
+                          className={`h-full flex-1 rounded-[2px] border ${slotColor}`}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="w-full h-1.5 bg-slate-200/90 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${barColor}`}
+                  style={{ width: `${isUnconnected ? 100 : Math.min(100, loadPct)}%` }}
+                />
               </div>
-            );
-          })()
-        ) : (
-          <div className="w-full h-1.5 bg-slate-200/90 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full ${barColor}`}
-              style={{ width: `${isUnconnected ? 100 : Math.min(100, loadPct)}%` }}
-            />
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {/* Overload Badge */}
       {isOverloaded && !isDead && !isUnconnected && (

@@ -483,7 +483,7 @@ export function CanvasGrid({
           }}
           onMouseDown={handleIngressMouseDown}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute pointer-events-auto p-2.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#60A5FA] z-10 flex flex-col justify-between transition-colors ${
+          className={`absolute pointer-events-auto p-2 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#60A5FA] z-10 flex flex-col justify-between transition-colors ${
             isSpacePanning ? 'cursor-grab' : 'cursor-grab active:cursor-grabbing'
           }`}
         >

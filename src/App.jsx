@@ -29,6 +29,7 @@ import { CustomMissionModal } from './components/modals/CustomMissionModal';
 import { LeaderboardModal } from './components/modals/LeaderboardModal';
 import { ProblemBriefModal } from './components/modals/ProblemBriefModal';
 import IncidentConsoleModal from './components/modals/IncidentConsoleModal';
+import PredictionCardModal from './components/modals/PredictionCardModal';
 import { Calculator, X } from 'lucide-react';
 
 const STORAGE_KEYS = {
@@ -101,6 +102,7 @@ export default function App() {
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isBriefOpen, setIsBriefOpen] = useState(false);
   const [isIncidentConsoleOpen, setIsIncidentConsoleOpen] = useState(false);
+  const [isPredictPromptOpen, setIsPredictPromptOpen] = useState(false);
   const [selectedPredictionIdx, setSelectedPredictionIdx] = useState(null);
   const [predictionOrder, setPredictionOrder] = useState(() =>
     shufflePredictionOrder(mission?.predictionQuestion?.options?.length || 0)
@@ -173,6 +175,7 @@ export default function App() {
     setIncidentActions([]);
     setIncidentNotice('');
     setIsIncidentConsoleOpen(false);
+    setIsPredictPromptOpen(false);
     setIncidentReplayIdx(0);
     setIsReplayPlaying(mission?.mode === 'INCIDENT');
     const missionUnlocks =
@@ -561,7 +564,13 @@ export default function App() {
     } catch (e) {}
   };
 
-  const handleInitiateSiege = async () => {
+  const handleInitiateSiege = async (skipPredictGate = false) => {
+    const hasPrediction = selectedPredictionIdx !== null && selectedPredictionIdx !== undefined;
+    if (isIncidentMode && !skipPredictGate && !hasPrediction) {
+      setIsPredictPromptOpen(true);
+      return;
+    }
+    setIsPredictPromptOpen(false);
     setIsIncidentConsoleOpen(false);
     setIsReplayPlaying(false);
     setLiveSession(prev => (prev.isRunning ? { ...prev, isRunning: false } : prev));
@@ -661,7 +670,7 @@ export default function App() {
           setIsAnalyticsOpen(v => !v);
         }}
         onTidyLayout={handleTidyLayout}
-        onRunTest={handleInitiateSiege}
+        onRunTest={() => handleInitiateSiege()}
         onAutoWire={handleSmartAutoWire}
         onResetMission={handleResetMission}
         onOpenBrief={() =>
@@ -901,6 +910,18 @@ export default function App() {
         isLastMission={currentMissionIdx === missions.length - 1}
       />
 
+      {isPredictPromptOpen && isIncidentMode && (
+        <PredictionCardModal
+          isOpen={isPredictPromptOpen}
+          mission={mission}
+          selectedPredictionIdx={selectedPredictionIdx}
+          predictionOrder={predictionOrder}
+          onSelectPrediction={setSelectedPredictionIdx}
+          onConfirmRun={() => handleInitiateSiege(true)}
+          onClose={() => setIsPredictPromptOpen(false)}
+        />
+      )}
+
       {isIncidentConsoleOpen && isIncidentMode && (
         <IncidentConsoleModal
           isOpen={isIncidentConsoleOpen}
@@ -918,7 +939,7 @@ export default function App() {
           }}
           actionsTaken={incidentActions}
           maxActions={maxIncidentActions}
-          onStartTest={handleInitiateSiege}
+          onStartTest={() => handleInitiateSiege()}
         />
       )}
 

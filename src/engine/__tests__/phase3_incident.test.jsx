@@ -13,6 +13,7 @@ import {
   getIngressBoundingBox,
 } from '../layout';
 import IncidentConsoleModal from '../../components/modals/IncidentConsoleModal';
+import PredictionCardModal from '../../components/modals/PredictionCardModal';
 import App from '../../App';
 import { SiegeReportModal } from '../../components/modals/SiegeReportModal';
 import { CanvasGrid } from '../../components/battlefield/CanvasGrid';
@@ -270,7 +271,8 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       />
     );
     expect(dbCardHtml).toContain('Overload 267%');
-    expect(dbCardHtml).toContain('width:100%');
+    expect(dbCardHtml).toContain('data-db-tank="true"');
+    expect(dbCardHtml).toContain('data-db-overflow="true"');
 
     const linesHtml = renderToStaticMarkup(
       <ConnectionLines
@@ -610,5 +612,150 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
     const appHtml = renderToStaticMarkup(<App />);
     expect(appHtml).toContain('ArchArsenal');
     expect(appHtml).toContain('Test Design');
+  });
+
+  it('Visual Clarity: labels offset cleanly above wires without hiding dots or overlapping cards, negative SMIL begin, and larger DB tank', () => {
+    const timeline = simulateIncidentTimeline({
+      mission: incidentMission,
+      nodes: incidentMission.initialNodes,
+      connections: incidentMission.initialConnections,
+    });
+    const stormMetrics = timeline.keyframes[2].frame.metrics;
+
+    // 1. Wire gap >= 120px on Incident 9 (lb-1 -> srv-1 -> db-1)
+    expect(incidentMission.initialNodes[1].x - (incidentMission.initialNodes[0].x + 192)).toBeGreaterThanOrEqual(120);
+    expect(incidentMission.initialNodes[2].x - (incidentMission.initialNodes[1].x + 192)).toBeGreaterThanOrEqual(120);
+
+    // 2. Wire dots use negative begin offsets so dots are mid-wire immediately, and labels sit off wire Y
+    const wireHtml = renderToStaticMarkup(
+      <ConnectionLines
+        nodes={incidentMission.initialNodes}
+        connections={incidentMission.initialConnections}
+        metrics={stormMetrics}
+        trafficProfile={incidentMission.trafficProfile}
+      />
+    );
+    expect(wireHtml).toContain('begin="-');
+    const labelMatches = [...wireHtml.matchAll(/data-label-x="(-?\d+)" data-label-y="(-?\d+)" data-wire-mid-y="(-?\d+)"/g)];
+    expect(labelMatches.length).toBeGreaterThanOrEqual(2);
+    labelMatches.forEach((m) => {
+      const labelY = Number(m[2]);
+      const wireMidY = Number(m[3]);
+      expect(Math.abs(labelY - wireMidY)).toBeGreaterThanOrEqual(18);
+    });
+
+    // Dense Mission 8 layout labels also stay clear of wires & cards
+    const m8 = MISSIONS.find((m) => m.id === 8);
+    const m8Html = renderToStaticMarkup(
+      <ConnectionLines
+        nodes={m8.initialNodes}
+        connections={m8.initialConnections}
+        metrics={step(null, { nodes: m8.initialNodes, connections: m8.initialConnections, targetRps: m8.targetRps, trafficProfile: m8.trafficProfile }, 1).metrics}
+        trafficProfile={m8.trafficProfile}
+      />
+    );
+    const m8Labels = [...m8Html.matchAll(/data-label-x="(-?\d+)" data-label-y="(-?\d+)" data-wire-mid-y="(-?\d+)"/g)];
+    expect(m8Labels.length).toBe(m8.initialConnections.length);
+    m8Labels.forEach((m) => {
+      const lx = Number(m[1]);
+      const ly = Number(m[2]);
+      const midY = Number(m[3]);
+      expect(Math.abs(ly - midY)).toBeGreaterThanOrEqual(18);
+      m8.initialNodes.forEach((node) => {
+        const overlapsCard = !(lx + 26 <= node.x || node.x + 192 <= lx - 26 || ly + 9 <= node.y || node.y + 116 <= ly - 9);
+        expect(overlapsCard).toBe(false);
+      });
+    });
+
+    // Large DB Tank SVG size
+    const dbHtml = renderToStaticMarkup(
+      <TurretNode
+        node={incidentMission.initialNodes[2]}
+        isSelected={false}
+        status={stormMetrics.nodeStatus['db-1']}
+      />
+    );
+    expect(dbHtml).toContain('width="64" height="54"');
+    expect(dbHtml).toContain('data-db-overflow="true"');
+  });
+
+  it('Prediction Gate & Dynamic Takeaway: 3-short-choice card before first test, right/wrong badge on result, and takeaway names only actual changes', async () => {
+    const predictCardHtml = renderToStaticMarkup(
+      <PredictionCardModal
+        isOpen={true}
+        mission={incidentMission}
+        selectedPredictionIdx={null}
+        predictionOrder={[2, 0, 1]}
+        onSelectPrediction={() => {}}
+        onConfirmRun={() => {}}
+      />
+    );
+    expect(predictCardHtml).toContain('data-prediction-card="true"');
+    expect(predictCardHtml).toContain('Quick Prediction');
+    expect(predictCardHtml).toContain('Pick 1 Choice to Run');
+    expect(predictCardHtml).not.toContain('Production Incident Logs');
+
+    // Breaker-only fix -> takeaway names circuit breaker, NOT backoff or server scaling
+    const breakerOnly = await runSiegeEvaluation({
+      mission: incidentMission,
+      nodes: cloneNodesWithServerPatch(incidentMission, { circuitBreaker: true }),
+      connections: incidentMission.initialConnections,
+      stepDelayMs: 0,
+    });
+    expect(breakerOnly.incidentTakeaway.toLowerCase()).toContain('circuit breaker');
+    expect(breakerOnly.incidentTakeaway.toLowerCase()).not.toContain('backoff');
+    expect(breakerOnly.incidentTakeaway.toLowerCase()).not.toContain('cache');
+    expect(breakerOnly.incidentTakeaway.toLowerCase()).not.toContain('server pool');
+
+    // Cache + 500ms timeout + Retry Budget -> takeaway names those exact changes, NOT server pool capacity
+    const cacheFixNodes = [
+      ...cloneNodesWithServerPatch(incidentMission, { timeoutMs: 500, retryBudgetPct: 0.2 }),
+      { id: 'cache-1', type: 'CACHE', tier: 1, count: 1, evictionPolicy: 'LRU', cacheStrategy: 'CACHE_ASIDE', x: 565, y: 365 },
+    ];
+    const cacheConns = [
+      { from: 'lb-1', to: 'srv-1' },
+      { from: 'srv-1', to: 'cache-1' },
+      { from: 'cache-1', to: 'db-1' },
+      { from: 'srv-1', to: 'db-1' },
+    ];
+    const cacheReport = await runSiegeEvaluation({
+      mission: incidentMission,
+      nodes: cacheFixNodes,
+      connections: cacheConns,
+      stepDelayMs: 0,
+    });
+    expect(cacheReport.incidentTakeaway.toLowerCase()).toContain('cache offloading');
+    expect(cacheReport.incidentTakeaway.toLowerCase()).toContain('500ms timeout');
+    expect(cacheReport.incidentTakeaway.toLowerCase()).toContain('retry budget');
+    expect(cacheReport.incidentTakeaway.toLowerCase()).not.toContain('server pool');
+
+    const rightReportHtml = renderToStaticMarkup(
+      <SiegeReportModal
+        report={cacheReport}
+        mission={incidentMission}
+        selectedPredictionIdx={0}
+        actionsTaken={[]}
+        onNextMission={() => {}}
+        onRetry={() => {}}
+        isLastMission={true}
+      />
+    );
+    expect(rightReportHtml).toContain('data-prediction-result="right"');
+    expect(rightReportHtml).toContain('✓ Prediction Right');
+    expect(rightReportHtml).toContain(cacheReport.incidentTakeaway);
+
+    const wrongReportHtml = renderToStaticMarkup(
+      <SiegeReportModal
+        report={breakerOnly}
+        mission={incidentMission}
+        selectedPredictionIdx={2}
+        actionsTaken={[]}
+        onNextMission={() => {}}
+        onRetry={() => {}}
+        isLastMission={true}
+      />
+    );
+    expect(wrongReportHtml).toContain('data-prediction-result="wrong"');
+    expect(wrongReportHtml).toContain('✕ Prediction Wrong');
   });
 });

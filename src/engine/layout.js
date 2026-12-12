@@ -4,8 +4,8 @@ export const CARD_WIDTH = 192;
 export const CARD_HEIGHT = 116;
 export const INGRESS_WIDTH = 136;
 export const INGRESS_HEIGHT = 112;
-export const MIN_GAP_X = 56;
-export const MIN_GAP_Y = 48;
+export const MIN_GAP_X = 96;
+export const MIN_GAP_Y = 56;
 
 export function getNodeBoundingBox(node) {
   return {
@@ -51,7 +51,7 @@ export function findNonOverlappingPosition({
 
   const meta = getComponentMeta(weaponType);
   const stageIdx = ARCHITECTURE_STAGES.findIndex((s) => s.id === meta?.stage);
-  const stageX = stageIdx >= 0 ? 220 + stageIdx * 265 : 485;
+  const stageX = stageIdx >= 0 ? 245 + stageIdx * 320 : 565;
 
   // Prefer aligning to an existing sibling or matching stage column near the center Y
   const sameStageNodes = existingNodes.filter(
@@ -61,17 +61,17 @@ export function findNonOverlappingPosition({
     sameStageNodes.length > 0
       ? sameStageNodes[0].x
       : preferredCenter
-        ? Math.max(220, Math.round(preferredCenter.x - CARD_WIDTH / 2))
+        ? Math.max(245, Math.round(preferredCenter.x - CARD_WIDTH / 2))
         : stageX;
   const baseY =
     sameStageNodes.length > 0
       ? sameStageNodes[0].y + (CARD_HEIGHT + MIN_GAP_Y)
       : preferredCenter
-        ? Math.max(95, Math.round(preferredCenter.y - CARD_HEIGHT / 2))
+        ? Math.max(115, Math.round(preferredCenter.y - CARD_HEIGHT / 2))
         : 185;
 
-  const colStep = CARD_WIDTH + 64;
-  const rowStep = CARD_HEIGHT + 52;
+  const colStep = CARD_WIDTH + 128;
+  const rowStep = CARD_HEIGHT + 64;
 
   const isFree = (x, y) => {
     const candidate = { x1: x, y1: y, x2: x + CARD_WIDTH, y2: y + CARD_HEIGHT };
@@ -113,9 +113,9 @@ export function computeTidyPositions(nodes = [], ingressPos = { x: 16, y: 185 })
   );
   const positions = {};
   const CENTER_Y = Math.max(185, ingressPos.y);
-  const X_START = ingressPos.x + INGRESS_WIDTH + 84;
-  const X_STEP = CARD_WIDTH + 73;
-  const Y_GAP = CARD_HEIGHT + 52;
+  const X_START = ingressPos.x + INGRESS_WIDTH + 96;
+  const X_STEP = CARD_WIDTH + 128;
+  const Y_GAP = CARD_HEIGHT + 64;
 
   activeStages.forEach((st, colIdx) => {
     const stageNodes = nodes.filter((n) => getComponentMeta(n.type).stage === st.id);

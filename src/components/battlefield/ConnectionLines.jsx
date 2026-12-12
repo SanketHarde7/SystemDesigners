@@ -192,8 +192,8 @@ export function ConnectionLines({
       const rejPath = `M ${x2 - 42} ${y2} Q ${x2 - 14} ${y2} ${x2 - 26} ${y2 - 28}`;
       return (
         <g data-wire-breaker="OPEN">
-          <circle r="3.8" fill="#D97706" stroke="#78350F" strokeWidth="1" data-dot-kind="breaker-bounce">
-            <animateMotion dur="0.9s" repeatCount="indefinite" path={rejPath} />
+          <circle r="4.4" fill="#D97706" stroke="#78350F" strokeWidth="1.2" data-dot-kind="breaker-bounce">
+            <animateMotion dur="0.9s" begin="-0.35s" repeatCount="indefinite" path={rejPath} />
           </circle>
         </g>
       );
@@ -210,8 +210,8 @@ export function ConnectionLines({
     const shedDotsCount =
       shedRps > 0 ? Math.min(3, Math.max(1, Math.round((shedRps / totalOffered) * 4))) : 0;
 
-    const baseDur = (1.5 / animSpeedFactor).toFixed(2);
-    const retryDur = (1.0 / animSpeedFactor).toFixed(2);
+    const baseDur = Number((1.6 / animSpeedFactor).toFixed(2));
+    const retryDur = Number((1.05 / animSpeedFactor).toFixed(2));
     const bouncePath = `M ${x2 - 48} ${y2} Q ${x2 - 12} ${y2} ${x2 - 28} ${y2 + 34}`;
 
     return (
@@ -219,13 +219,15 @@ export function ConnectionLines({
         {Array.from({ length: okDotsCount }).map((_, i) => (
           <circle
             key={`${keyPrefix}-ok-${i}`}
-            r="3.2"
+            r="4.2"
             fill={telemetry.color || '#2563EB'}
+            stroke="#FFFFFF"
+            strokeWidth="1"
             data-dot-kind="request"
           >
             <animateMotion
               dur={`${baseDur}s`}
-              begin={`${((i / Math.max(1, baseDotsCount)) * Number(baseDur)).toFixed(2)}s`}
+              begin={`-${((i / Math.max(1, baseDotsCount)) * baseDur).toFixed(2)}s`}
               repeatCount="indefinite"
               path={pathD}
             />
@@ -234,15 +236,15 @@ export function ConnectionLines({
         {Array.from({ length: failDotsCount }).map((_, i) => (
           <circle
             key={`${keyPrefix}-fail-${i}`}
-            r="3.8"
+            r="4.8"
             fill="#E11D48"
             stroke="#FFF1F2"
-            strokeWidth="0.9"
+            strokeWidth="1.1"
             data-dot-kind="failed"
           >
             <animateMotion
               dur={`${baseDur}s`}
-              begin={`${(((okDotsCount + i) / Math.max(1, baseDotsCount)) * Number(baseDur)).toFixed(2)}s`}
+              begin={`-${(((okDotsCount + i) / Math.max(1, baseDotsCount)) * baseDur).toFixed(2)}s`}
               repeatCount="indefinite"
               path={pathD}
             />
@@ -251,15 +253,15 @@ export function ConnectionLines({
         {Array.from({ length: retryDotsCount }).map((_, i) => (
           <circle
             key={`${keyPrefix}-retry-${i}`}
-            r="3.4"
+            r="4.4"
             fill="#F97316"
             stroke="#991B1B"
-            strokeWidth="1"
+            strokeWidth="1.2"
             data-dot-kind="retry"
           >
             <animateMotion
               dur={`${retryDur}s`}
-              begin={`${((i / Math.max(1, retryDotsCount)) * Number(retryDur)).toFixed(2)}s`}
+              begin={`-${((i / Math.max(1, retryDotsCount)) * retryDur).toFixed(2)}s`}
               repeatCount="indefinite"
               path={pathD}
             />
@@ -268,15 +270,15 @@ export function ConnectionLines({
         {Array.from({ length: shedDotsCount }).map((_, i) => (
           <circle
             key={`${keyPrefix}-shed-${i}`}
-            r="3.5"
+            r="4.2"
             fill="#F59E0B"
             stroke="#991B1B"
-            strokeWidth="1"
+            strokeWidth="1.2"
             data-dot-kind="shed"
           >
             <animateMotion
               dur="0.85s"
-              begin={`${(i * 0.26).toFixed(2)}s`}
+              begin={`-${(i * 0.28).toFixed(2)}s`}
               repeatCount="indefinite"
               path={bouncePath}
             />
@@ -284,6 +286,39 @@ export function ConnectionLines({
         ))}
       </g>
     );
+  };
+
+  const cardBoxes = [
+    { x1: ingressPos.x - 4, y1: ingressPos.y - 4, x2: ingressPos.x + 140, y2: ingressPos.y + 116 },
+    ...nodes.map(n => ({ x1: n.x - 4, y1: n.y - 4, x2: n.x + NODE_WIDTH + 8, y2: n.y + 122 }))
+  ];
+  const placedLabels = [];
+  const labelIntersects = (cx, cy, w, h, boxes) => {
+    const l1 = cx - w / 2;
+    const r1 = cx + w / 2;
+    const t1 = cy - h / 2;
+    const b1 = cy + h / 2;
+    return boxes.some(b => !(r1 + 4 <= b.x1 || b.x2 + 4 <= l1 || b1 + 4 <= b.y1 || b.y2 + 4 <= t1));
+  };
+  const pickLabelPos = (midX, midY, pillW) => {
+    const pillH = 18;
+    const offsets = [
+      [0, -21],
+      [0, 21],
+      [0, -39],
+      [0, 39],
+      [-28, -21],
+      [28, -21]
+    ];
+    for (const [dx, dy] of offsets) {
+      const cx = midX + dx;
+      const cy = midY + dy;
+      if (!labelIntersects(cx, cy, pillW, pillH, [...cardBoxes, ...placedLabels])) {
+        placedLabels.push({ x1: cx - pillW / 2, y1: cy - pillH / 2, x2: cx + pillW / 2, y2: cy + pillH / 2 });
+        return { labelX: cx, labelY: cy };
+      }
+    }
+    return { labelX: midX, labelY: midY - 21 };
   };
 
   const showWires = renderLayer === 'all' || renderLayer === 'wires';
@@ -378,7 +413,8 @@ export function ConnectionLines({
 
           const { d, midX, midY } = buildBezierWire(x1, y1, x2, y2);
           const telemetry = getLinkTelemetry(source, target);
-          const pillWidth = Math.max(54, telemetry.label.length * 6 + 14);
+          const pillWidth = Math.max(52, telemetry.label.length * 5.8 + 12);
+          const { labelX, labelY } = showLabels ? pickLabelPos(midX, midY, pillWidth) : { labelX: midX, labelY: midY - 21 };
 
           return (
             <g
@@ -428,26 +464,32 @@ export function ConnectionLines({
                 </>
               )}
 
-              {/* Crisp Telemetry Pill centered accurately on the Bezier curve */}
+              {/* Crisp Telemetry Pill offset cleanly ABOVE the wire so dots and cards are never covered */}
               {showLabels && (
-                <g transform={`translate(${midX}, ${midY})`}>
+                <g
+                  transform={`translate(${labelX}, ${labelY})`}
+                  data-wire-label="true"
+                  data-label-x={Math.round(labelX)}
+                  data-label-y={Math.round(labelY)}
+                  data-wire-mid-y={Math.round(midY)}
+                >
                   <rect
                     x={-pillWidth / 2}
-                    y="-10"
+                    y="-9"
                     width={pillWidth}
-                    height="20"
-                    rx="6"
+                    height="18"
+                    rx="5"
                     fill="#FAF8F4"
                     stroke={telemetry.color}
-                    strokeWidth="1.5"
+                    strokeWidth="1.4"
                     className="group-hover:stroke-rose-600 transition-colors"
                   />
                   <text
                     x="0"
-                    y="3.5"
+                    y="3"
                     textAnchor="middle"
                     fill="#0F172A"
-                    fontSize="9.5"
+                    fontSize="9"
                     fontFamily="JetBrains Mono, monospace"
                     fontWeight="700"
                   >

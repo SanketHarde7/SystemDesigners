@@ -192,13 +192,11 @@ export function SiegeReportModal({
               const before = ba.before;
               const after = ba.after;
               const takeaway =
-                isSuccess && report.stars === 3
-                  ? 'Extra connection headroom plus controlled retries kept the database safe and users served.'
-                  : isSuccess
-                    ? 'Database recovered after the lag, but requests failed or shed while it was slow.'
-                    : report.waveResults.some((w) => w.poolExhausted)
-                      ? 'Long waits filled all server connection slots during the slowdown.'
-                      : 'Retries kept spawning 4× traffic and overflowing the database tank.';
+                report.incidentTakeaway ||
+                (isSuccess
+                  ? 'System recovered after the lag.'
+                  : 'Retries kept spawning excess traffic into the database tank.');
+              const predShortOpts = prediction?.shortOptions || prediction?.options || [];
 
               const renderSchematic = (snap, accent) => {
                 const slotsFilled = Math.min(8, Math.max(1, Math.round((snap.poolPct / 100) * 8)));
@@ -329,6 +327,27 @@ export function SiegeReportModal({
                       after.poolPct > 100 ? 'bg-rose-500' : 'bg-indigo-600'
                     )}
                   </div>
+
+                  {/* Prediction Right / Wrong Result */}
+                  {prediction && hasPrediction && (
+                    <div
+                      data-prediction-result={predictedCorrectly ? 'right' : 'wrong'}
+                      className={`px-3 py-2 rounded-xl border-2 text-xs flex items-center justify-between gap-2 ${
+                        predictedCorrectly
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                          : 'bg-amber-50 border-amber-300 text-amber-950'
+                      }`}
+                    >
+                      <span className="font-bold">
+                        {predictedCorrectly ? '✓ Prediction Right' : '✕ Prediction Wrong'}
+                      </span>
+                      <span className="text-[11px] font-medium truncate">
+                        {predictedCorrectly
+                          ? (prediction.shortExplanation || predShortOpts[prediction.correctIndex])
+                          : `Cause: ${predShortOpts[prediction.correctIndex]}`}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Single Takeaway Line */}
                   <div
