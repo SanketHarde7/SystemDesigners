@@ -69,6 +69,15 @@ Add new scenarios or incidents simply by placing a `.json` file inside [`src/con
 }
 ```
 
+### Optional Curriculum & Outage Fields (`SANDBOX_SCENARIO`)
+- `track`: `"LEARN" | "ACTION" | "BUILD_FROM_SCRATCH"`
+- `chapter`, `chapterOrder`, `levelInChapter`, `levelKind` (`"basic" | "twist" | "trap"`): organizes Learn Track chapters.
+- `story` & `objective`: single-line context and goal shown on the HUD.
+- `noAutoConnect` (`boolean`): disables one-click Auto-Wire so students wire topologies manually.
+- `unlockReward` (`string`): component key unlocked upon passing the level.
+- `initialNodes` & `initialConnections`: optional explicit starter topology (groups expand automatically on load).
+- Stage `events[]` may include `{ "offsetSec": number, "durationSec": number, "zoneOutage": true, "zoneOutageTypes"?: string[] }` to inject a deterministic single-node zone outage.
+
 ---
 
 ## `INCIDENT` Fields

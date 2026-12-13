@@ -1,7 +1,7 @@
 import { step } from './simulation';
 import { createInitialRetryState } from './retries';
 import { createInitialLogState, advanceLogState } from './observability';
-import { resolveStageFaultAt } from './scenarios';
+import { resolveStageFaultAt, resolveDeterministicOutageStep } from './scenarios';
 
 export const MAX_LIVE_HISTORY_POINTS = 60;
 
@@ -101,10 +101,12 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
       scheduledSlowdown.dbFailRate,
       missionFault.dbFailRate || 0,
       faultOverride?.dbFailRate || 0
-    )
+    ),
+    zoneOutage: Boolean(missionFault.zoneOutage || faultOverride?.zoneOutage),
+    zoneOutageTypes: missionFault.zoneOutageTypes || faultOverride?.zoneOutageTypes || null
   };
 
-  const { state: nextSimState, metrics } = step(
+  const { state: nextSimState, metrics } = resolveDeterministicOutageStep(
     session.simState,
     {
       nodes,

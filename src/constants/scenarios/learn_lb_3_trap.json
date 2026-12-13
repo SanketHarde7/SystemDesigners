@@ -1,0 +1,91 @@
+{
+  "id": "learn-lb-3-trap",
+  "mode": "SANDBOX_SCENARIO",
+  "track": "LEARN",
+  "chapter": "load-balancer",
+  "chapterOrder": 1,
+  "levelInChapter": 3,
+  "levelKind": "trap",
+  "noAutoConnect": true,
+  "unlockReward": "CACHE",
+  "name": "Level 3: The Quiet Trap",
+  "story": "Your balanced fleet runs cleanly under normal load until one availability zone goes dark.",
+  "objective": "Stay >= 98% available with <= 260ms p99 through a full availability-zone outage.",
+  "industryContext": "Your balanced fleet runs cleanly under normal load until one availability zone goes dark.",
+  "budget": 2500,
+  "maxPower": 280,
+  "hintCost": 1,
+  "requiresStrongConsistency": false,
+  "slos": {
+    "availability": 0.98,
+    "p99Ms": 260
+  },
+  "initialNodes": [
+    {
+      "id": "lb-1",
+      "groupId": "lb-1",
+      "type": "LOAD_BALANCER",
+      "tier": 1,
+      "count": 1,
+      "routingAlgo": "LEAST_CONN",
+      "x": 200,
+      "y": 185
+    },
+    {
+      "id": "srv-1",
+      "groupId": "srv-1",
+      "type": "SERVER",
+      "tier": 2,
+      "count": 2,
+      "stateful": false,
+      "timeoutMs": 1000,
+      "maxRetries": 1,
+      "backoffMode": "EXP_JITTER",
+      "x": 440,
+      "y": 185
+    },
+    {
+      "id": "db-1",
+      "groupId": "db-1",
+      "type": "DATABASE",
+      "tier": 3,
+      "count": 1,
+      "stateful": true,
+      "consistencyMode": "STRONG",
+      "x": 690,
+      "y": 185
+    }
+  ],
+  "initialConnections": [
+    { "from": "lb-1", "to": "srv-1" },
+    { "from": "srv-1", "to": "db-1" }
+  ],
+  "stages": [
+    {
+      "stage": 1,
+      "label": "Steady State",
+      "durationSec": 4,
+      "rps": 1400,
+      "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
+      "events": []
+    },
+    {
+      "stage": 2,
+      "label": "Zone Outage",
+      "durationSec": 6,
+      "rps": 1400,
+      "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
+      "events": [
+        {
+          "offsetSec": 1,
+          "durationSec": 4,
+          "zoneOutage": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Look at health_check_failed and 5xx errors in Logs during the Zone Outage stage.",
+    "Check every tier in your request path to see what happens when any single zone disappears."
+  ]
+}

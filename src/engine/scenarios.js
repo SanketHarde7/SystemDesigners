@@ -1,7 +1,7 @@
-import { step } from './simulation';
+import { step, CHAOS_ELIGIBLE_TYPES } from './simulation';
 import { createInitialRetryState, extractRetryPolicy } from './retries';
 import { buildServiceNameMap } from './observability';
-import { expandNodesToCards } from './groups';
+import { expandNodesToCards, collapseGroupedNodes } from './groups';
 import { WEAPON_REGISTRY } from '../constants/weapons';
 
 function isValidTrafficProfile(profile) {
@@ -39,7 +39,9 @@ export function validateScenarioDefinition(raw) {
     errors.push(`Scenario "${labelId}" has invalid mode "${mode}" (expected "SANDBOX_SCENARIO" or "INCIDENT").`);
   }
 
-  const desc = mode === 'INCIDENT' ? (raw.symptomOnly || raw.industryContext || raw.objective) : (raw.industryContext || raw.objective);
+  const desc = mode === 'INCIDENT'
+    ? (raw.symptomOnly || raw.industryContext || raw.objective)
+    : (raw.industryContext || raw.objective || raw.story);
   if (!desc || typeof desc !== 'string' || !desc.trim()) {
     errors.push(
       `Scenario "${labelId}" must define a non-empty description (${mode === 'INCIDENT' ? '"symptomOnly" or "objective"' : '"industryContext"'}).`
@@ -54,9 +56,17 @@ export function validateScenarioDefinition(raw) {
   }
 
   const allowed = raw.allowedComponents || raw.allowedWeapons;
-  if (!Array.isArray(allowed) || allowed.length === 0) {
-    errors.push(`Scenario "${labelId}" must provide a non-empty "allowedComponents" array.`);
-  } else {
+  if (raw.track !== 'LEARN') {
+    if (!Array.isArray(allowed) || allowed.length === 0) {
+      errors.push(`Scenario "${labelId}" must provide a non-empty "allowedComponents" array.`);
+    } else {
+      allowed.forEach(cid => {
+        if (!WEAPON_REGISTRY[cid]) {
+          errors.push(`Scenario "${labelId}" references unknown component "${cid}" in allowedComponents.`);
+        }
+      });
+    }
+  } else if (Array.isArray(allowed)) {
     allowed.forEach(cid => {
       if (!WEAPON_REGISTRY[cid]) {
         errors.push(`Scenario "${labelId}" references unknown component "${cid}" in allowedComponents.`);
@@ -109,6 +119,12 @@ export function validateScenarioDefinition(raw) {
               }
               if (ev.dbFailRate !== undefined && (typeof ev.dbFailRate !== 'number' || ev.dbFailRate < 0 || ev.dbFailRate > 1)) {
                 errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] "dbFailRate" must be between 0 and 1.`);
+              }
+              if (ev.zoneOutage !== undefined && typeof ev.zoneOutage !== 'boolean') {
+                errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] "zoneOutage" must be a boolean.`);
+              }
+              if (ev.zoneOutageTypes !== undefined && !Array.isArray(ev.zoneOutageTypes)) {
+                errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] "zoneOutageTypes" must be an array.`);
               }
             });
           }
@@ -271,7 +287,7 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
     events: []
   };
 
-  const initialNodes = [
+  const defaultInitialNodes = [
     {
       id: 'srv-1',
       groupId: 'srv-1',
@@ -302,7 +318,29 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
     }
   ];
 
-  const initialConnections = [{ from: 'srv-1', to: 'db-1' }];
+  const rawInitialNodes = Array.isArray(raw.initialNodes) && raw.initialNodes.length > 0
+    ? raw.initialNodes.map((n, idx) => ({
+        groupId: n.groupId || n.id || `node-${idx + 1}`,
+        count: 1,
+        tier: 1,
+        timeoutMs: starterRetry.timeoutMs ?? 220,
+        maxRetries: starterRetry.maxRetries ?? 2,
+        backoffMode: starterRetry.backoffMode ?? 'NONE',
+        retryBudgetPct: 0,
+        circuitBreaker: false,
+        loadShedding: false,
+        idempotencyKey: true,
+        ...n
+      }))
+    : defaultInitialNodes;
+
+  const rawInitialConnections = Array.isArray(raw.initialConnections)
+    ? raw.initialConnections.map(c => ({ ...c }))
+    : [{ from: 'srv-1', to: 'db-1' }];
+
+  const expandedStarter = expandNodesToCards(rawInitialNodes, rawInitialConnections);
+  const initialNodes = expandedStarter.nodes;
+  const initialConnections = expandedStarter.connections;
 
   const slos = {
     availability: raw.slos?.availability ?? 0.98,
@@ -314,8 +352,15 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
     id: raw.id,
     mode: 'SANDBOX_SCENARIO',
     track: raw.track || 'BUILD_FROM_SCRATCH',
+    chapter: raw.chapter || null,
+    chapterOrder: raw.chapterOrder ?? null,
+    levelInChapter: raw.levelInChapter ?? null,
+    levelKind: raw.levelKind || null,
     title: raw.name || raw.title || 'Build Scenario',
-    objective: raw.industryContext || '',
+    story: raw.story || raw.industryContext || '',
+    objective: raw.objective || raw.industryContext || '',
+    noAutoConnect: Boolean(raw.noAutoConnect || raw.track === 'LEARN'),
+    newWeaponReward: raw.unlockReward || raw.newWeaponReward || null,
     targetRps: firstStage.rps || 500,
     trafficProfile: firstStage.trafficProfile || { read: 0.75, write: 0.25, static: 0, bot: 0 },
     budget: raw.budget ?? 3800,
@@ -334,12 +379,15 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
 }
 
 /**
- * Extracts active engine faults `{ dbSlowdownMs, dbFailRate }` for a given stage local second.
+ * Extracts active engine faults `{ dbSlowdownMs, dbFailRate, zoneOutage, zoneOutageTypes }`
+ * for a given stage local second.
  */
 export function resolveStageFaultAt(stage = {}, stageLocalSec = 0) {
   const events = Array.isArray(stage?.events) ? stage.events : [];
   let dbSlowdownMs = 0;
   let dbFailRate = 0;
+  let zoneOutage = false;
+  let zoneOutageTypes = null;
 
   events.forEach(ev => {
     const start = ev.offsetSec ?? ev.startSec ?? 0;
@@ -347,10 +395,74 @@ export function resolveStageFaultAt(stage = {}, stageLocalSec = 0) {
     if (stageLocalSec >= start && stageLocalSec < start + dur) {
       dbSlowdownMs = Math.max(dbSlowdownMs, ev.dbSlowdownMs || 0);
       dbFailRate = Math.max(dbFailRate, ev.dbFailRate || 0);
+      if (ev.zoneOutage) {
+        zoneOutage = true;
+        if (Array.isArray(ev.zoneOutageTypes) && ev.zoneOutageTypes.length > 0) {
+          zoneOutageTypes = Array.from(
+            new Set([...(zoneOutageTypes || []), ...ev.zoneOutageTypes])
+          );
+        }
+      }
     }
   });
 
-  return { dbSlowdownMs, dbFailRate };
+  return { dbSlowdownMs, dbFailRate, zoneOutage, zoneOutageTypes };
+}
+
+/**
+ * Picks the deterministic single-node outage candidate during a `zoneOutage` event
+ * by evaluating eligible nodes and choosing the worst-case failure impact (no random rolls).
+ */
+export function resolveDeterministicOutageStep(
+  simState,
+  { nodes = [], connections = [], targetRps = 500, trafficProfile, requiresStrongConsistency = false, faults = {} },
+  dt = 1
+) {
+  const stepInput = {
+    nodes,
+    connections,
+    targetRps,
+    trafficProfile,
+    requiresStrongConsistency,
+    faults
+  };
+
+  if (!faults?.zoneOutage) {
+    return { chaosVictimId: null, ...step(simState, stepInput, dt) };
+  }
+
+  const collapsed = collapseGroupedNodes(nodes, connections);
+  const typeWhitelist = Array.isArray(faults.zoneOutageTypes) && faults.zoneOutageTypes.length > 0
+    ? new Set(faults.zoneOutageTypes)
+    : null;
+
+  const candidates = (collapsed.logicalNodes || [])
+    .filter(n => CHAOS_ELIGIBLE_TYPES.has(n.type) && (!typeWhitelist || typeWhitelist.has(n.type)))
+    .sort((a, b) => (a.id || '').localeCompare(b.id || ''));
+
+  if (candidates.length === 0) {
+    return { chaosVictimId: null, ...step(simState, stepInput, dt) };
+  }
+
+  let worst = null;
+  for (const cand of candidates) {
+    const res = step(simState, { ...stepInput, chaosVictimId: cand.id }, dt);
+    if (!worst) {
+      worst = { chaosVictimId: cand.id, ...res };
+      continue;
+    }
+    const gA = res.metrics.goodput ?? 0;
+    const gB = worst.metrics.goodput ?? 0;
+    const sA = res.metrics.successRate ?? 1;
+    const sB = worst.metrics.successRate ?? 1;
+    const lA = res.metrics.latencyMs ?? 0;
+    const lB = worst.metrics.latencyMs ?? 0;
+    if (gA < gB || (gA === gB && (sA < sB || (sA === sB && lA > lB)))) {
+      worst = { chaosVictimId: cand.id, ...res };
+    }
+  }
+
+  return worst;
 }
 
 /**
@@ -371,16 +483,22 @@ export function getScenarioStageView(scenario, stageIdx = 0) {
       startSec,
       endSec: startSec + dur,
       dbSlowdownMs: ev.dbSlowdownMs || 0,
-      dbFailRate: ev.dbFailRate || 0
+      dbFailRate: ev.dbFailRate || 0,
+      zoneOutage: Boolean(ev.zoneOutage),
+      zoneOutageTypes: ev.zoneOutageTypes || null
     };
   });
 
   const previewFaults = faultSchedule.reduce(
     (acc, f) => ({
       dbSlowdownMs: Math.max(acc.dbSlowdownMs, f.dbSlowdownMs || 0),
-      dbFailRate: Math.max(acc.dbFailRate, f.dbFailRate || 0)
+      dbFailRate: Math.max(acc.dbFailRate, f.dbFailRate || 0),
+      zoneOutage: acc.zoneOutage || Boolean(f.zoneOutage),
+      zoneOutageTypes: f.zoneOutageTypes
+        ? Array.from(new Set([...(acc.zoneOutageTypes || []), ...f.zoneOutageTypes]))
+        : acc.zoneOutageTypes
     }),
-    { dbSlowdownMs: 0, dbFailRate: 0 }
+    { dbSlowdownMs: 0, dbFailRate: 0, zoneOutage: false, zoneOutageTypes: null }
   );
 
   return {
@@ -514,7 +632,7 @@ export function evaluateScenario({
 
     for (let sec = 0; sec < duration; sec++) {
       const faults = resolveStageFaultAt(stage, sec);
-      const { state: nextState, metrics } = step(
+      const { state: nextState, metrics } = resolveDeterministicOutageStep(
         simState,
         {
           nodes,

@@ -609,16 +609,24 @@ export function CanvasGrid({
                   className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
                     mission?.mode === 'INCIDENT'
                       ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
+                      : mission?.track === 'LEARN'
+                      ? 'bg-teal-950/70 border-teal-500/50 text-teal-300'
                       : mission?.mode === 'SANDBOX_SCENARIO'
                       ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
                       : 'cat-badge-storage'
                   }`}
                 >
-                  {mission?.mode === 'SANDBOX_SCENARIO' ? 'Build From Scratch' : mission?.concept}
+                  {mission?.track === 'LEARN'
+                    ? `Learn · Ch. ${mission.chapterOrder || 1} (${mission.levelKind || 'lab'})`
+                    : mission?.mode === 'SANDBOX_SCENARIO'
+                    ? 'Build From Scratch'
+                    : mission?.concept}
                 </span>
-                <span className="text-xs text-slate-200 font-semibold truncate max-w-[300px]">
+                <span className="text-xs text-slate-200 font-semibold truncate max-w-[340px]">
                   {mission?.mode === 'INCIDENT'
                     ? (mission?.symptomTitle || mission?.objective)
+                    : mission?.track === 'LEARN'
+                    ? `${mission?.story ? `${mission.story} ` : ''}${mission?.objective || ''}`.trim()
                     : mission?.mode === 'SANDBOX_SCENARIO'
                     ? `SLOs: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% Avail · <=${mission?.slos?.p99Ms ?? 360}ms p99 · $${(mission?.budget ?? 3800).toLocaleString()}`
                     : mission?.objective}

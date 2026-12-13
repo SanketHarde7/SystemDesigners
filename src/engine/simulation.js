@@ -1191,6 +1191,9 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
   if (sessionBrokenNodes.size > 0) {
     baseErrorRate = Math.max(baseErrorRate, 0.25);
   }
+  if (chaosSpofFailed) {
+    baseErrorRate = Math.max(baseErrorRate, 0.75);
+  }
   if (totalSyncQueueWaitMs >= 300) {
     baseErrorRate = Math.max(baseErrorRate, 0.28);
   }

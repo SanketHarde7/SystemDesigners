@@ -1,0 +1,99 @@
+{
+  "id": "learn-lb-2-twist",
+  "mode": "SANDBOX_SCENARIO",
+  "track": "LEARN",
+  "chapter": "load-balancer",
+  "chapterOrder": 1,
+  "levelInChapter": 2,
+  "levelKind": "twist",
+  "noAutoConnect": true,
+  "name": "Level 2: Mixed Hardware Skew",
+  "story": "Your fleet pairs one small VM with one large VM behind a balancer, yet timeouts still appear.",
+  "objective": "Serve 2,700 req/s with >= 98% availability and <= 260ms p99 latency within budget.",
+  "industryContext": "Your fleet pairs one small VM with one large VM behind a balancer, yet timeouts still appear.",
+  "budget": 1450,
+  "maxPower": 190,
+  "hintCost": 1,
+  "requiresStrongConsistency": false,
+  "slos": {
+    "availability": 0.98,
+    "p99Ms": 260
+  },
+  "initialNodes": [
+    {
+      "id": "lb-1",
+      "groupId": "lb-1",
+      "type": "LOAD_BALANCER",
+      "tier": 1,
+      "count": 1,
+      "routingAlgo": "ROUND_ROBIN",
+      "x": 200,
+      "y": 185
+    },
+    {
+      "id": "srv-weak",
+      "groupId": "srv-weak",
+      "type": "SERVER",
+      "tier": 1,
+      "count": 1,
+      "stateful": false,
+      "timeoutMs": 1000,
+      "maxRetries": 1,
+      "backoffMode": "EXP_JITTER",
+      "x": 430,
+      "y": 105
+    },
+    {
+      "id": "srv-strong",
+      "groupId": "srv-strong",
+      "type": "SERVER",
+      "tier": 2,
+      "count": 1,
+      "stateful": false,
+      "timeoutMs": 1000,
+      "maxRetries": 1,
+      "backoffMode": "EXP_JITTER",
+      "x": 430,
+      "y": 270
+    },
+    {
+      "id": "db-1",
+      "groupId": "db-1",
+      "type": "DATABASE",
+      "tier": 2,
+      "count": 1,
+      "stateful": true,
+      "consistencyMode": "STRONG",
+      "x": 690,
+      "y": 185
+    }
+  ],
+  "initialConnections": [
+    { "from": "lb-1", "to": "srv-weak" },
+    { "from": "lb-1", "to": "srv-strong" },
+    { "from": "srv-weak", "to": "db-1" },
+    { "from": "srv-strong", "to": "db-1" }
+  ],
+  "stages": [
+    {
+      "stage": 1,
+      "label": "Warmup",
+      "durationSec": 4,
+      "rps": 1400,
+      "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
+      "events": []
+    },
+    {
+      "stage": 2,
+      "label": "Afternoon Rush",
+      "durationSec": 6,
+      "rps": 2700,
+      "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
+      "events": []
+    }
+  ],
+  "hints": [
+    "Compare incoming req/s and CPU saturation across both app servers in Metrics.",
+    "Inspect each component's active scheduling and capacity settings before spending budget."
+  ]
+}

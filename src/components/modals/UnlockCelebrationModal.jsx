@@ -1,10 +1,10 @@
 import React from 'react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, Sparkles, HelpCircle } from 'lucide-react';
 import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta } from '../../constants/architectureSymbols';
 import { ComponentIcon } from '../shared/VisualSymbols';
 
-export function UnlockCelebrationModal({ weaponId, onClose }) {
+export function UnlockCelebrationModal({ weaponId, onWatchTutorial = null, onClose }) {
   if (!weaponId) return null;
   const weapon = WEAPON_REGISTRY[weaponId];
   if (!weapon) return null;
@@ -57,14 +57,27 @@ export function UnlockCelebrationModal({ weaponId, onClose }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="tactile-btn-blue w-full h-9 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
-          >
-            <span>Continue</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onWatchTutorial && (
+              <button
+                type="button"
+                data-testid="unlock-what-is-this"
+                onClick={onWatchTutorial}
+                className="h-9 px-3.5 rounded-xl bg-[#1A212D] hover:bg-[#242D3B] border border-[#39465A] text-xs font-bold text-sky-300 flex items-center justify-center gap-1.5"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>What is this?</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="tactile-btn-blue flex-1 h-9 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5"
+            >
+              <span>{onWatchTutorial ? 'Skip' : 'Continue'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -123,6 +123,7 @@ export function splitAcrossTargets(
     return targets.map((id, i) => ({ id, share: caps[i] / sumCap }));
   }
 
-  const share = 1 / targets.length;
-  return targets.map(id => ({ id, share }));
+  const counts = targets.map(id => Math.max(1, nodeMap[id]?.count || 1));
+  const sumCounts = counts.reduce((a, b) => a + b, 0);
+  return targets.map((id, i) => ({ id, share: counts[i] / sumCounts }));
 }

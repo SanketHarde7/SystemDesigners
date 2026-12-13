@@ -18,7 +18,8 @@ import {
   Copy,
   ShieldCheck,
   Zap,
-  BarChart3
+  BarChart3,
+  HelpCircle
 } from 'lucide-react';
 
 export function TurretInspector({
@@ -26,6 +27,7 @@ export function TurretInspector({
   nodes = [],
   onClose,
   onOpenAnalytics,
+  onOpenTutorial = null,
   onSetTier,
   onUpdateCount,
   onToggleStateful,
@@ -130,6 +132,17 @@ export function TurretInspector({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
+          {onOpenTutorial && (
+            <button
+              type="button"
+              data-testid="inspector-what-is-this"
+              onClick={() => onOpenTutorial(selectedNode.type)}
+              className="p-1.5 rounded-lg hover:bg-[#242D3B] text-sky-300"
+              title="What is this? (9s guide)"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+          )}
           {onOpenAnalytics && (
             <button
               type="button"
@@ -765,6 +778,16 @@ export function TurretInspector({
 
         {activeTab === 'learn' && (
           <div className="space-y-3">
+            {onOpenTutorial && (
+              <button
+                type="button"
+                onClick={() => onOpenTutorial(selectedNode.type)}
+                className="w-full h-9 rounded-xl bg-[#1A212D] hover:bg-[#242D3B] border border-[#39465A] text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                <span>What is this? (Interactive 9s Tour)</span>
+              </button>
+            )}
             <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1.5">
               <div className="flex items-center gap-2 font-bold text-slate-100">
                 <span className="text-base">{meta.glyph}</span>

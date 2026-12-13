@@ -3,6 +3,12 @@ import { MISSIONS as INITIAL_MISSIONS, shufflePredictionOrder } from './constant
 import { SCENARIOS } from './constants/scenarios';
 import { getScenarioStageView } from './engine/scenarios';
 import { WEAPON_REGISTRY } from './constants/weapons';
+import {
+  LEARN_BASE_COMPONENTS,
+  getLearnChapter,
+  getUnlockedComponentsForTrack,
+  mergeLearnUnlocksAfterPass
+} from './constants/curriculum';
 import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
@@ -41,11 +47,15 @@ import { LeaderboardModal } from './components/modals/LeaderboardModal';
 import { ProblemBriefModal } from './components/modals/ProblemBriefModal';
 import IncidentConsoleModal from './components/modals/IncidentConsoleModal';
 import PredictionCardModal from './components/modals/PredictionCardModal';
+import { ComponentTutorialModal } from './components/modals/ComponentTutorialModal';
 import { Calculator, X } from 'lucide-react';
 
 const STORAGE_KEYS = {
   bestStars: 'arch_arsenal_best_stars_v1',
   unlockedWeapons: 'arch_arsenal_unlocked_weapons_v1',
+  learnedUnlocks: 'arch_arsenal_learn_unlocks_v1',
+  seenTutorials: 'arch_arsenal_seen_tutorials_v1',
+  skipAllTutorials: 'arch_arsenal_skip_all_tutorials_v1',
   username: 'arch_arsenal_username_v1',
   customMissions: 'arch_arsenal_custom_missions_v1'
 };
@@ -116,6 +126,21 @@ export default function App() {
   const [siegeProgress, setSiegeProgress] = useState(null);
   const [siegeReport, setSiegeReport] = useState(null);
   const [unlockedPopupWeapon, setUnlockedPopupWeapon] = useState(null);
+  const [learnedUnlocks, setLearnedUnlocks] = useState(() => {
+    const saved = readStorageJson(STORAGE_KEYS.learnedUnlocks, null);
+    if (Array.isArray(saved) && saved.length > 0) {
+      return Array.from(new Set([...LEARN_BASE_COMPONENTS, 'LOAD_BALANCER', ...saved]));
+    }
+    return [...LEARN_BASE_COMPONENTS, 'LOAD_BALANCER'];
+  });
+  const [seenTutorials, setSeenTutorials] = useState(() => {
+    const saved = readStorageJson(STORAGE_KEYS.seenTutorials, []);
+    return Array.isArray(saved) ? saved : [];
+  });
+  const [skipAllTutorials, setSkipAllTutorials] = useState(() => {
+    return Boolean(readStorageJson(STORAGE_KEYS.skipAllTutorials, false));
+  });
+  const [activeTutorial, setActiveTutorial] = useState(null);
 
   const [isCodexOpen, setIsCodexOpen] = useState(false);
   const [isIaCOpen, setIsIaCOpen] = useState(false);
@@ -157,6 +182,18 @@ export default function App() {
   useEffect(() => {
     writeStorageJson(STORAGE_KEYS.unlockedWeapons, unlockedWeapons);
   }, [unlockedWeapons]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.learnedUnlocks, learnedUnlocks);
+  }, [learnedUnlocks]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.seenTutorials, seenTutorials);
+  }, [seenTutorials]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.skipAllTutorials, skipAllTutorials);
+  }, [skipAllTutorials]);
 
   useEffect(() => {
     writeStorageJson(STORAGE_KEYS.username, username);
@@ -216,6 +253,14 @@ export default function App() {
     if (mission?.mode !== 'SANDBOX_SCENARIO' && missionUnlocks.length > 0) {
       setUnlockedWeapons(prev => Array.from(new Set([...prev, ...missionUnlocks])));
     }
+    if (mission?.track === 'LEARN' && !skipAllTutorials) {
+      const ch = getLearnChapter(mission.chapter);
+      const compId = ch?.componentId;
+      if (compId && !seenTutorials.includes(compId)) {
+        setSeenTutorials(prev => (prev.includes(compId) ? prev : [...prev, compId]));
+        setActiveTutorial({ componentId: compId, unlockedBanner: true });
+      }
+    }
   }, [currentMissionIdx, mission?.id]);
 
   useEffect(() => {
@@ -236,6 +281,9 @@ export default function App() {
 
   const isIncidentMode = mission?.mode === 'INCIDENT';
   const isScenarioMode = mission?.mode === 'SANDBOX_SCENARIO';
+  const isLearnTrack = mission?.track === 'LEARN';
+  const isActionTrack = mission?.track === 'ACTION' || mission?.track === 'BUILD_FROM_SCRATCH';
+  const noAutoConnect = Boolean(mission?.noAutoConnect || isLearnTrack);
   const maxIncidentActions = mission?.maxActions ?? 4;
 
   const canvasMission = useMemo(
@@ -243,10 +291,19 @@ export default function App() {
     [isScenarioMode, mission, activeStageIdx]
   );
 
-  const effectiveUnlockedWeapons = useMemo(
-    () => (isScenarioMode ? (mission?.allowedWeapons || Object.keys(WEAPON_REGISTRY)) : unlockedWeapons),
-    [isScenarioMode, mission?.allowedWeapons, unlockedWeapons]
-  );
+  const effectiveUnlockedWeapons = useMemo(() => {
+    if (isLearnTrack) {
+      return getUnlockedComponentsForTrack({
+        track: 'LEARN',
+        activeScenario: mission,
+        learnedUnlocks
+      });
+    }
+    if (isActionTrack) {
+      return getUnlockedComponentsForTrack({ track: 'ACTION' });
+    }
+    return unlockedWeapons;
+  }, [isLearnTrack, isActionTrack, mission, learnedUnlocks, unlockedWeapons]);
 
   const metrics = useMemo(() => {
     return solveNetworkTopology({
@@ -573,6 +630,7 @@ export default function App() {
         setIsLeaderboardOpen(false);
         setIsCalculatorOpen(false);
         setUnlockedPopupWeapon(null);
+        setActiveTutorial(null);
         return;
       }
 
@@ -700,6 +758,7 @@ export default function App() {
   };
 
   const handleSmartAutoWire = () => {
+    if (noAutoConnect) return;
     if (!tryRecordIncidentAction('Auto-wired topology')) return;
     sfx.playTurretUpgrade();
     setConnections(buildAutoConnections(nodes));
@@ -771,11 +830,18 @@ export default function App() {
 
       if (
         mission.newWeaponReward &&
-        WEAPON_REGISTRY[mission.newWeaponReward] &&
-        !unlockedWeapons.includes(mission.newWeaponReward)
+        WEAPON_REGISTRY[mission.newWeaponReward]
       ) {
-        setUnlockedWeapons(prev => [...prev, mission.newWeaponReward]);
-        setUnlockedPopupWeapon(mission.newWeaponReward);
+        if (isLearnTrack) {
+          const alreadyHad = learnedUnlocks.includes(mission.newWeaponReward);
+          setLearnedUnlocks(prev => mergeLearnUnlocksAfterPass(prev, mission));
+          if (!alreadyHad) {
+            setUnlockedPopupWeapon(mission.newWeaponReward);
+          }
+        } else if (!unlockedWeapons.includes(mission.newWeaponReward)) {
+          setUnlockedWeapons(prev => [...prev, mission.newWeaponReward]);
+          setUnlockedPopupWeapon(mission.newWeaponReward);
+        }
       }
 
       try {
@@ -857,6 +923,7 @@ export default function App() {
         onTidyLayout={handleTidyLayout}
         onRunTest={() => handleInitiateSiege()}
         onAutoWire={handleSmartAutoWire}
+        noAutoConnect={noAutoConnect}
         onResetMission={handleResetMission}
         onOpenBrief={() =>
           isIncidentMode ? setIsIncidentConsoleOpen(true) : setIsBriefOpen(true)
@@ -897,7 +964,7 @@ export default function App() {
           onDowngradeTier={handleDowngradeTier}
           onUpdateCount={handleUpdateCount}
           onDeleteNode={handleDeleteNode}
-          onAutoWire={handleSmartAutoWire}
+          onAutoWire={noAutoConnect ? null : handleSmartAutoWire}
           activeAlerts={activeAlerts}
           onOpenObservability={(tab = 'logs') => {
             setIsInspectorOpen(false);
@@ -942,6 +1009,9 @@ export default function App() {
               setIsInspectorOpen(false);
               setIsAnalyticsOpen(true);
             }}
+            onOpenTutorial={(componentId) =>
+              setActiveTutorial({ componentId, unlockedBanner: false })
+            }
             onSetTier={handleSetTier}
             onUpdateCount={handleUpdateCount}
             onToggleStateful={handleToggleStateful}
@@ -991,8 +1061,11 @@ export default function App() {
 
       <WeaponTray
         unlockedWeapons={effectiveUnlockedWeapons}
-        allowedWeapons={isScenarioMode ? (mission?.allowedWeapons || null) : null}
+        allowedWeapons={isLearnTrack ? effectiveUnlockedWeapons : null}
         onDeployWeapon={handleDeployWeapon}
+        onOpenTutorial={(componentId) =>
+          setActiveTutorial({ componentId, unlockedBanner: false })
+        }
         currentCredits={metrics.totalCost}
         currentPower={metrics.totalPower}
         budget={mission.budget}
@@ -1163,7 +1236,25 @@ export default function App() {
       {unlockedPopupWeapon && (
         <UnlockCelebrationModal
           weaponId={unlockedPopupWeapon}
+          onWatchTutorial={() => {
+            const compId = unlockedPopupWeapon;
+            setUnlockedPopupWeapon(null);
+            setSeenTutorials(prev => (prev.includes(compId) ? prev : [...prev, compId]));
+            setActiveTutorial({ componentId: compId, unlockedBanner: true });
+          }}
           onClose={() => setUnlockedPopupWeapon(null)}
+        />
+      )}
+
+      {activeTutorial && (
+        <ComponentTutorialModal
+          componentId={activeTutorial.componentId}
+          unlockedBanner={Boolean(activeTutorial.unlockedBanner)}
+          onClose={() => setActiveTutorial(null)}
+          onSkipAll={() => {
+            setSkipAllTutorials(true);
+            setActiveTutorial(null);
+          }}
         />
       )}
 

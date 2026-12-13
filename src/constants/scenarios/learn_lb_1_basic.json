@@ -1,0 +1,73 @@
+{
+  "id": "learn-lb-1-basic",
+  "mode": "SANDBOX_SCENARIO",
+  "track": "LEARN",
+  "chapter": "load-balancer",
+  "chapterOrder": 1,
+  "levelInChapter": 1,
+  "levelKind": "basic",
+  "noAutoConnect": true,
+  "name": "Level 1: The Melting Checkout Server",
+  "story": "A small shop runs one app server; weekend sale traffic pushes it past breaking point.",
+  "objective": "Keep availability >= 98% and p99 latency <= 260ms under a 1,500 req/s sale.",
+  "industryContext": "A small shop runs one app server; weekend sale traffic pushes it past breaking point.",
+  "budget": 1300,
+  "maxPower": 180,
+  "hintCost": 1,
+  "requiresStrongConsistency": false,
+  "slos": {
+    "availability": 0.98,
+    "p99Ms": 260
+  },
+  "initialNodes": [
+    {
+      "id": "srv-1",
+      "groupId": "srv-1",
+      "type": "SERVER",
+      "tier": 1,
+      "count": 1,
+      "stateful": false,
+      "timeoutMs": 1000,
+      "maxRetries": 1,
+      "backoffMode": "EXP_JITTER",
+      "x": 245,
+      "y": 185
+    },
+    {
+      "id": "db-1",
+      "groupId": "db-1",
+      "type": "DATABASE",
+      "tier": 2,
+      "count": 1,
+      "stateful": true,
+      "consistencyMode": "STRONG",
+      "x": 565,
+      "y": 185
+    }
+  ],
+  "initialConnections": [
+    { "from": "srv-1", "to": "db-1" }
+  ],
+  "stages": [
+    {
+      "stage": 1,
+      "label": "Normal Hours",
+      "durationSec": 4,
+      "rps": 700,
+      "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
+      "events": []
+    },
+    {
+      "stage": 2,
+      "label": "Weekend Sale",
+      "durationSec": 6,
+      "rps": 1500,
+      "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
+      "events": []
+    }
+  ],
+  "hints": [
+    "Check per-node CPU saturation and p99 latency in the Metrics panel during Weekend Sale.",
+    "Compare compute saturation against database load before spending budget."
+  ]
+}
