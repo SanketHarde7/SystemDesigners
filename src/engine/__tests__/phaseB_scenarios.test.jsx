@@ -9,7 +9,8 @@ import { buildAutoConnections } from '../graph';
 import {
   evaluateScenario,
   getScenarioStageView,
-  normalizeScenarioDefinition
+  normalizeScenarioDefinition,
+  validateScenarioDefinition
 } from '../scenarios';
 import { simulateObservabilityWindow } from '../liveSession';
 import { runSiegeEvaluation } from '../judge';
@@ -67,6 +68,66 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
     });
     expect(customJson.mode).toBe('SANDBOX_SCENARIO');
     expect(customJson.initialNodes.map(n => n.type)).toEqual(['SERVER', 'DATABASE']);
+  });
+
+  it('validates every JSON file in src/constants/scenarios/ and reports clear schema errors for invalid definitions', () => {
+    const rawModules = import.meta.glob('../../constants/scenarios/*.json', { eager: true });
+    const entries = Object.entries(rawModules);
+    expect(entries.length).toBeGreaterThanOrEqual(1);
+
+    entries.forEach(([filePath, mod]) => {
+      const raw = mod?.default ?? mod;
+      const check = validateScenarioDefinition(raw);
+      expect(check.valid, `${filePath} errors: ${check.errors.join('; ')}`).toBe(true);
+      expect(check.errors).toEqual([]);
+      const normalized = normalizeScenarioDefinition(raw);
+      expect(normalized).toBeTruthy();
+      expect(normalized.id).toBe(raw.id);
+    });
+
+    // Supports JSON-only INCIDENT definitions through the same validator & normalizer
+    const validIncidentRaw = {
+      id: 'inc-cache-stampede',
+      mode: 'INCIDENT',
+      name: 'Cache Stampede',
+      symptomTitle: 'DB CPU 100% every 5m',
+      symptomOnly: 'Cache expiration causes simultaneous backend stampede.',
+      targetRps: 2000,
+      budget: 2500,
+      trafficProfile: { read: 0.8, write: 0.2, static: 0, bot: 0 },
+      allowedComponents: ['LOAD_BALANCER', 'SERVER', 'CACHE', 'DATABASE'],
+      faultSchedule: [{ startSec: 2, endSec: 5, dbSlowdownMs: 320 }],
+      predictionQuestion: {
+        prompt: 'What triggered DB saturation?',
+        options: ['Key expiry stampede hit primary DB concurrently', 'DNS lookup failed'],
+        correctIndex: 0
+      }
+    };
+    const validIncidentCheck = validateScenarioDefinition(validIncidentRaw);
+    expect(validIncidentCheck.valid).toBe(true);
+    const normalizedIncident = normalizeScenarioDefinition(validIncidentRaw);
+    expect(normalizedIncident.mode).toBe('INCIDENT');
+    expect(normalizedIncident.initialNodes.length).toBe(3);
+
+    // Invalid schema returns actionable diagnostic messages
+    const invalid = validateScenarioDefinition({
+      id: 'bad-scenario',
+      mode: 'SANDBOX_SCENARIO',
+      name: 'Broken',
+      industryContext: 'Test',
+      budget: -50,
+      allowedComponents: ['NOT_A_REAL_PART'],
+      slos: { availability: 1.5, p99Ms: -10 },
+      stages: [
+        { stage: 1, label: 'Bad Mix', rps: 100, trafficProfile: { read: 0.5, write: 0.9, static: 0, bot: 0 } }
+      ]
+    });
+    expect(invalid.valid).toBe(false);
+    expect(invalid.errors.some(e => e.includes('budget'))).toBe(true);
+    expect(invalid.errors.some(e => e.includes('NOT_A_REAL_PART'))).toBe(true);
+    expect(invalid.errors.some(e => e.includes('slos'))).toBe(true);
+    expect(invalid.errors.some(e => e.includes('trafficProfile'))).toBe(true);
+    expect(() => normalizeScenarioDefinition({ id: 'bad' })).toThrow(/Invalid scenario definition/i);
   });
 
   it('starter User -> Server -> DB passes Stage 1 calm traffic cleanly and degrades at Stage 2 (10x growth) with actionable logs/metrics', async () => {
@@ -478,6 +539,39 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
     expect(passA.waveResults.every(w => w.passed)).toBe(true);
     expect(passB.success).toBe(true);
     expect(passB.waveResults.every(w => w.passed)).toBe(true);
+
+    // Untuned no-retry Design A (maxRetries: 0, timeoutMs: 2000) ALSO fails Stage 4 due to transient DB failures
+    const noRetryDesignANodes = baseDesignANodes.map(n =>
+      n.id === 'srv-1'
+        ? { ...n, timeoutMs: 2000, maxRetries: 0, backoffMode: 'NONE', circuitBreaker: false }
+        : n
+    );
+    const noRetryEvalA = await runSiegeEvaluation({
+      mission: launchDay,
+      nodes: noRetryDesignANodes,
+      connections: autoConnsA,
+      stepDelayMs: 0
+    });
+    expect(noRetryEvalA.success).toBe(false);
+    expect(noRetryEvalA.waveResults[3].passed).toBe(false);
+
+    // Check untuned Design B variants (both starter 220/2/NONE and bare Server with no retry config) fail Stage 4
+    const bareDesignBNodes = [
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 1, count: 1 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 2 },
+      { id: 'shard-1', type: 'SHARD_DB', tier: 1, count: 1, consistencyMode: 'STRONG' }
+    ];
+    const starterUntunedB = [
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 1, count: 1 },
+      { id: 'srv-1', type: 'SERVER', tier: 3, count: 2, timeoutMs: 220, maxRetries: 2, backoffMode: 'NONE' },
+      { id: 'shard-1', type: 'SHARD_DB', tier: 1, count: 1, consistencyMode: 'STRONG' }
+    ];
+    const bareRes = await runSiegeEvaluation({ mission: launchDay, nodes: bareDesignBNodes, connections: autoConnsB, stepDelayMs: 0 });
+    const starterRes = await runSiegeEvaluation({ mission: launchDay, nodes: starterUntunedB, connections: autoConnsB, stepDelayMs: 0 });
+    expect(starterRes.success).toBe(false);
+    expect(starterRes.waveResults[3].passed).toBe(false);
+    expect(bareRes.success).toBe(false);
+    expect(bareRes.waveResults[3].passed).toBe(false);
   });
 
   it('shows clear zero-traffic symptoms (0 req/s, Hit 0%) in per-node Metrics for dangling Cache after DB without spoiler words', () => {

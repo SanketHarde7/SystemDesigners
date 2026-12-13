@@ -484,14 +484,6 @@ export const MISSIONS = [
     allowedWeapons: ['SERVER', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'MESSAGE_QUEUE'],
     unlockedAtStart: ['SERVER', 'DATABASE', 'LOAD_BALANCER', 'CACHE', 'MESSAGE_QUEUE'],
     newWeaponReward: null,
-    incidentLogs: [
-      { ts: '02:13:52', level: 'INFO', service: 'edge-lb', msg: 'ingress=2,000/s http_200=2,000/s p95=41ms upstream_qps=2,000/s' },
-      { ts: '02:13:55', level: 'WARN', service: 'db-primary', msg: 'storage fsync latency spike +350ms (checkpoint flush started)' },
-      { ts: '02:13:56', level: 'ERROR', service: 'checkout-api', msg: 'db_wait_exceeded elapsed=200ms err=504_DEADLINE upstream_calls=4,420/s active_conns=580' },
-      { ts: '02:13:57', level: 'ERROR', service: 'db-primary', msg: 'queries_in=7,980/s read_qps=3,990/s write_qps=3,990/s queue_depth=512 err=503' },
-      { ts: '02:13:58', level: 'INFO', service: 'db-primary', msg: 'checkpoint flush completed (external_disk_lag=0ms)' },
-      { ts: '02:14:04', level: 'CRITICAL', service: 'checkout-api', msg: 'ingress=2,000/s db_calls_out=8,000/s http_200=0/s err_5xx=2,000/s p95=920ms' }
-    ],
     predictionQuestion: {
       prompt: 'Based on the logs and node telemetry, why did goodput remain near 0/s even after external storage lag dropped back to 0ms at 02:13:58?',
       shortOptions: [
@@ -510,7 +502,7 @@ export const MISSIONS = [
         'Requests timing out at 200ms continued consuming database capacity while callers immediately re-issued failed work (8,000 attempts/s against a 3,000/s DB ceiling), pinning storage above 100% after the disk lag ended.'
     },
     progressiveHints: [
-      'Compare edge ingress (2,000/s) with db_calls_out (8,000/s) in the logs — traffic multiplied 4x inside the backend.',
+      'Compare edge ingress (2,000/s) with attempts_rps (8,000/s) in the logs — traffic multiplied 4x inside the backend.',
       'Primary DB I/O capacity is fixed at 1,500 writes/s (3,000/s attempt cap at 50% writes). Inspect the App Server Behavior tab to see why calls failed at 200ms and amplified.',
       'To protect the DB AND keep users served during a 350ms lag (3 stars), ensure enough timeout headroom AND Server connection/Cache capacity (in-flight = rps x latency) along with a retry safeguard (Backoff+Jitter, Retry Budget, Breaker, or Load Shedding).'
     ],

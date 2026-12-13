@@ -441,6 +441,29 @@ function extractCandidateEvents({ metrics, nodes = [], simTimeSec = 0, faults = 
         });
       }
 
+      if (
+        (metrics?.failedRps || 0) > 20 &&
+        (metrics?.timeoutRate || 0) <= 0.05 &&
+        (metrics?.rejectedByBreakerRps || 0) <= 0 &&
+        (metrics?.shedRps || 0) <= 0 &&
+        nm.cpuPct <= 105
+      ) {
+        events.push({
+          nodeId: node.id,
+          service: svc,
+          level: 'ERROR',
+          code: 'upstream_failed_503',
+          msg: 'upstream storage request errors elevated',
+          fields: {
+            status: 503,
+            fail_rps: Math.round(metrics.failedRps),
+            err_pct: Math.round(nm.errorRate * 100),
+            attempt_mult: `${Number(metrics?.attemptMultiplier || 1).toFixed(1)}x`
+          },
+          weight: Math.max(2, Math.round((metrics.failedRps || 50) / 30))
+        });
+      }
+
       if ((metrics?.retryRps || 0) > 50 || (metrics?.attemptMultiplier || 1) > 1.15) {
         events.push({
           nodeId: node.id,

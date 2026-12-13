@@ -1,23 +1,18 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { shufflePredictionOrder } from '../../constants/levels';
+import { LogsPanel } from '../observability/LogsPanel';
+import { MetricsPanel } from '../observability/MetricsPanel';
+import { simulateObservabilityWindow } from '../../engine/liveSession';
+import { createEngineLogSource } from '../../engine/observability';
 import {
   AlertTriangle,
-  Terminal,
   HelpCircle,
   CheckCircle2,
-  Activity,
   ShieldAlert,
   X,
   Play,
   Sparkles,
 } from 'lucide-react';
-
-const LEVEL_STYLES = {
-  CRITICAL: 'bg-red-100 text-red-800 border-red-300',
-  ERROR: 'bg-rose-100 text-rose-800 border-rose-200',
-  WARN: 'bg-amber-100 text-amber-800 border-amber-300',
-  INFO: 'bg-slate-100 text-slate-700 border-slate-200',
-};
 
 export default function IncidentConsoleModal({
   isOpen = true,
@@ -25,6 +20,9 @@ export default function IncidentConsoleModal({
   mission,
   metrics = {},
   nodes = [],
+  connections = [],
+  logSource = null,
+  nodeHistory = null,
   selectedPredictionIdx = null,
   predictionOrder = null,
   onSelectPrediction,
@@ -34,9 +32,39 @@ export default function IncidentConsoleModal({
   maxActions = 4,
   onStartTest,
 }) {
+  const [selectedObsNodeId, setSelectedObsNodeId] = useState(null);
+
+  const fallbackObservability = useMemo(() => {
+    if (logSource && nodeHistory) return null;
+    if (!mission || mission.mode !== 'INCIDENT') return null;
+    const obs = simulateObservabilityWindow({
+      mission,
+      nodes,
+      connections: connections.length > 0 ? connections : (mission.initialConnections || []),
+      ticks: 10,
+      seed: 42
+    });
+    const src = createEngineLogSource({ seed: 42 });
+    src.setLogState(obs.logState);
+    return { obs, src };
+  }, [logSource, nodeHistory, mission, nodes, connections]);
+
+  const effectiveLogSource = logSource || fallbackObservability?.src || null;
+  const effectiveHistory = nodeHistory || fallbackObservability?.obs?.nodeHistory || {};
+  const effectiveMetrics = {
+    ...(fallbackObservability?.obs?.lastMetrics || {}),
+    ...(metrics || {}),
+    nodeMetrics:
+      metrics?.nodeMetrics && Object.keys(metrics.nodeMetrics).length > 0
+        ? metrics.nodeMetrics
+        : (fallbackObservability?.obs?.lastMetrics?.nodeMetrics || metrics?.nodeMetrics)
+  };
+
+  const optionCount = mission?.predictionQuestion?.options?.length || 0;
+  const fallbackOrder = useMemo(() => shufflePredictionOrder(optionCount), [mission?.id, optionCount]);
+
   if (!isOpen || !mission || mission.mode !== 'INCIDENT') return null;
 
-  const logs = Array.isArray(mission.incidentLogs) ? mission.incidentLogs : [];
   const hints = Array.isArray(mission.progressiveHints) ? mission.progressiveHints : [];
   const visibleHints = hints.slice(0, revealedHintsCount);
   const hintCost = mission.hintCost ?? 1;
@@ -45,16 +73,14 @@ export default function IncidentConsoleModal({
   const limitActions = mission.maxActions ?? maxActions ?? 4;
   const usedActions = Array.isArray(actionsTaken) ? actionsTaken.length : 0;
 
-  const optionCount = prediction?.options?.length || 0;
-  const fallbackOrder = useMemo(() => shufflePredictionOrder(optionCount), [mission?.id, optionCount]);
   const displayOrder =
     Array.isArray(predictionOrder) && predictionOrder.length === optionCount
       ? predictionOrder
       : fallbackOrder;
 
-  const inFlight = Math.round(metrics?.inFlightConnections ?? 0);
-  const maxConns = Math.round(metrics?.maxConnections ?? 0);
-  const poolPct = Math.round((metrics?.connectionPoolLoad ?? 0) * 100);
+  const inFlight = Math.round(effectiveMetrics?.inFlightConnections ?? 0);
+  const maxConns = Math.round(effectiveMetrics?.maxConnections ?? 0);
+  const poolPct = Math.round((effectiveMetrics?.connectionPoolLoad ?? 0) * 100);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
@@ -108,77 +134,40 @@ export default function IncidentConsoleModal({
             </p>
           </div>
 
-          {/* Live System Telemetry Snapshot */}
-          <div className="rounded-xl border-2 border-slate-200 bg-white p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-700">
-                <Activity className="w-4 h-4 text-blue-600" />
-                Current Topology Telemetry
-              </div>
-              <span className={`text-[11px] font-mono ${poolPct > 100 ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>
-                Conn Pool: {inFlight.toLocaleString()}/{maxConns.toLocaleString()} ({poolPct}%)
+          {/* Unified Engine Metrics & Logs (Same Components as Build-From-Scratch) */}
+          <div data-unified-incident-obs="true" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border-2 border-slate-300 bg-[#ECEAE3] text-[11px] font-mono">
+              <span className="font-bold text-slate-800">
+                Engine Fault Window · Teaching model (not a benchmark)
+              </span>
+              <span className={poolPct > 100 ? 'text-rose-700 font-bold' : 'text-slate-600'}>
+                Conn Pool: {inFlight.toLocaleString()}/{maxConns.toLocaleString()} ({poolPct}%) · Attempts {Math.round(effectiveMetrics?.totalAttemptsRps ?? 0).toLocaleString()}/s ({Number(effectiveMetrics?.attemptMultiplier ?? 1).toFixed(1)}x)
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                <div className="text-[11px] font-bold text-slate-500">Goodput</div>
-                <div className="text-base font-black text-slate-900">
-                  {Math.round(metrics?.goodput ?? 0).toLocaleString()} req/s
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                <div className="text-[11px] font-bold text-slate-500">Attempt Rate</div>
-                <div className="text-base font-black text-slate-900">
-                  {Math.round(metrics?.totalAttemptsRps ?? 0).toLocaleString()} req/s{' '}
-                  <span className="text-xs font-bold text-slate-500">
-                    ({Number(metrics?.attemptMultiplier ?? 1).toFixed(2)}x)
-                  </span>
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                <div className="text-[11px] font-bold text-slate-500">Server / DB Load</div>
-                <div className="text-base font-black text-slate-900">
-                  {Math.round((metrics?.serverLoad ?? 0) * 100)}% / {Math.round((metrics?.dbLoad ?? 0) * 100)}%
-                </div>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                <div className="text-[11px] font-bold text-slate-500">Latency</div>
-                <div className="text-base font-black text-slate-900">
-                  {Math.round(metrics?.latencyMs ?? 0)} ms
-                </div>
-              </div>
-            </div>
-          </div>
 
-          {/* Incident Logs */}
-          <div className="rounded-xl border-2 border-slate-900 bg-slate-950 text-slate-100 overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-2.5 bg-slate-900 border-b border-slate-800">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-                <Terminal className="w-4 h-4 text-emerald-400" />
-                Production Incident Logs
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="h-80 rounded-xl border-2 border-slate-300 bg-[#F5F4F0] p-3 flex flex-col">
+                <MetricsPanel
+                  nodes={nodes}
+                  metrics={effectiveMetrics}
+                  nodeHistory={effectiveHistory}
+                  selectedNodeId={selectedObsNodeId}
+                  onSelectNode={setSelectedObsNodeId}
+                  hideDisclaimer
+                />
               </div>
-              <span className="text-[11px] font-mono text-slate-400">
-                {logs.length} events captured
-              </span>
-            </div>
-            <div className="p-3 space-y-1.5 font-mono text-xs max-h-56 overflow-y-auto">
-              {logs.map((entry, idx) => (
-                <div
-                  key={`${entry.ts}-${idx}`}
-                  className="flex items-start gap-2.5 px-2 py-1.5 rounded bg-slate-900/70"
-                >
-                  <span className="text-slate-400 shrink-0">{entry.ts}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border shrink-0 ${
-                      LEVEL_STYLES[entry.level] || LEVEL_STYLES.INFO
-                    }`}
-                  >
-                    {entry.level}
-                  </span>
-                  <span className="text-sky-300 shrink-0 font-semibold">[{entry.service}]</span>
-                  <span className="text-slate-100 break-words">{entry.msg}</span>
-                </div>
-              ))}
+
+              <div className="h-80 rounded-xl border-2 border-slate-300 bg-[#F5F4F0] p-3 flex flex-col">
+                <LogsPanel
+                  logSource={effectiveLogSource}
+                  selectedNodeId={selectedObsNodeId}
+                  selectedNodeService={
+                    selectedObsNodeId ? effectiveMetrics?.nodeMetrics?.[selectedObsNodeId]?.service : null
+                  }
+                  onClearNodeFilter={() => setSelectedObsNodeId(null)}
+                  hideDisclaimer
+                />
+              </div>
             </div>
           </div>
 

@@ -1019,8 +1019,15 @@ export default function App() {
           isOpen={isIncidentConsoleOpen}
           onClose={() => setIsIncidentConsoleOpen(false)}
           mission={mission}
-          metrics={activeMetrics}
+          metrics={
+            (liveSession.isRunning || liveSession.simTimeSec > 0)
+              ? activeMetrics
+              : (observabilityWindow?.lastMetrics || activeMetrics)
+          }
           nodes={nodes}
+          connections={connections}
+          logSource={logSourceRef.current}
+          nodeHistory={activeNodeHistory}
           selectedPredictionIdx={selectedPredictionIdx}
           predictionOrder={predictionOrder}
           onSelectPrediction={setSelectedPredictionIdx}

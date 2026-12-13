@@ -1,14 +1,256 @@
 import { step } from './simulation';
 import { createInitialRetryState, extractRetryPolicy } from './retries';
 import { buildServiceNameMap } from './observability';
+import { WEAPON_REGISTRY } from '../constants/weapons';
+
+function isValidTrafficProfile(profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false;
+  const keys = ['read', 'write', 'static', 'bot'];
+  let sum = 0;
+  for (const k of keys) {
+    const val = profile[k] ?? 0;
+    if (typeof val !== 'number' || Number.isNaN(val) || val < 0 || val > 1) return false;
+    sum += val;
+  }
+  return sum >= 0.95 && sum <= 1.05;
+}
 
 /**
- * Normalizes a data-driven JSON scenario file into a canvas-ready mission object.
- * Every Build-From-Scratch scenario always begins minimally with ONLY:
- * User -> One App Server -> One Database wired directly.
+ * Validates any JSON scenario or incident definition and returns clear error diagnostics.
  */
-export function normalizeScenarioDefinition(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+export function validateScenarioDefinition(raw) {
+  const errors = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { valid: false, errors: ['Scenario root must be a JSON object.'] };
+  }
+
+  const labelId = raw.id || raw.name || raw.title || '<unnamed>';
+  if (!raw.id || typeof raw.id !== 'string' || !raw.id.trim()) {
+    errors.push(`Scenario "${labelId}" must define a non-empty string "id".`);
+  }
+  const titleText = raw.name || raw.title;
+  if (!titleText || typeof titleText !== 'string' || !titleText.trim()) {
+    errors.push(`Scenario "${labelId}" must define a non-empty string "name" (or "title").`);
+  }
+
+  const mode = raw.mode || 'SANDBOX_SCENARIO';
+  if (mode !== 'SANDBOX_SCENARIO' && mode !== 'INCIDENT') {
+    errors.push(`Scenario "${labelId}" has invalid mode "${mode}" (expected "SANDBOX_SCENARIO" or "INCIDENT").`);
+  }
+
+  const desc = mode === 'INCIDENT' ? (raw.symptomOnly || raw.industryContext || raw.objective) : (raw.industryContext || raw.objective);
+  if (!desc || typeof desc !== 'string' || !desc.trim()) {
+    errors.push(
+      `Scenario "${labelId}" must define a non-empty description (${mode === 'INCIDENT' ? '"symptomOnly" or "objective"' : '"industryContext"'}).`
+    );
+  }
+
+  if (typeof raw.budget !== 'number' || Number.isNaN(raw.budget) || raw.budget <= 0) {
+    errors.push(`Scenario "${labelId}" must define a positive number "budget".`);
+  }
+  if (raw.maxPower !== undefined && (typeof raw.maxPower !== 'number' || Number.isNaN(raw.maxPower) || raw.maxPower <= 0)) {
+    errors.push(`Scenario "${labelId}" field "maxPower" must be a positive number.`);
+  }
+
+  const allowed = raw.allowedComponents || raw.allowedWeapons;
+  if (!Array.isArray(allowed) || allowed.length === 0) {
+    errors.push(`Scenario "${labelId}" must provide a non-empty "allowedComponents" array.`);
+  } else {
+    allowed.forEach(cid => {
+      if (!WEAPON_REGISTRY[cid]) {
+        errors.push(`Scenario "${labelId}" references unknown component "${cid}" in allowedComponents.`);
+      }
+    });
+  }
+
+  const hints = raw.hints ?? raw.progressiveHints;
+  if (hints !== undefined && (!Array.isArray(hints) || hints.some(h => typeof h !== 'string' || !h.trim()))) {
+    errors.push(`Scenario "${labelId}" hints must be an array of non-empty strings.`);
+  }
+
+  if (mode === 'SANDBOX_SCENARIO') {
+    const avail = raw.slos?.availability;
+    const p99 = raw.slos?.p99Ms;
+    if (typeof avail !== 'number' || avail <= 0 || avail > 1 || typeof p99 !== 'number' || p99 <= 0) {
+      errors.push(`Scenario "${labelId}" requires valid "slos": { availability: (0..1], p99Ms: >0 }.`);
+    }
+
+    if (!Array.isArray(raw.stages) || raw.stages.length === 0) {
+      errors.push(`Scenario "${labelId}" in SANDBOX_SCENARIO mode must define a non-empty "stages" array.`);
+    } else {
+      raw.stages.forEach((st, idx) => {
+        const stLabel = st?.label || `stage[${idx}]`;
+        if (!st || typeof st !== 'object') {
+          errors.push(`Scenario "${labelId}" ${stLabel} must be an object.`);
+          return;
+        }
+        if (typeof st.rps !== 'number' || st.rps <= 0) {
+          errors.push(`Scenario "${labelId}" ${stLabel} must specify positive "rps".`);
+        }
+        if (st.durationSec !== undefined && (typeof st.durationSec !== 'number' || st.durationSec <= 0)) {
+          errors.push(`Scenario "${labelId}" ${stLabel} field "durationSec" must be > 0.`);
+        }
+        if (!isValidTrafficProfile(st.trafficProfile)) {
+          errors.push(`Scenario "${labelId}" ${stLabel} "trafficProfile" values (read/write/static/bot) must be >= 0 and sum to ~1.0.`);
+        }
+        if (st.events !== undefined) {
+          if (!Array.isArray(st.events)) {
+            errors.push(`Scenario "${labelId}" ${stLabel} "events" must be an array.`);
+          } else {
+            st.events.forEach((ev, eIdx) => {
+              if (!ev || typeof ev !== 'object') {
+                errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] must be an object.`);
+                return;
+              }
+              const offset = ev.offsetSec ?? ev.startSec ?? 0;
+              if (typeof offset !== 'number' || offset < 0) {
+                errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] requires non-negative offsetSec/startSec.`);
+              }
+              if (ev.dbFailRate !== undefined && (typeof ev.dbFailRate !== 'number' || ev.dbFailRate < 0 || ev.dbFailRate > 1)) {
+                errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] "dbFailRate" must be between 0 and 1.`);
+              }
+            });
+          }
+        }
+      });
+    }
+  } else if (mode === 'INCIDENT') {
+    if (typeof raw.targetRps !== 'number' || raw.targetRps <= 0) {
+      errors.push(`Incident "${labelId}" must define positive "targetRps".`);
+    }
+    if (!isValidTrafficProfile(raw.trafficProfile)) {
+      errors.push(`Incident "${labelId}" "trafficProfile" values (read/write/static/bot) must sum to ~1.0.`);
+    }
+    if (!Array.isArray(raw.faultSchedule) || raw.faultSchedule.length === 0) {
+      errors.push(`Incident "${labelId}" must define a non-empty "faultSchedule" array.`);
+    } else {
+      raw.faultSchedule.forEach((f, fIdx) => {
+        if (!f || typeof f !== 'object' || typeof f.startSec !== 'number' || typeof f.endSec !== 'number' || f.endSec <= f.startSec) {
+          errors.push(`Incident "${labelId}" faultSchedule[${fIdx}] requires numeric startSec < endSec.`);
+        }
+      });
+    }
+    const pq = raw.predictionQuestion;
+    if (
+      !pq ||
+      typeof pq.prompt !== 'string' ||
+      !Array.isArray(pq.options) ||
+      pq.options.length < 2 ||
+      typeof pq.correctIndex !== 'number' ||
+      pq.correctIndex < 0 ||
+      pq.correctIndex >= pq.options.length
+    ) {
+      errors.push(`Incident "${labelId}" requires valid "predictionQuestion" with prompt, >=2 options, and valid correctIndex.`);
+    }
+    if (raw.initialNodes !== undefined) {
+      if (!Array.isArray(raw.initialNodes) || raw.initialNodes.length === 0) {
+        errors.push(`Incident "${labelId}" "initialNodes" must be a non-empty array when specified.`);
+      } else {
+        const nodeIds = new Set();
+        raw.initialNodes.forEach((n, nIdx) => {
+          if (!n?.id || !WEAPON_REGISTRY[n?.type]) {
+            errors.push(`Incident "${labelId}" initialNodes[${nIdx}] must have a valid id and WEAPON_REGISTRY type.`);
+          } else {
+            nodeIds.add(n.id);
+          }
+        });
+        if (Array.isArray(raw.initialConnections)) {
+          raw.initialConnections.forEach((c, cIdx) => {
+            if (!nodeIds.has(c?.from) || !nodeIds.has(c?.to)) {
+              errors.push(`Incident "${labelId}" initialConnections[${cIdx}] references unknown node id.`);
+            }
+          });
+        }
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Validates and normalizes a data-driven JSON scenario or incident file into a canvas-ready mission object.
+ * SANDBOX_SCENARIO starts minimally with ONLY: User -> One App Server -> One Database wired directly.
+ * INCIDENT initializes with its fault schedule, prediction gate, and explicit or default topology.
+ */
+export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {}) {
+  if (!raw || typeof raw !== 'object') {
+    if (throwOnInvalid) {
+      throw new Error('Invalid scenario definition: expected non-null JSON object.');
+    }
+    return null;
+  }
+
+  const validation = validateScenarioDefinition(raw);
+  if (!validation.valid) {
+    if (throwOnInvalid) {
+      throw new Error(`Invalid scenario definition: ${validation.errors.join(' ')}`);
+    }
+    return null;
+  }
+
+  const mode = raw.mode || 'SANDBOX_SCENARIO';
+  const starterRetry = raw.starterRetryConfig || {
+    timeoutMs: 220,
+    maxRetries: 2,
+    backoffMode: 'NONE'
+  };
+
+  if (mode === 'INCIDENT') {
+    const defaultIncidentNodes = [
+      { id: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 2, stateful: false, routingAlgo: 'LEAST_CONN', x: 245, y: 185 },
+      {
+        id: 'srv-1',
+        type: 'SERVER',
+        tier: 2,
+        count: 3,
+        stateful: false,
+        timeoutMs: starterRetry.timeoutMs ?? 200,
+        maxRetries: starterRetry.maxRetries ?? 3,
+        backoffMode: starterRetry.backoffMode ?? 'NONE',
+        retryBudgetPct: 0,
+        circuitBreaker: false,
+        loadShedding: false,
+        idempotencyKey: true,
+        x: 565,
+        y: 185
+      },
+      { id: 'db-1', type: 'DATABASE', tier: 2, count: 1, stateful: true, consistencyMode: 'STRONG', x: 885, y: 185 }
+    ];
+    const defaultIncidentConns = [
+      { from: 'lb-1', to: 'srv-1' },
+      { from: 'srv-1', to: 'db-1' }
+    ];
+    const allowed = raw.allowedComponents || raw.allowedWeapons;
+    const hints = raw.progressiveHints || raw.hints || [];
+    return {
+      ...raw,
+      id: raw.id,
+      mode: 'INCIDENT',
+      title: raw.name || raw.title,
+      concept: raw.concept || 'Incident Response & Root Cause',
+      symptomTitle: raw.symptomTitle || raw.name || 'Production Incident',
+      symptomOnly: raw.symptomOnly || raw.industryContext || raw.objective || '',
+      objective: raw.objective || raw.symptomOnly || '',
+      targetRps: raw.targetRps,
+      trafficProfile: raw.trafficProfile,
+      budget: raw.budget,
+      maxPower: raw.maxPower ?? 350,
+      hintCost: raw.hintCost ?? 1,
+      maxActions: raw.maxActions ?? 4,
+      burstMult: raw.burstMult ?? 1.0,
+      burstSeconds: raw.burstSeconds ?? 8,
+      sustainedMult: raw.sustainedMult ?? 1.0,
+      sustainedSeconds: raw.sustainedSeconds ?? 12,
+      requiresStrongConsistency: raw.requiresStrongConsistency !== false,
+      allowedWeapons: allowed,
+      unlockedAtStart: allowed,
+      progressiveHints: hints,
+      guidance: [],
+      initialNodes: raw.initialNodes || defaultIncidentNodes,
+      initialConnections: raw.initialConnections || defaultIncidentConns
+    };
+  }
 
   const stages = Array.isArray(raw.stages) ? raw.stages : [];
   const firstStage = stages[0] || {
@@ -18,12 +260,6 @@ export function normalizeScenarioDefinition(raw) {
     durationSec: 6,
     trafficProfile: { read: 0.75, write: 0.25, static: 0, bot: 0 },
     events: []
-  };
-
-  const starterRetry = raw.starterRetryConfig || {
-    timeoutMs: 220,
-    maxRetries: 2,
-    backoffMode: 'NONE'
   };
 
   const initialNodes = [
@@ -64,7 +300,7 @@ export function normalizeScenarioDefinition(raw) {
 
   return {
     ...raw,
-    id: raw.id || `scenario-${String(raw.name || 'custom').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    id: raw.id,
     mode: 'SANDBOX_SCENARIO',
     track: raw.track || 'BUILD_FROM_SCRATCH',
     title: raw.name || raw.title || 'Build Scenario',
@@ -77,9 +313,9 @@ export function normalizeScenarioDefinition(raw) {
     requiresStrongConsistency: raw.requiresStrongConsistency !== false,
     slos,
     stages,
-    allowedWeapons: Array.isArray(raw.allowedComponents) ? raw.allowedComponents : undefined,
-    unlockedAtStart: Array.isArray(raw.allowedComponents) ? raw.allowedComponents : [],
-    progressiveHints: Array.isArray(raw.hints) ? raw.hints : [],
+    allowedWeapons: raw.allowedComponents || raw.allowedWeapons,
+    unlockedAtStart: raw.allowedComponents || raw.allowedWeapons || [],
+    progressiveHints: raw.hints || raw.progressiveHints || [],
     guidance: [],
     initialNodes,
     initialConnections

@@ -5,6 +5,7 @@ import { MISSIONS, shufflePredictionOrder } from '../../constants/levels';
 import { step } from '../simulation';
 import { inheritServiceRetryConfig, createInitialRetryState } from '../retries';
 import { runSiegeEvaluation, simulateIncidentTimeline } from '../judge';
+import { simulateObservabilityWindow } from '../liveSession';
 import {
   boxesOverlap,
   findNonOverlappingPosition,
@@ -34,13 +35,13 @@ function cloneNodesWithServerPatch(mission, patch) {
 describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Logs/Leaderboard', () => {
   const incidentMission = MISSIONS.find((m) => m.mode === 'INCIDENT');
 
-  it('Fix 3: incident logs contain raw metrics/events only without leaking retry cause or config, and prediction options are plausible & shuffled', () => {
+  it('Fix 3: incident uses engine-generated observability logs/metrics from faultSchedule without hand-written incidentLogs or leaked answers, and prediction options are plausible & shuffled', () => {
     expect(incidentMission).toBeDefined();
     expect(incidentMission.id).toBe(9);
     expect(incidentMission.guidance).toEqual([]);
     expect(incidentMission.maxActions).toBe(4);
     expect(incidentMission.hintCost).toBe(1);
-    expect(incidentMission.incidentLogs.length).toBeGreaterThanOrEqual(4);
+    expect(incidentMission.incidentLogs).toBeUndefined();
     expect(incidentMission.progressiveHints.length).toBeGreaterThanOrEqual(2);
     expect(incidentMission.predictionQuestion.options.length).toBe(3);
 
@@ -49,13 +50,25 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
     expect(upfrontText).not.toContain('circuit breaker');
     expect(upfrontText).not.toContain('load shedding');
 
-    const logsText = incidentMission.incidentLogs.map((l) => l.msg).join(' ').toLowerCase();
+    const engineObs = simulateObservabilityWindow({
+      mission: incidentMission,
+      nodes: incidentMission.initialNodes,
+      connections: incidentMission.initialConnections,
+      ticks: 10,
+      seed: 42
+    });
+    expect(engineObs.logState.entries.length).toBeGreaterThanOrEqual(4);
+    expect(engineObs.logState.entries.some((l) => l.code === 'upstream_timeout_504')).toBe(true);
+    expect(engineObs.logState.entries.some((l) => l.code === 'retry_amplification' && l.fields?.attempts_rps === 8000)).toBe(true);
+    expect(engineObs.logState.entries.some((l) => l.code === 'connection_pool_exhausted')).toBe(true);
+    expect(engineObs.logState.entries.some((l) => l.code === 'db_slow_query_saturated')).toBe(true);
+
+    const logsText = engineObs.logState.entries.map((l) => `${l.formatted} ${l.message}`).join(' ').toLowerCase();
     expect(logsText).not.toContain('retrying');
     expect(logsText).not.toContain('maxretries');
     expect(logsText).not.toContain('backoff');
-    expect(logsText).not.toContain('retry');
-    expect(logsText).toContain('2,000/s');
-    expect(logsText).toContain('8,000/s');
+    expect(logsText).not.toContain('circuit breaker');
+    expect(logsText).toContain('8000');
 
     incidentMission.predictionQuestion.options.forEach((opt) => {
       expect(opt.length).toBeGreaterThanOrEqual(110);
@@ -566,7 +579,9 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         onStartTest={() => {}}
       />
     );
-    expect(consoleHtml).toContain('Production Incident Logs');
+    expect(consoleHtml).toContain('data-unified-incident-obs="true"');
+    expect(consoleHtml).toContain('data-metrics-panel="true"');
+    expect(consoleHtml).toContain('Service Logs');
     expect(consoleHtml).toContain('Conn Pool: 780/720 (108%)');
 
     const fixedReport = await runSiegeEvaluation({
@@ -694,6 +709,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
     expect(predictCardHtml).toContain('Quick Prediction');
     expect(predictCardHtml).toContain('Pick 1 Choice to Run');
     expect(predictCardHtml).not.toContain('Production Incident Logs');
+    expect(predictCardHtml).not.toContain('Service Logs');
 
     // Breaker-only fix -> takeaway names circuit breaker, NOT backoff or server scaling
     const breakerOnly = await runSiegeEvaluation({

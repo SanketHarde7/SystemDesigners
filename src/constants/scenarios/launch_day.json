@@ -62,7 +62,7 @@
       "durationSec": 10,
       "trafficProfile": { "read": 0.65, "write": 0.35, "static": 0.0, "bot": 0.0 },
       "events": [
-        { "offsetSec": 2, "durationSec": 3, "dbSlowdownMs": 260 }
+        { "offsetSec": 2, "durationSec": 4, "dbSlowdownMs": 285, "dbFailRate": 0.1 }
       ]
     }
   ],
