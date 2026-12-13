@@ -107,7 +107,9 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
     expect(validIncidentCheck.valid).toBe(true);
     const normalizedIncident = normalizeScenarioDefinition(validIncidentRaw);
     expect(normalizedIncident.mode).toBe('INCIDENT');
-    expect(normalizedIncident.initialNodes.length).toBe(3);
+    expect(normalizedIncident.initialNodes.length).toBe(6);
+    expect(normalizedIncident.initialNodes.every(n => n.count === 1)).toBe(true);
+    expect(new Set(normalizedIncident.initialNodes.map(n => n.groupId)).size).toBe(3);
 
     // Invalid schema returns actionable diagnostic messages
     const invalid = validateScenarioDefinition({

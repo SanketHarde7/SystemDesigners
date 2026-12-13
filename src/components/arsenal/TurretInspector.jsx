@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta, STAGE_MAP } from '../../constants/architectureSymbols';
 import { getNodeCapacity } from '../../engine/simulation';
+import { getGroupSiblings, MAX_GROUP_SIZE } from '../../engine/groups';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
 import { sfx } from '../../engine/audioManager';
 import {
@@ -22,6 +23,7 @@ import {
 
 export function TurretInspector({
   selectedNode,
+  nodes = [],
   onClose,
   onOpenAnalytics,
   onSetTier,
@@ -51,6 +53,10 @@ export function TurretInspector({
   const maxTier = reg.tiers.length;
   const currentTierData = reg.tiers[currentTier - 1];
   const count = selectedNode.count || 1;
+  const { siblings: groupSiblings } = getGroupSiblings(nodes, selectedNode.id);
+  const groupCount = Math.max(1, groupSiblings.length || 1);
+  const maxGroupSize = MAX_GROUP_SIZE;
+  const atMaxClusterSize = groupCount >= maxGroupSize;
 
   const singleInstanceCost = Math.round(reg.cost * (currentTierData.costMult || 1));
   const singleInstancePower = Math.round(reg.power * (currentTierData.powerMult || 1));
@@ -290,20 +296,28 @@ export function TurretInspector({
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-900 flex items-center gap-1.5">
                   <Copy className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Replica Copies (Scale Out)</span>
+                  <span>Cluster Copies (Scale Out)</span>
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-indigo-100 border border-indigo-300 font-mono text-xs font-bold text-indigo-800">
-                  {count}×
+                <span
+                  data-testid="inspector-cluster-count"
+                  className={`px-2 py-0.5 rounded-md border font-mono text-xs font-bold ${
+                    atMaxClusterSize
+                      ? 'bg-amber-100 border-amber-400 text-amber-900'
+                      : 'bg-indigo-100 border-indigo-300 text-indigo-800'
+                  }`}
+                >
+                  {groupCount}/{maxGroupSize}
                 </span>
               </div>
 
               <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  disabled={count <= 1}
+                  data-testid="inspector-remove-copy"
+                  disabled={groupCount <= 1}
                   onClick={() => {
                     sfx.playTurretUpgrade();
-                    onUpdateCount(selectedNode.id, count - 1);
+                    onUpdateCount(selectedNode.id, groupCount - 1);
                   }}
                   className="tactile-btn h-9 px-3 rounded-lg bg-[#F5F4F0] disabled:opacity-35 text-slate-800 font-semibold flex items-center gap-1"
                 >
@@ -312,18 +326,25 @@ export function TurretInspector({
                 </button>
 
                 <div className="text-center">
-                  <div className="text-sm font-mono font-bold text-slate-900">{count} Active</div>
+                  <div className="text-sm font-mono font-bold text-slate-900">
+                    {groupCount} {groupCount === 1 ? 'Card' : 'Cards'}
+                  </div>
                   <div className="text-[10px] text-slate-500">
-                    {count >= 2 ? 'Redundant (N+1)' : 'Single Copy'}
+                    {atMaxClusterSize
+                      ? 'Cluster limit reached'
+                      : groupCount >= 2
+                      ? 'Redundant (N+1)'
+                      : 'Single Copy'}
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  disabled={!canAffordReplica}
+                  data-testid="inspector-add-copy"
+                  disabled={!canAffordReplica || atMaxClusterSize}
                   onClick={() => {
                     sfx.playTurretUpgrade();
-                    onUpdateCount(selectedNode.id, count + 1);
+                    onUpdateCount(selectedNode.id, groupCount + 1);
                   }}
                   className="tactile-btn-blue h-9 px-3 rounded-lg disabled:opacity-35 font-semibold flex items-center gap-1"
                 >
@@ -331,6 +352,15 @@ export function TurretInspector({
                   <span className="font-mono text-[11px]">-${singleInstanceCost}</span>
                 </button>
               </div>
+
+              {atMaxClusterSize && (
+                <div
+                  data-testid="inspector-cluster-limit-note"
+                  className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[10px] font-medium text-amber-900"
+                >
+                  Limit {maxGroupSize}/{maxGroupSize} reached — upgrade Hardware Tier to scale up.
+                </div>
+              )}
             </div>
           </>
         )}

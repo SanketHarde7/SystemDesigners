@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { ConnectionLines } from './ConnectionLines';
 import { TurretNode } from './TurretNode';
+import { getGroupId, MAX_GROUP_SIZE } from '../../engine/groups';
 import { TrafficMixBar } from '../shared/VisualSymbols';
 import {
   Users,
@@ -512,33 +513,48 @@ export function CanvasGrid({
 
         {/* Draggable Architecture Node Cards */}
         <div className="pointer-events-auto">
-          {nodes.map(node => (
-            <TurretNode
-              key={node.id}
-              node={node}
-              isSelected={selectedNodeId === node.id}
-              isSpacePanning={isSpacePanning}
-              flipQuickBar={node.y * zoom + pan.y < 95}
-              onSelect={(e) => {
-                e.stopPropagation();
-                onSelectNode(node.id);
-              }}
-              onDoubleClick={(e) => {
-                e.stopPropagation();
-                if (onDoubleClickNode) onDoubleClickNode(node.id);
-              }}
-              status={metrics.nodeStatus ? metrics.nodeStatus[node.id] : null}
-              onDragStart={(e) => handleNodeMouseDown(node, e)}
-              onStartWire={handleStartWire}
-              onCompleteWire={handleCompleteWire}
-              isWiring={Boolean(activeWire)}
-              isWireSource={activeWire?.fromId === node.id}
-              onUpgradeTier={onUpgradeTier}
-              onDowngradeTier={onDowngradeTier}
-              onUpdateCount={onUpdateCount}
-              onDeleteNode={onDeleteNode}
-            />
-          ))}
+          {(() => {
+            const counts = {};
+            nodes.forEach(n => {
+              const gid = getGroupId(n);
+              counts[gid] = (counts[gid] || 0) + 1;
+            });
+            const seen = {};
+            return nodes.map(node => {
+              const gid = getGroupId(node);
+              seen[gid] = (seen[gid] || 0) + 1;
+              return (
+                <TurretNode
+                  key={node.id}
+                  node={node}
+                  groupCount={counts[gid] || 1}
+                  groupIndex={seen[gid]}
+                  maxGroupSize={MAX_GROUP_SIZE}
+                  isSelected={selectedNodeId === node.id}
+                  isSpacePanning={isSpacePanning}
+                  flipQuickBar={node.y * zoom + pan.y < 95}
+                  onSelect={(e) => {
+                    e.stopPropagation();
+                    onSelectNode(node.id);
+                  }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    if (onDoubleClickNode) onDoubleClickNode(node.id);
+                  }}
+                  status={metrics.nodeStatus ? metrics.nodeStatus[node.id] : null}
+                  onDragStart={(e) => handleNodeMouseDown(node, e)}
+                  onStartWire={handleStartWire}
+                  onCompleteWire={handleCompleteWire}
+                  isWiring={Boolean(activeWire)}
+                  isWireSource={activeWire?.fromId === node.id}
+                  onUpgradeTier={onUpgradeTier}
+                  onDowngradeTier={onDowngradeTier}
+                  onUpdateCount={onUpdateCount}
+                  onDeleteNode={onDeleteNode}
+                />
+              );
+            });
+          })()}
         </div>
       </div>
 

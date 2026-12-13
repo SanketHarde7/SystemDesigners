@@ -19,6 +19,9 @@ export function TurretNode({
   isSelected,
   isSpacePanning,
   flipQuickBar = false,
+  groupCount = 1,
+  groupIndex = 1,
+  maxGroupSize = 8,
   onSelect,
   onDoubleClick,
   status,
@@ -41,6 +44,7 @@ export function TurretNode({
   const maxTier = reg.tiers.length;
   const tierData = reg.tiers[currentTier - 1] || reg.tiers[0];
   const count = node.count || 1;
+  const canAddCopy = groupCount < maxGroupSize;
 
   const loadRatio = status ? status.loadRatio : 0;
   const isOverloaded = status ? status.isOverloaded : false;
@@ -113,6 +117,9 @@ export function TurretNode({
 
   return (
     <div
+      data-node-id={node.id}
+      data-group-id={node.groupId || node.id}
+      data-tier-level={currentTier}
       onClick={(e) => {
         if (isSpacePanning) return;
         onSelect(e);
@@ -136,7 +143,8 @@ export function TurretNode({
         top: `${node.y}px`,
         width: '192px',
         height: '116px',
-        boxShadow: cardShadow
+        boxShadow: cardShadow,
+        borderLeftColor: currentTier >= 2 && !isSelected && !isOverloaded && !isUnconnected ? meta.accent : undefined
       }}
       // IMPORTANT: Never use transition-all on positionable nodes; animating left/top causes wire lag during drag!
       className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between transition-colors transition-shadow z-10 ${
@@ -145,21 +153,20 @@ export function TurretNode({
           : canAcceptWire
           ? 'cursor-pointer hover:ring-4 hover:ring-emerald-400/60'
           : 'cursor-grab active:cursor-grabbing'
-      } ${cardStyleClass} ${isDead ? 'opacity-45 grayscale border-dashed border-rose-500' : ''}`}
+      } ${cardStyleClass} ${
+        currentTier === 3 ? 'border-[2.5px] ring-1 ring-slate-900/20' : currentTier === 2 ? 'border-l-[5px]' : ''
+      } ${isDead ? 'opacity-45 grayscale border-dashed border-rose-500' : ''}`}
     >
-      {/* Solid 3D Replica Stack Layers */}
-      {count > 1 && (
+      {currentTier >= 2 && (
         <div
           aria-hidden="true"
-          style={{ backgroundColor: meta.iconBg }}
-          className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-xl border-2 border-slate-800 -z-10 pointer-events-none"
-        />
-      )}
-      {count > 2 && (
-        <div
-          aria-hidden="true"
-          style={{ backgroundColor: meta.shadowColor }}
-          className="absolute inset-0 translate-x-3 translate-y-3 rounded-xl border-2 border-slate-700 -z-20 pointer-events-none"
+          style={{
+            background:
+              currentTier === 3
+                ? `linear-gradient(90deg, ${meta.iconBg}, transparent)`
+                : `linear-gradient(90deg, ${meta.iconBg}80, transparent)`
+          }}
+          className="absolute inset-x-0 top-0 h-2 rounded-t-[10px] pointer-events-none"
         />
       )}
 
@@ -198,19 +205,30 @@ export function TurretNode({
 
           <button
             type="button"
-            disabled={count <= 1}
-            onClick={() => onUpdateCount && onUpdateCount(node.id, count - 1)}
-            title="Remove 1 Replica"
+            disabled={groupCount <= 1}
+            onClick={() => onUpdateCount && onUpdateCount(node.id, groupCount - 1)}
+            title="Remove 1 sibling card"
             className="p-1 rounded-md bg-slate-200/80 hover:bg-slate-300 disabled:opacity-30 text-slate-800"
           >
             <Minus className="w-2.5 h-2.5" />
           </button>
-          <span className="text-[10px] font-mono font-bold text-indigo-700 px-0.5">{count}×</span>
+          <span
+            data-group-count-badge="true"
+            className="text-[10px] font-mono font-bold text-indigo-700 px-0.5"
+            title={`${groupCount} of ${maxGroupSize} max cards in this group`}
+          >
+            {groupCount}/{maxGroupSize}
+          </span>
           <button
             type="button"
-            onClick={() => onUpdateCount && onUpdateCount(node.id, count + 1)}
-            title="Add 1 Replica"
-            className="p-1 rounded-md bg-slate-200/80 hover:bg-slate-300 text-slate-800"
+            disabled={!canAddCopy}
+            onClick={() => onUpdateCount && onUpdateCount(node.id, groupCount + 1)}
+            title={
+              canAddCopy
+                ? 'Add another copy (separate card with cloned wires)'
+                : `Max ${maxGroupSize} cards per group — upgrade Tier to scale up`
+            }
+            className="p-1 rounded-md bg-slate-200/80 hover:bg-slate-300 disabled:opacity-30 text-slate-800"
           >
             <Plus className="w-2.5 h-2.5" />
           </button>
@@ -271,20 +289,26 @@ export function TurretNode({
       </button>
 
       {/* Top Row */}
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-2 relative z-[1]">
         <div className="flex items-center gap-2 min-w-0">
           <div
-            className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
+            className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+              currentTier === 3
+                ? `ring-2 ring-offset-1 ${!isUnconnected && loadRatio > 0 ? 'animate-tier-ultra' : ''}`
+                : currentTier === 2
+                  ? `ring-1 ${!isUnconnected && loadRatio > 0 ? 'animate-tier-pro' : ''}`
+                  : ''
+            }`}
             style={{
               backgroundColor: meta.iconBg,
-              borderColor: meta.iconBorder
+              borderColor: currentTier >= 2 ? meta.accent : meta.iconBorder
             }}
           >
             <ComponentIcon iconName={reg.icon} color={meta.accent} className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-slate-900 truncate leading-tight">
-              {meta.shortName}
+            <div className="text-xs font-bold text-slate-900 truncate leading-tight flex items-center gap-1">
+              <span className="truncate">{meta.shortName}</span>
             </div>
             <div className="text-[10px] text-slate-500 truncate mt-0.5">
               {meta.tierNames[currentTier - 1] || tierData.name}
@@ -294,14 +318,28 @@ export function TurretNode({
 
         <div className="flex flex-col items-end gap-1 shrink-0">
           <TierStrengthBars tier={currentTier} maxTier={maxTier} activeColor={meta.accent} />
-          {count > 1 && (
-            <span
-              style={{ backgroundColor: meta.iconBg, borderColor: meta.iconBorder, color: meta.accent }}
-              className="px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold leading-none"
-            >
-              {count}×
-            </span>
-          )}
+          <div className="flex items-center gap-1">
+            {currentTier >= 2 && (
+              <span
+                style={{
+                  backgroundColor: currentTier === 3 ? meta.accent : meta.iconBg,
+                  borderColor: currentTier === 3 ? meta.accent : meta.iconBorder,
+                  color: currentTier === 3 ? '#FFFFFF' : meta.accent
+                }}
+                className="px-1 py-0.5 rounded border font-mono text-[8.5px] font-extrabold leading-none"
+              >
+                T{currentTier}
+              </span>
+            )}
+            {groupCount > 1 && (
+              <span
+                data-instance-badge="true"
+                className="px-1 py-0.5 rounded border border-slate-300 bg-white font-mono text-[8.5px] font-bold text-slate-700 leading-none"
+              >
+                #{groupIndex}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

@@ -118,7 +118,13 @@ export function computeTidyPositions(nodes = [], ingressPos = { x: 16, y: 185 })
   const Y_GAP = CARD_HEIGHT + 64;
 
   activeStages.forEach((st, colIdx) => {
-    const stageNodes = nodes.filter((n) => getComponentMeta(n.type).stage === st.id);
+    const stageNodes = nodes
+      .filter((n) => getComponentMeta(n.type).stage === st.id)
+      .sort(
+        (a, b) =>
+          (a.groupId || a.id).localeCompare(b.groupId || b.id) ||
+          (a.id || '').localeCompare(b.id || '')
+      );
     const colX = X_START + colIdx * X_STEP;
     const totalHeight = (stageNodes.length - 1) * Y_GAP;
     const startY = Math.max(95, CENTER_Y - totalHeight / 2);

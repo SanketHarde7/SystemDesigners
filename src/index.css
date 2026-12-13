@@ -111,3 +111,22 @@
 .animate-flow-fast {
   animation: flowDash 0.35s linear infinite;
 }
+
+@keyframes tierPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.09);
+    opacity: 1;
+  }
+}
+
+.animate-tier-pro {
+  animation: tierPulse 2.4s ease-in-out infinite;
+}
+
+.animate-tier-ultra {
+  animation: tierPulse 1.3s ease-in-out infinite;
+}

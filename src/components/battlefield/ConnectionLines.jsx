@@ -372,7 +372,13 @@ export function ConnectionLines({
       [0, -39],
       [0, 39],
       [-28, -21],
-      [28, -21]
+      [28, -21],
+      [-55, -24],
+      [55, -24],
+      [-55, 24],
+      [55, 24],
+      [0, -58],
+      [0, 58]
     ];
     for (const [dx, dy] of offsets) {
       const cx = midX + dx;

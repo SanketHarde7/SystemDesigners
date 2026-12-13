@@ -10,6 +10,13 @@ import { inheritServiceRetryConfig } from './engine/retries';
 import { buildAutoConnections } from './engine/graph';
 import { findNonOverlappingPosition, computeTidyPositions } from './engine/layout';
 import {
+  MAX_GROUP_SIZE,
+  expandNodesToCards,
+  addGroupSibling,
+  removeGroupSibling,
+  getGroupSiblings
+} from './engine/groups';
+import {
   createLiveSession,
   stepLiveSession,
   triggerLiveSpike,
@@ -58,6 +65,13 @@ function writeStorageJson(key, value) {
   } catch {}
 }
 
+function migrateMissionTopology(m) {
+  return expandNodesToCards(m?.initialNodes || [], m?.initialConnections || [], {
+    x: 16,
+    y: 185
+  });
+}
+
 export default function App() {
   const [missions, setMissions] = useState(() => {
     const baseMissions = [...INITIAL_MISSIONS, ...SCENARIOS];
@@ -71,8 +85,8 @@ export default function App() {
   const [activeStageIdx, setActiveStageIdx] = useState(0);
   const mission = missions[currentMissionIdx];
 
-  const [nodes, setNodes] = useState(mission.initialNodes);
-  const [connections, setConnections] = useState(mission.initialConnections);
+  const [nodes, setNodes] = useState(() => migrateMissionTopology(mission).nodes);
+  const [connections, setConnections] = useState(() => migrateMissionTopology(mission).connections);
   const [ingressPos, setIngressPos] = useState({ x: 16, y: 185 });
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
@@ -114,7 +128,7 @@ export default function App() {
   const [predictionOrder, setPredictionOrder] = useState(() =>
     shufflePredictionOrder(mission?.predictionQuestion?.options?.length || 0)
   );
-  const lastServiceRetryConfigRef = useRef(mission?.initialNodes || []);
+  const lastServiceRetryConfigRef = useRef(migrateMissionTopology(mission).nodes || []);
   const [revealedHintsCount, setRevealedHintsCount] = useState(0);
   const [incidentActions, setIncidentActions] = useState([]);
   const [incidentNotice, setIncidentNotice] = useState('');
@@ -172,8 +186,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setNodes(mission.initialNodes);
-    setConnections(mission.initialConnections);
+    const expanded = migrateMissionTopology(mission);
+    setNodes(expanded.nodes);
+    setConnections(expanded.connections);
     setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
     setIsInspectorOpen(false);
@@ -181,7 +196,7 @@ export default function App() {
     setLiveSession(createLiveSession(mission));
     setSelectedPredictionIdx(null);
     setPredictionOrder(shufflePredictionOrder(mission?.predictionQuestion?.options?.length || 0));
-    lastServiceRetryConfigRef.current = mission?.initialNodes || [];
+    lastServiceRetryConfigRef.current = expanded.nodes || [];
     setRevealedHintsCount(0);
     setIncidentActions([]);
     setIncidentNotice('');
@@ -382,12 +397,13 @@ export default function App() {
   };
 
   const handleUpdateCount = (id, newCount) => {
-    if (newCount < 1) return;
-    const target = nodes.find(n => n.id === id);
+    if (newCount < 1 || newCount > MAX_GROUP_SIZE) return;
+    const { target, siblings } = getGroupSiblings(nodes, id);
     if (!target) return;
-    const currentCount = target.count || 1;
+    const currentCount = siblings.length || 1;
     if (newCount === currentCount) return;
     const reg = WEAPON_REGISTRY[target.type];
+
     if (newCount > currentCount) {
       const tierData = reg?.tiers[(target.tier || 1) - 1] || reg?.tiers[0];
       const singleCost = Math.round((reg?.cost || 100) * (tierData?.costMult || 1));
@@ -398,11 +414,46 @@ export default function App() {
       ) {
         return;
       }
+      const added = addGroupSibling({
+        nodes,
+        connections,
+        targetNodeId: id,
+        ingressPos,
+        maxGroupSize: MAX_GROUP_SIZE
+      });
+      if (!added.ok) return;
+      if (
+        !tryRecordIncidentAction(
+          `Added ${reg?.name || target.type} copy (${newCount}/${MAX_GROUP_SIZE})`
+        )
+      ) {
+        return;
+      }
+      sfx.playTurretUpgrade();
+      setNodes(added.nodes);
+      setConnections(added.connections);
+      return;
     }
-    if (!tryRecordIncidentAction(`Scaled ${reg?.name || target.type} to ${newCount}x`)) return;
 
-    sfx.playTurretUpgrade();
-    setNodes(prev => prev.map(n => (n.id === id ? { ...n, count: newCount } : n)));
+    const removed = removeGroupSibling({
+      nodes,
+      connections,
+      targetNodeId: id
+    });
+    if (!removed.ok) return;
+    if (
+      !tryRecordIncidentAction(
+        `Removed ${reg?.name || target.type} copy (${newCount}/${MAX_GROUP_SIZE})`
+      )
+    ) {
+      return;
+    }
+    sfx.playLaserShot();
+    setNodes(removed.nodes);
+    setConnections(removed.connections);
+    if (selectedNodeId === removed.removedId) {
+      setSelectedNodeId(id);
+    }
   };
 
   const handleToggleStateful = (id) => {
@@ -480,8 +531,9 @@ export default function App() {
 
   const handleResetMission = () => {
     sfx.playTurretUpgrade();
-    setNodes(mission.initialNodes);
-    setConnections(mission.initialConnections);
+    const expanded = migrateMissionTopology(mission);
+    setNodes(expanded.nodes);
+    setConnections(expanded.connections);
     setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
     setIsInspectorOpen(false);
@@ -489,7 +541,7 @@ export default function App() {
     setIncidentNotice('');
     setRevealedHintsCount(0);
     setActiveStageIdx(0);
-    lastServiceRetryConfigRef.current = mission.initialNodes || [];
+    lastServiceRetryConfigRef.current = expanded.nodes || [];
     setLiveSession(createLiveSession(mission));
     setFitTrigger(t => t + 1);
   };
@@ -568,6 +620,7 @@ export default function App() {
     const newId = `${weaponType.toLowerCase()}-${Date.now().toString().slice(-4)}`;
     const newNode = {
       id: newId,
+      groupId: newId,
       type: weaponType,
       tier: 1,
       count: 1,
@@ -820,6 +873,7 @@ export default function App() {
         {showInspectorDrawer && (
           <TurretInspector
             selectedNode={nodes.find(n => n.id === selectedNodeId)}
+            nodes={nodes}
             onClose={() => setIsInspectorOpen(false)}
             onOpenAnalytics={() => {
               setIsInspectorOpen(false);

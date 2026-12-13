@@ -1,6 +1,7 @@
 import { step } from './simulation';
 import { createInitialRetryState, extractRetryPolicy } from './retries';
 import { buildServiceNameMap } from './observability';
+import { expandNodesToCards } from './groups';
 import { WEAPON_REGISTRY } from '../constants/weapons';
 
 function isValidTrafficProfile(profile) {
@@ -223,6 +224,14 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
     ];
     const allowed = raw.allowedComponents || raw.allowedWeapons;
     const hints = raw.progressiveHints || raw.hints || [];
+    const rawInitNodes = raw.initialNodes || defaultIncidentNodes;
+    const rawInitConns = raw.initialConnections || defaultIncidentConns;
+    const expandedInit = rawInitNodes.some(n => (n.count || 1) > 1)
+      ? expandNodesToCards(rawInitNodes, rawInitConns)
+      : {
+          nodes: rawInitNodes.map(n => ({ ...n, count: 1, groupId: n.groupId || n.id })),
+          connections: rawInitConns
+        };
     return {
       ...raw,
       id: raw.id,
@@ -247,8 +256,8 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
       unlockedAtStart: allowed,
       progressiveHints: hints,
       guidance: [],
-      initialNodes: raw.initialNodes || defaultIncidentNodes,
-      initialConnections: raw.initialConnections || defaultIncidentConns
+      initialNodes: expandedInit.nodes,
+      initialConnections: expandedInit.connections
     };
   }
 
@@ -265,6 +274,7 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
   const initialNodes = [
     {
       id: 'srv-1',
+      groupId: 'srv-1',
       type: 'SERVER',
       tier: 1,
       count: 1,
@@ -281,6 +291,7 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
     },
     {
       id: 'db-1',
+      groupId: 'db-1',
       type: 'DATABASE',
       tier: 1,
       count: 1,

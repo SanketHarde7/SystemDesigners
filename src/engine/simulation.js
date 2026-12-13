@@ -20,13 +20,44 @@ import { computeQueueBatchAllocation, stepQueueNode } from './queue';
 import { evaluateChaosSpof, computeLatencyMs, computeErrorRate, buildNodeStatusMap } from './metrics';
 import { extractRetryPolicy, evaluateTimeoutAndRetries } from './retries';
 import { buildNodeMetricsSnapshot } from './observability';
+import { collapseGroupedNodes, expandSimulationResults } from './groups';
 
 /**
  * Pure discrete-time simulation step.
- * Given a previous simulation state (or null for live canvas steady-state projection),
- * topology + workload inputs, and timestep dt (seconds), returns `{ state, metrics }`.
+ * Automatically collapses sibling UI cards sharing a `groupId` into logical counted nodes
+ * before simulation and spreads results evenly back onto individual cards afterward.
  */
 export function step(state = null, inputs = {}, dt = 1) {
+  const rawNodes = inputs.nodes || [];
+  const rawConnections = inputs.connections || [];
+  const plan = collapseGroupedNodes(rawNodes, rawConnections);
+
+  if (plan.isIdentity) {
+    return runStepCore(state, inputs, dt);
+  }
+
+  const mappedChaosVictim = inputs.chaosVictimId
+    ? plan.uiToLogicalId[inputs.chaosVictimId] || inputs.chaosVictimId
+    : null;
+
+  const coreResult = runStepCore(
+    state,
+    {
+      ...inputs,
+      nodes: plan.logicalNodes,
+      connections: plan.logicalConnections,
+      chaosVictimId: mappedChaosVictim
+    },
+    dt
+  );
+
+  return {
+    state: coreResult.state,
+    metrics: expandSimulationResults(coreResult.metrics, plan, rawNodes, rawConnections)
+  };
+}
+
+function runStepCore(state = null, inputs = {}, dt = 1) {
   const {
     nodes = [],
     connections = [],
