@@ -81,8 +81,9 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
     );
     expect(tutHtml).toContain('data-testid="component-tutorial-modal"');
     expect(tutHtml).toContain('Application Load Balancer');
-    expect(tutHtml).toContain('What it is');
+    expect(tutHtml).toContain('Without it');
     expect(tutHtml).toContain('Trade-off');
+    expect(tutHtml).toContain('illustrative');
     expect(tutHtml).toContain('data-testid="tutorial-skip-btn"');
     expect(tutHtml).toContain('data-testid="tutorial-skip-all"');
 
