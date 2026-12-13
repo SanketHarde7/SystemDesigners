@@ -101,18 +101,40 @@ export function Header({
   const latencyWarn = metrics.latencyMs > 50 && metrics.latencyMs <= 120;
 
   return (
-    <header className="h-14 bg-[#F5F4F0] border-b border-slate-300 px-3.5 flex items-center justify-between gap-2.5 z-30 select-none shrink-0">
-      {/* Left: Brand Mark + Click-Toggled Mission Picker */}
+    <header className="h-14 bg-[#141922] border-b border-[#283140] px-3.5 flex items-center justify-between gap-2.5 z-30 select-none shrink-0">
+      {/* Left: Brand Mark, XP/Level Bar & Click-Toggled Mission Picker */}
       <div className="flex items-center gap-2.5 min-w-0">
-        <div className="flex items-center gap-2 pr-2.5 border-r border-slate-300 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 border-2 border-slate-900 shadow-[0_2px_0_#93C5FD] flex items-center justify-center">
-            <Layers className="w-4 h-4 text-white" />
+        <div className="flex items-center gap-2 pr-2.5 border-r border-[#283140] shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-[#1A212D] border-2 border-[#39465A] shadow-[var(--shadow-btn)] flex items-center justify-center">
+            <Layers className="w-4 h-4 text-[#2DD4BF]" />
           </div>
           <div className="hidden sm:block leading-tight">
-            <div className="text-xs font-extrabold tracking-tight text-slate-900">ArchArsenal</div>
-            <div className="text-[10px] font-mono text-slate-600 flex items-center gap-1.5">
-              <span>Lvl {userLevel.level}</span>
-              <span className="text-amber-600 font-bold">★ {starsTotal}</span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-extrabold tracking-tight text-slate-100">ArchArsenal</span>
+              <span
+                data-xp-level="true"
+                className="px-1.5 py-0.2 rounded bg-[#1A212D] border border-[#283140] font-mono text-[9px] font-bold text-[#34D399]"
+                title={userLevel.title}
+              >
+                Lvl {userLevel.level}
+              </span>
+            </div>
+            <div className="text-[10px] font-mono text-slate-400 flex items-center gap-1.5 mt-0.5">
+              <span className="text-amber-400 font-bold">★ {starsTotal}</span>
+              {typeof userLevel.xp === 'number' && (
+                <div
+                  className="hidden md:flex items-center gap-1"
+                  title={`${userLevel.xp} XP`}
+                >
+                  <div className="w-12 h-1.5 rounded-full bg-[#10141B] border border-[#283140] overflow-hidden">
+                    <div
+                      className="h-full bg-[#34D399] transition-all duration-300"
+                      style={{ width: `${userLevel.xpPct ?? 0}%` }}
+                    />
+                  </div>
+                  <span className="text-[9px] text-slate-400">{userLevel.xp} XP</span>
+                </div>
+              )}
               {isEditingName ? (
                 <form
                   onSubmit={(e) => {
@@ -138,7 +160,7 @@ export function Header({
                         setIsEditingName(false);
                       }
                     }}
-                    className="w-24 px-1 py-0 bg-white border border-blue-500 rounded text-[10px] font-mono text-slate-900 focus:outline-none"
+                    className="w-24 px-1 py-0 bg-[#10141B] border border-[#60A5FA] rounded text-[10px] font-mono text-slate-100 focus:outline-none"
                   />
                 </form>
               ) : (
@@ -149,7 +171,7 @@ export function Header({
                     setIsEditingName(true);
                   }}
                   title="Click to set your Architect name"
-                  className="inline-flex items-center gap-0.5 text-slate-600 hover:text-blue-700 truncate max-w-[96px]"
+                  className="inline-flex items-center gap-0.5 text-slate-400 hover:text-slate-100 truncate max-w-[96px]"
                 >
                   <span className="truncate">{username}</span>
                   <Pencil className="w-2.5 h-2.5 shrink-0 opacity-70" />
@@ -173,7 +195,7 @@ export function Header({
               });
               setToolsMenuOpen(false);
             }}
-            className="h-9 px-3 rounded-xl bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-xs font-semibold text-slate-900 flex items-center gap-2 transition-colors"
+            className="h-9 px-3 rounded-xl bg-[#1A212D] hover:bg-[#242D3B] border border-[#39465A] text-xs font-semibold text-slate-100 flex items-center gap-2 transition-colors"
           >
             <span
               className={`px-1.5 py-0.5 rounded text-white font-mono text-[10px] font-bold ${
@@ -192,23 +214,23 @@ export function Header({
                 : mission.title.replace(/^(?:Mission|Incident) \d+:\s*/i, '')}
             </span>
             <ChevronDown
-              className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
+              className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
                 missionMenuOpen ? 'rotate-180' : ''
               }`}
             />
           </button>
 
           {missionMenuOpen && (
-            <div className="absolute top-full left-0 mt-1.5 w-80 max-h-[70vh] overflow-y-auto bg-[#FAF8F4] border-2 border-slate-800 rounded-xl shadow-[0_6px_0_#93C5FD] p-1.5 z-50">
-              <div className="grid grid-cols-2 gap-1 p-1 mb-1 rounded-lg bg-slate-200/70">
+            <div className="absolute top-full left-0 mt-1.5 w-80 max-h-[70vh] overflow-y-auto bg-[#1A212D] border-2 border-[#39465A] rounded-xl shadow-[var(--shadow-panel)] p-1.5 z-50">
+              <div className="grid grid-cols-2 gap-1 p-1 mb-1 rounded-lg bg-[#10141B]">
                 <button
                   type="button"
                   onClick={() => setTrackFilter('MISSIONS')}
                   data-track-tab="MISSIONS"
                   className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide transition-colors ${
                     trackFilter === 'MISSIONS'
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-[#242D3B] text-slate-100 border border-[#39465A]'
+                      : 'text-slate-400 hover:text-slate-100'
                   }`}
                 >
                   Guided Missions
@@ -219,8 +241,8 @@ export function Header({
                   data-track-tab="BUILD"
                   className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wide transition-colors ${
                     trackFilter === 'BUILD'
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-emerald-600 text-white'
+                      : 'text-slate-400 hover:text-slate-100'
                   }`}
                 >
                   Build From Scratch
@@ -246,20 +268,20 @@ export function Header({
                       }}
                       className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors ${
                         isActive
-                          ? 'bg-blue-100 text-blue-950 border border-blue-300'
-                          : 'text-slate-800 hover:bg-slate-200/60 border border-transparent'
+                          ? 'bg-[#242D3B] text-slate-100 border border-[#60A5FA]/50'
+                          : 'text-slate-300 hover:bg-[#222B39] border border-transparent'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="font-bold flex items-center gap-1.5">
-                          <span className="font-mono text-[10px] text-slate-500">#{listIdx + 1}</span>
+                          <span className="font-mono text-[10px] text-slate-400">#{listIdx + 1}</span>
                           {m.mode === 'INCIDENT' && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-rose-950/70 text-rose-300 border border-rose-500/40 text-[9px] font-black uppercase tracking-wider shrink-0">
                               INCIDENT
                             </span>
                           )}
                           {m.mode === 'SANDBOX_SCENARIO' && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-500/40 text-[9px] font-black uppercase tracking-wider shrink-0">
                               SCRATCH
                             </span>
                           )}
@@ -269,7 +291,7 @@ export function Header({
                               : m.title.replace(/^(?:Mission|Incident) \d+:\s*/i, '')}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                        <div className="text-[10px] text-slate-400 truncate mt-0.5">
                           {m.mode === 'SANDBOX_SCENARIO' ? (m.industryContext || m.concept) : m.concept}
                         </div>
                       </div>
@@ -278,7 +300,7 @@ export function Header({
                           <Star
                             key={s}
                             className={`w-3 h-3 ${
-                              s <= earned ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
+                              s <= earned ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
                             }`}
                           />
                         ))}
@@ -291,26 +313,26 @@ export function Header({
         </div>
       </div>
 
-      {/* Center: Vibrant Telemetry Pills */}
+      {/* Center: Telemetry Pills */}
       <div className="hidden xl:flex items-center gap-2">
         <div
           className={`h-9 px-3 rounded-xl border flex items-center gap-2 ${
-            isOverBudget ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-[#FAF8F4]'
+            isOverBudget ? 'border-rose-500/60 bg-rose-950/40' : 'border-[#283140] bg-[#1A212D]'
           }`}
           title="Hardware Budget Used"
         >
-          <Coins className={`w-3.5 h-3.5 ${isOverBudget ? 'text-rose-600' : 'text-amber-500'}`} />
+          <Coins className={`w-3.5 h-3.5 ${isOverBudget ? 'text-rose-400' : 'text-amber-400'}`} />
           <div className="w-24">
             <div className="flex justify-between text-[10px] font-mono leading-none mb-1">
-              <span className="text-slate-500">Cost</span>
-              <span className={isOverBudget ? 'text-rose-700 font-bold' : 'text-slate-900 font-bold'}>
+              <span className="text-slate-400">Cost</span>
+              <span className={isOverBudget ? 'text-rose-300 font-bold' : 'text-slate-100 font-bold'}>
                 ${metrics.totalCost}/{mission.budget}
               </span>
             </div>
-            <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-[#10141B] rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  isOverBudget ? 'bg-rose-500' : 'bg-amber-500'
+                  isOverBudget ? 'bg-rose-500' : 'bg-amber-400'
                 }`}
                 style={{ width: `${costPct}%` }}
               />
@@ -320,22 +342,22 @@ export function Header({
 
         <div
           className={`h-9 px-3 rounded-xl border flex items-center gap-2 ${
-            isOverPower ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-[#FAF8F4]'
+            isOverPower ? 'border-rose-500/60 bg-rose-950/40' : 'border-[#283140] bg-[#1A212D]'
           }`}
           title="Data Center Power Limit"
         >
-          <Zap className={`w-3.5 h-3.5 ${isOverPower ? 'text-rose-600' : 'text-sky-600'}`} />
+          <Zap className={`w-3.5 h-3.5 ${isOverPower ? 'text-rose-400' : 'text-[#2DD4BF]'}`} />
           <div className="w-20">
             <div className="flex justify-between text-[10px] font-mono leading-none mb-1">
-              <span className="text-slate-500">MW</span>
-              <span className={isOverPower ? 'text-rose-700 font-bold' : 'text-slate-900 font-bold'}>
+              <span className="text-slate-400">MW</span>
+              <span className={isOverPower ? 'text-rose-300 font-bold' : 'text-slate-100 font-bold'}>
                 {metrics.totalPower}/{mission.maxPower}
               </span>
             </div>
-            <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div className="w-full h-1.5 bg-[#10141B] rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all duration-300 ${
-                  isOverPower ? 'bg-rose-500' : 'bg-sky-500'
+                  isOverPower ? 'bg-rose-500' : 'bg-[#2DD4BF]'
                 }`}
                 style={{ width: `${powerPct}%` }}
               />
@@ -344,17 +366,17 @@ export function Header({
         </div>
 
         <div
-          className="h-9 px-3 rounded-xl bg-[#FAF8F4] border border-slate-300 flex items-center gap-1.5 text-xs font-mono"
+          className="h-9 px-3 rounded-xl bg-[#1A212D] border border-[#283140] flex items-center gap-1.5 text-xs font-mono"
           title="Estimated latency · Teaching model (not a benchmark)"
         >
           <Activity
             className={`w-3.5 h-3.5 ${
-              latencyHealthy ? 'text-emerald-600' : latencyWarn ? 'text-amber-600' : 'text-rose-600'
+              latencyHealthy ? 'text-emerald-400' : latencyWarn ? 'text-amber-400' : 'text-rose-400'
             }`}
           />
           <span
             className={`font-bold ${
-              latencyHealthy ? 'text-emerald-700' : latencyWarn ? 'text-amber-700' : 'text-rose-700'
+              latencyHealthy ? 'text-emerald-300' : latencyWarn ? 'text-amber-300' : 'text-rose-300'
             }`}
           >
             {metrics?.hasBrokenPath ? 'ERR' : `${metrics.latencyMs}ms`}
@@ -372,12 +394,12 @@ export function Header({
               data-header-metrics="true"
               className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
                 isAnalyticsOpen && observabilityTab === 'metrics'
-                  ? 'bg-blue-600 border-blue-800 text-white'
-                  : 'bg-[#FAF8F4] hover:bg-blue-50 border-slate-300 text-slate-800'
+                  ? 'bg-[#242D3B] border-[#60A5FA] text-slate-100'
+                  : 'bg-[#1A212D] hover:bg-[#242D3B] border-[#283140] text-slate-200'
               }`}
               title="Per-node latency, throughput, error rate & saturation time series"
             >
-              <Activity className={`w-3.5 h-3.5 ${isAnalyticsOpen && observabilityTab === 'metrics' ? 'text-white' : 'text-blue-600'}`} />
+              <Activity className="w-3.5 h-3.5 text-[#60A5FA]" />
               <span className="hidden md:inline">Metrics</span>
             </button>
             <button
@@ -386,12 +408,12 @@ export function Header({
               data-header-logs="true"
               className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
                 isAnalyticsOpen && observabilityTab === 'logs'
-                  ? 'bg-indigo-600 border-indigo-800 text-white'
-                  : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
+                  ? 'bg-[#242D3B] border-[#C084FC] text-slate-100'
+                  : 'bg-[#1A212D] hover:bg-[#242D3B] border-[#283140] text-slate-200'
               }`}
               title="Structured service logs filtered by node, service & level"
             >
-              <Terminal className={`w-3.5 h-3.5 ${isAnalyticsOpen && observabilityTab === 'logs' ? 'text-white' : 'text-indigo-600'}`} />
+              <Terminal className="w-3.5 h-3.5 text-[#C084FC]" />
               <span className="hidden md:inline">Logs</span>
             </button>
           </>
@@ -401,12 +423,12 @@ export function Header({
             onClick={onToggleAnalytics}
             className={`h-9 px-2.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
               isAnalyticsOpen
-                ? 'bg-indigo-600 border-indigo-800 text-white'
-                : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
+                ? 'bg-[#242D3B] border-[#60A5FA] text-slate-100'
+                : 'bg-[#1A212D] hover:bg-[#242D3B] border-[#283140] text-slate-200'
             }`}
             title="Live Graphs & AI Coach Panel"
           >
-            <BarChart3 className={`w-3.5 h-3.5 ${isAnalyticsOpen ? 'text-white' : 'text-indigo-600'}`} />
+            <BarChart3 className="w-3.5 h-3.5 text-[#60A5FA]" />
             <span className="hidden md:inline">Analytics</span>
           </button>
         )}
@@ -414,30 +436,30 @@ export function Header({
         <button
           type="button"
           onClick={onTidyLayout}
-          className="h-9 px-2.5 rounded-xl bg-[#FAF8F4] hover:bg-emerald-50 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition-colors"
+          className="h-9 px-2.5 rounded-xl bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors"
           title="Auto-arrange components Left-to-Right"
         >
-          <LayoutGrid className="w-3.5 h-3.5 text-emerald-600" />
+          <LayoutGrid className="w-3.5 h-3.5 text-emerald-400" />
           <span className="hidden lg:inline">Tidy</span>
         </button>
 
         <button
           type="button"
           onClick={onAutoWire}
-          className="h-9 px-2.5 rounded-xl bg-[#FAF8F4] hover:bg-sky-50 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition-colors"
+          className="h-9 px-2.5 rounded-xl bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors"
           title="Automatically connect components Left-to-Right"
         >
-          <GitBranch className="w-3.5 h-3.5 text-sky-600" />
+          <GitBranch className="w-3.5 h-3.5 text-[#2DD4BF]" />
           <span className="hidden sm:inline">Wire</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenBrief}
-          className="h-9 px-2.5 rounded-xl bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-xs font-semibold text-slate-800 flex items-center gap-1.5 transition-colors"
+          className="h-9 px-2.5 rounded-xl bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors"
           title={mission.mode === 'INCIDENT' ? 'View incident logs & explanation' : 'View Scenario Brief'}
         >
-          <FileText className="w-3.5 h-3.5 text-blue-600" />
+          <FileText className="w-3.5 h-3.5 text-[#FB923C]" />
           <span className="hidden lg:inline">{mission.mode === 'INCIDENT' ? 'Why?' : 'Brief'}</span>
         </button>
 
@@ -459,7 +481,7 @@ export function Header({
               setToolsMenuOpen(v => !v);
               setMissionMenuOpen(false);
             }}
-            className="h-9 w-9 rounded-xl bg-[#FAF8F4] hover:bg-slate-200/70 border border-slate-300 text-slate-800 flex items-center justify-center transition-colors"
+            className="h-9 w-9 rounded-xl bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-slate-200 flex items-center justify-center transition-colors"
             title="Tools, Guide & Export"
             aria-label="Tools and Settings"
           >
@@ -467,8 +489,8 @@ export function Header({
           </button>
 
           {toolsMenuOpen && (
-            <div className="absolute top-full right-0 mt-1.5 w-60 bg-[#FAF8F4] border-2 border-slate-800 rounded-xl shadow-[0_6px_0_#93C5FD] p-1.5 z-50 text-xs">
-              <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+            <div className="absolute top-full right-0 mt-1.5 w-60 bg-[#1A212D] border-2 border-[#39465A] rounded-xl shadow-[var(--shadow-panel)] p-1.5 z-50 text-xs">
+              <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
                 Learning & Utilities
               </div>
 
@@ -478,9 +500,9 @@ export function Header({
                   onOpenCodex();
                   setToolsMenuOpen(false);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-emerald-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center gap-2.5 text-left font-medium"
               >
-                <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+                <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Component Guide</span>
               </button>
 
@@ -490,9 +512,9 @@ export function Header({
                   onOpenCalculator();
                   setToolsMenuOpen(false);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-amber-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center gap-2.5 text-left font-medium"
               >
-                <Calculator className="w-3.5 h-3.5 text-amber-600" />
+                <Calculator className="w-3.5 h-3.5 text-amber-400" />
                 <span>Traffic Estimator</span>
               </button>
 
@@ -502,9 +524,9 @@ export function Header({
                   onOpenCustomMission();
                   setToolsMenuOpen(false);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-indigo-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center gap-2.5 text-left font-medium"
               >
-                <Plus className="w-3.5 h-3.5 text-indigo-600" />
+                <Plus className="w-3.5 h-3.5 text-[#FB923C]" />
                 <span>Custom Scenario</span>
               </button>
 
@@ -514,9 +536,9 @@ export function Header({
                   onOpenIaC();
                   setToolsMenuOpen(false);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-sky-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center gap-2.5 text-left font-medium"
               >
-                <Code2 className="w-3.5 h-3.5 text-sky-600" />
+                <Code2 className="w-3.5 h-3.5 text-[#2DD4BF]" />
                 <span>Export Docker / Terraform</span>
               </button>
 
@@ -526,13 +548,13 @@ export function Header({
                   onOpenLeaderboard();
                   setToolsMenuOpen(false);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-amber-50 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center gap-2.5 text-left font-medium"
               >
-                <Trophy className="w-3.5 h-3.5 text-amber-600" />
+                <Trophy className="w-3.5 h-3.5 text-amber-400" />
                 <span>Leaderboard</span>
               </button>
 
-              <div className="my-1 border-t border-slate-200" />
+              <div className="my-1 border-t border-[#283140]" />
 
               <button
                 type="button"
@@ -540,9 +562,9 @@ export function Header({
                   onResetMission();
                   setToolsMenuOpen(false);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-200/60 text-slate-800 flex items-center gap-2.5 text-left font-medium"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center gap-2.5 text-left font-medium"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
                 <span>Reset Canvas</span>
               </button>
 
@@ -552,10 +574,10 @@ export function Header({
                   onUnlockAll();
                   setToolsMenuOpen(false);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-blue-50 text-blue-700 flex items-center justify-between text-left font-bold"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-[#60A5FA] flex items-center justify-between text-left font-bold"
               >
                 <span className="flex items-center gap-2.5">
-                  <Unlock className="w-3.5 h-3.5 text-blue-600" />
+                  <Unlock className="w-3.5 h-3.5 text-[#60A5FA]" />
                   <span>Sandbox (Unlock All)</span>
                 </span>
                 <Check className="w-3 h-3 opacity-60" />
@@ -564,17 +586,17 @@ export function Header({
               <button
                 type="button"
                 onClick={() => onToggleMute()}
-                className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-200/60 text-slate-800 flex items-center justify-between text-left font-medium"
+                className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center justify-between text-left font-medium"
               >
                 <span className="flex items-center gap-2.5">
                   {isMuted ? (
-                    <VolumeX className="w-3.5 h-3.5 text-rose-600" />
+                    <VolumeX className="w-3.5 h-3.5 text-rose-400" />
                   ) : (
-                    <Volume2 className="w-3.5 h-3.5 text-blue-600" />
+                    <Volume2 className="w-3.5 h-3.5 text-[#2DD4BF]" />
                   )}
                   <span>Sound Effects</span>
                 </span>
-                <span className="text-[10px] font-mono text-slate-500">
+                <span className="text-[10px] font-mono text-slate-400">
                   {isMuted ? 'OFF' : 'ON'}
                 </span>
               </button>

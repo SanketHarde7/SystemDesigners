@@ -1,4 +1,5 @@
 import React from 'react';
+import { getCategoryToken, getComponentCategoryKey } from '../../constants/themeTokens';
 
 function formatCompactRps(val) {
   if (!val || val <= 0) return '0/s';
@@ -165,8 +166,8 @@ export function ConnectionLines({
       return {
         ...commonMeta,
         label: `${formatCompactRps(Math.round(edgeData.rps))} sync`,
-        color: '#D97706',
-        markerId: 'arrow-amber'
+        color: 'var(--status-warn)',
+        markerId: 'arrow-warn'
       };
     }
 
@@ -174,30 +175,32 @@ export function ConnectionLines({
       return {
         ...commonMeta,
         label: `${formatCompactRps(Math.round(edgeData.rps))} bypass`,
-        color: '#D97706',
-        markerId: 'arrow-amber'
+        color: 'var(--status-warn)',
+        markerId: 'arrow-warn'
       };
     }
 
     if (target.type === 'CACHE' || target.type === 'SEARCH_ENGINE') {
       const cacheRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.read || 0.7));
       const targetHit = metrics?.nodeStatus?.[target.id]?.cacheHitRate ?? hitRate;
+      const cat = getCategoryToken('cache');
       return {
         ...commonMeta,
         label: `${formatCompactRps(cacheRps)} · ${Math.round(targetHit * 100)}% hit`,
-        color: '#D97706',
-        markerId: 'arrow-amber'
+        color: cat.color,
+        markerId: 'arrow-cache'
       };
     }
 
     if (target.type === 'MESSAGE_QUEUE' || source.type === 'MESSAGE_QUEUE') {
       const qRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.write || 0.3));
       const suffix = target.type === 'MESSAGE_QUEUE' ? 'enq' : 'drain';
+      const cat = getCategoryToken('messaging');
       return {
         ...commonMeta,
         label: `${formatCompactRps(qRps)} ${suffix}`,
-        color: '#7C3AED',
-        markerId: 'arrow-violet'
+        color: cat.color,
+        markerId: 'arrow-messaging'
       };
     }
 
@@ -205,39 +208,44 @@ export function ConnectionLines({
       const readMissRps = netRps * (profile.read || 0.7) * (1 - hitRate);
       const writeRps = netRps * (profile.write || 0.3);
       const dbTotal = Math.round(edgeData ? edgeData.rps : readMissRps + writeRps);
+      const cat = getCategoryToken('storage');
       return {
         ...commonMeta,
         label: `${formatCompactRps(dbTotal)} db`,
-        color: '#2563EB',
-        markerId: 'arrow-blue'
+        color: cat.color,
+        markerId: 'arrow-storage'
       };
     }
 
     if (source.type === 'CDN' || target.type === 'OBJECT_STORAGE') {
       const edgeRps = Math.round(edgeData ? edgeData.rps : metrics?.staticOffloaded || netRps * 0.25);
+      const cat = getCategoryToken(target.type === 'OBJECT_STORAGE' ? 'storage' : 'network');
       return {
         ...commonMeta,
         label: `${formatCompactRps(edgeRps)} edge`,
-        color: '#0284C7',
-        markerId: 'arrow-sky'
+        color: cat.color,
+        markerId: target.type === 'OBJECT_STORAGE' ? 'arrow-storage' : 'arrow-network'
       };
     }
 
     if (source.type === 'FIREWALL') {
       const cleanRps = Math.round(edgeData ? edgeData.rps : netRps);
+      const cat = getCategoryToken(target.type);
       return {
         ...commonMeta,
         label: `${formatCompactRps(cleanRps)} clean`,
-        color: '#059669',
-        markerId: 'arrow-green'
+        color: cat.color,
+        markerId: `arrow-${getComponentCategoryKey(target.type)}`
       };
     }
 
+    const catKey = getComponentCategoryKey(target.type);
+    const cat = getCategoryToken(catKey);
     return {
       ...commonMeta,
       label: formatCompactRps(Math.round(edgeData ? edgeData.rps : netRps)),
-      color: '#4F46E5',
-      markerId: 'arrow-indigo'
+      color: cat.color,
+      markerId: `arrow-${catKey}`
     };
   };
 
@@ -284,9 +292,9 @@ export function ConnectionLines({
           <circle
             key={`${keyPrefix}-ok-${i}`}
             r="4.2"
-            fill={telemetry.color || '#2563EB'}
-            stroke="#FFFFFF"
-            strokeWidth="1"
+            fill={telemetry.color || 'var(--cat-network)'}
+            stroke="#0D1117"
+            strokeWidth="1.2"
             data-dot-kind="request"
           >
             <animateMotion
@@ -301,9 +309,9 @@ export function ConnectionLines({
           <circle
             key={`${keyPrefix}-fail-${i}`}
             r="4.8"
-            fill="#E11D48"
-            stroke="#FFF1F2"
-            strokeWidth="1.1"
+            fill="#FB7185"
+            stroke="#0D1117"
+            strokeWidth="1.2"
             data-dot-kind="failed"
           >
             <animateMotion
@@ -400,13 +408,13 @@ export function ConnectionLines({
       {showWires && (
         <defs>
           {[
-            { id: 'arrow-indigo', color: '#4F46E5' },
-            { id: 'arrow-amber', color: '#D97706' },
-            { id: 'arrow-violet', color: '#7C3AED' },
-            { id: 'arrow-blue', color: '#2563EB' },
-            { id: 'arrow-sky', color: '#0284C7' },
-            { id: 'arrow-green', color: '#059669' },
-            { id: 'arrow-rose', color: '#E11D48' }
+            { id: 'arrow-network', color: 'var(--cat-network)' },
+            { id: 'arrow-compute', color: 'var(--cat-compute)' },
+            { id: 'arrow-cache', color: 'var(--cat-cache)' },
+            { id: 'arrow-messaging', color: 'var(--cat-messaging)' },
+            { id: 'arrow-storage', color: 'var(--cat-storage)' },
+            { id: 'arrow-warn', color: 'var(--status-warn)' },
+            { id: 'arrow-rose', color: 'var(--status-danger)' }
           ].map(m => (
             <marker
               key={m.id}
@@ -433,8 +441,9 @@ export function ConnectionLines({
           const y2 = target.y + PORT_CENTER_Y;
           const { d } = buildBezierWire(ingressX, ingressY, x2, y2);
           const hasBots = (trafficProfile?.bot || 0) > 0;
-          const strokeColor = hasBots ? '#E11D48' : '#2563EB';
-          const marker = hasBots ? 'url(#arrow-rose)' : 'url(#arrow-blue)';
+          const targetCatKey = getComponentCategoryKey(target.type);
+          const strokeColor = hasBots ? 'var(--status-danger)' : getCategoryToken(targetCatKey).color;
+          const marker = hasBots ? 'url(#arrow-rose)' : `url(#arrow-${targetCatKey})`;
           const entryIngress =
             metrics?.nodeStatus?.[target.id]?.userIngressRps ?? metrics?.netIncomingRps ?? 0;
           const entryTelemetry = {
@@ -554,16 +563,16 @@ export function ConnectionLines({
                     width={pillWidth}
                     height="18"
                     rx="5"
-                    fill="#FAF8F4"
+                    fill="#141922"
                     stroke={telemetry.color}
                     strokeWidth="1.4"
-                    className="group-hover:stroke-rose-600 transition-colors"
+                    className="group-hover:stroke-rose-400 transition-colors"
                   />
                   <text
                     x="0"
                     y="3"
                     textAnchor="middle"
-                    fill="#0F172A"
+                    fill="#F1F5F9"
                     fontSize="9"
                     fontFamily="JetBrains Mono, monospace"
                     fontWeight="700"
@@ -588,10 +597,10 @@ export function ConnectionLines({
               ).d
             }
             fill="none"
-            stroke="#2563EB"
+            stroke="var(--cat-network)"
             strokeWidth="2.5"
             strokeDasharray="6 6"
-            markerEnd="url(#arrow-blue)"
+            markerEnd="url(#arrow-network)"
             className="animate-flow-fast"
           />
         )}

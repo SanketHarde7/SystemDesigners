@@ -44,6 +44,7 @@ export function CanvasGrid({
   onOpenObservability,
   fitTrigger = 0,
   viewportCenterRef,
+  lastChangeDelta = null,
   onOpenIncidentConsole,
   incidentActionsUsed = 0,
   incidentMaxActions,
@@ -430,7 +431,7 @@ export function CanvasGrid({
         onSelectNode(null);
         setShowAlerts(false);
       }}
-      className={`relative flex-1 bg-[#EDF1F7] overflow-hidden select-none ${
+      className={`relative flex-1 bg-[#0D1117] overflow-hidden select-none ${
         isPanDragging ? 'cursor-grabbing' : isSpacePanning ? 'cursor-grab' : 'cursor-default'
       }`}
     >
@@ -449,7 +450,7 @@ export function CanvasGrid({
               cx={gridSpacing / 2}
               cy={gridSpacing / 2}
               r={Math.max(0.75, Math.min(2.2, 1.25 * zoom))}
-              fill="rgba(30, 58, 138, 0.18)"
+              fill="rgba(148, 163, 184, 0.16)"
             />
           </pattern>
         </defs>
@@ -485,25 +486,27 @@ export function CanvasGrid({
             left: `${ingressPos.x}px`,
             top: `${ingressPos.y}px`,
             width: '136px',
-            height: '112px'
+            height: '112px',
+            background: 'var(--surface-gradient-card)',
+            boxShadow: 'var(--shadow-card)'
           }}
           onMouseDown={handleIngressMouseDown}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute pointer-events-auto p-2 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#60A5FA] z-10 flex flex-col justify-between transition-colors ${
+          className={`absolute pointer-events-auto p-2 rounded-xl border-2 border-[#39465A] z-10 flex flex-col justify-between transition-colors ${
             isSpacePanning ? 'cursor-grab' : 'cursor-grab active:cursor-grabbing'
           }`}
         >
           <span
             aria-hidden="true"
-            className="absolute -right-[8px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-blue-600 border-2 border-slate-900"
+            className="absolute -right-[8px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#2DD4BF] border-2 border-[#0D1117]"
           />
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-blue-100 border border-blue-300 flex items-center justify-center shrink-0">
-              <Users className="w-3.5 h-3.5 text-blue-700" />
+            <div className="w-7 h-7 rounded-lg bg-[#10141B] border border-[#283140] flex items-center justify-center shrink-0">
+              <Users className="w-3.5 h-3.5 text-[#2DD4BF]" />
             </div>
             <div>
-              <div className="text-[11px] font-bold text-slate-900 leading-none">Users</div>
-              <div className="text-[10px] font-mono text-blue-700 font-bold mt-0.5">
+              <div className="text-[11px] font-bold text-slate-100 leading-none">Users</div>
+              <div className="text-[10px] font-mono text-[#2DD4BF] font-bold mt-0.5">
                 {metrics.netIncomingRps ? Math.round(metrics.netIncomingRps).toLocaleString() : 0}/s
               </div>
             </div>
@@ -573,126 +576,177 @@ export function CanvasGrid({
         renderLayer="labels"
       />
 
-      {/* 3. Top-Left Floating Mission Pill */}
+      {/* 3. Top-Left Floating Mission & At-a-Glance Status Pill (Now / Next / Changed) */}
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onMouseDownCapture={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         className="absolute top-3 left-3.5 right-3.5 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none"
       >
-        <div className="pointer-events-auto flex flex-col gap-2 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF8F4]/95 backdrop-blur-sm border-2 border-slate-800 shadow-[0_3px_0_#93C5FD]">
-            <span
-              className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
-                mission?.mode === 'INCIDENT'
-                  ? 'bg-rose-100 border-rose-300 text-rose-800'
-                  : mission?.mode === 'SANDBOX_SCENARIO'
-                  ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                  : 'bg-blue-100 border-blue-300 text-blue-800'
-              }`}
-            >
-              {mission?.mode === 'SANDBOX_SCENARIO' ? 'Build From Scratch' : mission?.concept}
-            </span>
-            <span className="text-xs text-slate-800 font-semibold truncate max-w-[340px]">
-              {mission?.mode === 'INCIDENT'
-                ? (mission?.symptomTitle || mission?.objective)
-                : mission?.mode === 'SANDBOX_SCENARIO'
-                ? `SLOs: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% Avail · <=${mission?.slos?.p99Ms ?? 360}ms p99 · $${(mission?.budget ?? 3800).toLocaleString()} Budget`
-                : mission?.objective}
-            </span>
-
-            {mission?.mode === 'INCIDENT' ? (
-              <>
-                <span
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
-                    incidentActionsUsed >= (incidentMaxActions ?? mission?.maxActions ?? 4)
-                      ? 'bg-rose-100 border-rose-300 text-rose-800'
-                      : 'bg-slate-100 border-slate-300 text-slate-700'
-                  }`}
-                  title="Topology and configuration edits allowed for this incident"
-                >
-                  Actions: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
-                </span>
-                {onOpenIncidentConsole && (
-                  <button
-                    type="button"
-                    onClick={onOpenIncidentConsole}
-                    className="px-2.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border border-slate-800 bg-white hover:bg-blue-50 text-slate-900 transition-colors"
-                  >
-                    <HelpCircle className="w-3 h-3 text-blue-600" />
-                    <span>Why?</span>
-                  </button>
-                )}
-              </>
-            ) : mission?.mode === 'SANDBOX_SCENARIO' ? (
-              <button
-                type="button"
-                data-scenario-hint-btn="true"
-                onClick={() => {
-                  const totalHints = (mission?.hints || mission?.progressiveHints || []).length;
-                  if (scenarioRevealedHintsCount === 0 && totalHints > 0 && onRevealScenarioHint) {
-                    onRevealScenarioHint();
-                    setShowHints(true);
-                  } else {
-                    setShowHints(v => !v);
-                  }
-                }}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
-                  showHints
-                    ? 'bg-amber-500 border-amber-700 text-white'
-                    : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
-                }`}
-              >
-                <HelpCircle className="w-3 h-3" />
-                <span>
-                  {scenarioRevealedHintsCount > 0
-                    ? `Hints (${scenarioRevealedHintsCount})`
-                    : `Hint (-${mission?.hintCost ?? 1} ★)`}
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowHints(v => !v)}
-                className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
-                  showHints
-                    ? 'bg-amber-500 border-amber-700 text-white'
-                    : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
-                }`}
-              >
-                <HelpCircle className="w-3 h-3" />
-                <span>Hints</span>
-              </button>
-            )}
-
-            {(activeAlerts.length > 0 ||
+        <div className="pointer-events-auto flex flex-col gap-2 max-w-3xl">
+          {(() => {
+            const isDegradedNow =
+              activeAlerts.length > 0 ||
+              metrics?.hasBrokenPath ||
               (metrics?.errorRate || 0) > 0.01 ||
               metrics?.hasSPOF ||
               (metrics?.latencyMs || 0) > (mission?.slos?.p99Ms ?? 180) ||
               (metrics?.attemptMultiplier || 1) > 1.15 ||
               (metrics?.timeoutRate || 0) > 0.02 ||
-              (metrics?.connectionPoolLoad || 0) > 0.95) && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (onOpenObservability) onOpenObservability('logs');
-                  else setShowAlerts(v => !v);
-                }}
-                data-degraded-pill="true"
-                className="px-2 py-0.5 rounded-md bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-800 text-[11px] font-bold flex items-center gap-1 transition-colors"
-              >
-                <AlertTriangle className="w-3 h-3 text-rose-600" />
-                <span>Degraded · Inspect Logs</span>
-              </button>
-            )}
-          </div>
+              (metrics?.connectionPoolLoad || 0) > 0.95;
+
+            const nextStepLabel = (metrics?.unconnectedCount || 0) > 0 || metrics?.hasBrokenPath
+              ? 'Next: Wire disconnected cards'
+              : isDegradedNow
+              ? 'Next: Inspect degraded cards or Logs'
+              : mission?.mode === 'INCIDENT' && !incidentPredictionSelected
+              ? 'Next: Predict cause & Test Design'
+              : 'Next: Run Test Design';
+
+            return (
+              <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-[#141922] border-2 border-[#39465A] shadow-[var(--shadow-panel)]">
+                <span
+                  className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                    mission?.mode === 'INCIDENT'
+                      ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
+                      : mission?.mode === 'SANDBOX_SCENARIO'
+                      ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
+                      : 'cat-badge-storage'
+                  }`}
+                >
+                  {mission?.mode === 'SANDBOX_SCENARIO' ? 'Build From Scratch' : mission?.concept}
+                </span>
+                <span className="text-xs text-slate-200 font-semibold truncate max-w-[300px]">
+                  {mission?.mode === 'INCIDENT'
+                    ? (mission?.symptomTitle || mission?.objective)
+                    : mission?.mode === 'SANDBOX_SCENARIO'
+                    ? `SLOs: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% Avail · <=${mission?.slos?.p99Ms ?? 360}ms p99 · $${(mission?.budget ?? 3800).toLocaleString()}`
+                    : mission?.objective}
+                </span>
+
+                <span
+                  data-now-status="true"
+                  className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold inline-flex items-center gap-1 ${
+                    isDegradedNow
+                      ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
+                      : 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
+                  }`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${isDegradedNow ? 'bg-rose-400' : 'bg-emerald-400'}`} />
+                  {metrics?.hasBrokenPath
+                    ? 'Broken Path'
+                    : `${isDegradedNow ? 'Degraded' : 'Steady'} · ${metrics?.latencyMs ?? 0}ms`}
+                </span>
+
+                <span
+                  data-next-step="true"
+                  className="px-2 py-0.5 rounded-md bg-[#1A212D] border border-[#283140] font-mono text-[10px] font-semibold text-sky-300"
+                >
+                  {nextStepLabel}
+                </span>
+
+                {lastChangeDelta && (
+                  <span
+                    key={lastChangeDelta.ts}
+                    data-change-delta="true"
+                    className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold animate-delta-pop ${
+                      lastChangeDelta.improved
+                        ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                        : 'bg-[#1A212D] border-[#39465A] text-amber-300'
+                    }`}
+                  >
+                    {lastChangeDelta.label}: {lastChangeDelta.summary}
+                  </span>
+                )}
+
+                {mission?.mode === 'INCIDENT' ? (
+                  <>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                        incidentActionsUsed >= (incidentMaxActions ?? mission?.maxActions ?? 4)
+                          ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
+                          : 'bg-[#1A212D] border-[#39465A] text-slate-300'
+                      }`}
+                      title="Topology and configuration edits allowed for this incident"
+                    >
+                      Actions: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
+                    </span>
+                    {onOpenIncidentConsole && (
+                      <button
+                        type="button"
+                        onClick={onOpenIncidentConsole}
+                        className="px-2.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border border-[#39465A] bg-[#1A212D] hover:bg-[#242D3B] text-slate-100 transition-colors"
+                      >
+                        <HelpCircle className="w-3 h-3 text-[#60A5FA]" />
+                        <span>Why?</span>
+                      </button>
+                    )}
+                  </>
+                ) : mission?.mode === 'SANDBOX_SCENARIO' ? (
+                  <button
+                    type="button"
+                    data-scenario-hint-btn="true"
+                    onClick={() => {
+                      const totalHints = (mission?.hints || mission?.progressiveHints || []).length;
+                      if (scenarioRevealedHintsCount === 0 && totalHints > 0 && onRevealScenarioHint) {
+                        onRevealScenarioHint();
+                        setShowHints(true);
+                      } else {
+                        setShowHints(v => !v);
+                      }
+                    }}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
+                      showHints
+                        ? 'bg-amber-600 border-amber-500 text-white'
+                        : 'bg-amber-950/50 border-amber-500/40 text-amber-300 hover:bg-amber-900/50'
+                    }`}
+                  >
+                    <HelpCircle className="w-3 h-3" />
+                    <span>
+                      {scenarioRevealedHintsCount > 0
+                        ? `Hints (${scenarioRevealedHintsCount})`
+                        : `Hint (-${mission?.hintCost ?? 1} ★)`}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowHints(v => !v)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
+                      showHints
+                        ? 'bg-amber-600 border-amber-500 text-white'
+                        : 'bg-amber-950/50 border-amber-500/40 text-amber-300 hover:bg-amber-900/50'
+                    }`}
+                  >
+                    <HelpCircle className="w-3 h-3" />
+                    <span>Hints</span>
+                  </button>
+                )}
+
+                {isDegradedNow && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onOpenObservability) onOpenObservability('logs');
+                      else setShowAlerts(v => !v);
+                    }}
+                    data-degraded-pill="true"
+                    className="px-2 py-0.5 rounded-md bg-rose-950/80 hover:bg-rose-900/80 border border-rose-500/60 text-rose-300 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                  >
+                    <AlertTriangle className="w-3 h-3 text-rose-400" />
+                    <span>Degraded · Inspect Logs</span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {mission?.mode === 'SANDBOX_SCENARIO' && Array.isArray(mission?.stages) && mission.stages.length > 0 && onSelectScenarioStage && (
             <div
               data-scenario-stages="true"
-              className="px-2.5 py-1.5 rounded-xl bg-[#FAF8F4]/95 backdrop-blur-sm border-2 border-slate-800 shadow-[0_3px_0_#93C5FD] flex flex-wrap items-center gap-1.5"
+              className="px-2.5 py-1.5 rounded-xl bg-[#141922] border-2 border-[#39465A] shadow-[var(--shadow-panel)] flex flex-wrap items-center gap-1.5"
             >
-              <span className="text-[10px] font-mono font-bold uppercase text-slate-500 mr-1">
+              <span className="text-[10px] font-mono font-bold uppercase text-slate-400 mr-1">
                 Preview Stage:
               </span>
               {mission.stages.map((s, idx) => {
@@ -706,13 +760,13 @@ export function CanvasGrid({
                     onClick={() => onSelectScenarioStage(idx)}
                     className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors flex items-center gap-1 ${
                       isActive
-                        ? 'bg-emerald-600 border-emerald-800 text-white shadow-sm'
-                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+                        ? 'bg-emerald-600 border-emerald-500 text-white'
+                        : 'bg-[#1A212D] border-[#283140] text-slate-300 hover:bg-[#242D3B]'
                     }`}
                   >
                     <span className="font-mono">{idx + 1}.</span>
                     <span>{shortLabel}</span>
-                    <span className={`font-mono text-[10px] ${isActive ? 'text-emerald-100' : 'text-slate-500'}`}>
+                    <span className={`font-mono text-[10px] ${isActive ? 'text-emerald-100' : 'text-slate-400'}`}>
                       {Number(s.rps || 0).toLocaleString()}/s
                     </span>
                   </button>
@@ -724,7 +778,7 @@ export function CanvasGrid({
           {mission?.mode === 'INCIDENT' && incidentReplayKeyframes.length > 0 && (
             <div
               data-incident-replay="true"
-              className="px-3 py-2 rounded-xl bg-[#FAF8F4]/95 backdrop-blur-sm border-2 border-slate-800 shadow-[0_3px_0_#93C5FD] flex flex-wrap items-center gap-2.5"
+              className="px-3 py-2 rounded-xl bg-[#141922] border-2 border-[#39465A] shadow-[var(--shadow-panel)] flex flex-wrap items-center gap-2.5"
             >
               {onToggleReplayPlay && (
                 <button
@@ -733,8 +787,8 @@ export function CanvasGrid({
                   aria-label={isReplayPlaying ? 'Pause Replay' : 'Play Replay'}
                   className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] flex items-center gap-1 ${
                     isReplayPlaying
-                      ? 'bg-amber-500 border-amber-700 text-white'
-                      : 'bg-blue-600 border-blue-800 text-white'
+                      ? 'bg-amber-600 border-amber-500 text-white'
+                      : 'bg-blue-600 border-blue-500 text-white'
                   }`}
                 >
                   {isReplayPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
@@ -750,8 +804,8 @@ export function CanvasGrid({
                     onClick={() => onSelectReplayStep && onSelectReplayStep(idx)}
                     className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors ${
                       incidentReplayIdx === idx
-                        ? 'bg-slate-900 border-slate-900 text-white'
-                        : 'bg-white border-slate-300 text-slate-700 hover:border-slate-500'
+                        ? 'bg-blue-600 border-blue-500 text-white'
+                        : 'bg-[#1A212D] border-[#283140] text-slate-300 hover:border-[#39465A]'
                     }`}
                   >
                     {kf.stepNum}. {kf.title}
@@ -759,7 +813,7 @@ export function CanvasGrid({
                 ))}
               </div>
 
-              <span className="text-[11px] font-semibold text-slate-800" data-replay-caption="true">
+              <span className="text-[11px] font-semibold text-slate-200" data-replay-caption="true">
                 {incidentReplayIdx === 0
                   ? 'Normal traffic flows cleanly to the database.'
                   : incidentReplayIdx === 1
@@ -777,25 +831,25 @@ export function CanvasGrid({
                               : 'Watch wire dots, server slots, and DB tank above.'}
               </span>
 
-              <div className="hidden sm:flex items-center gap-2 ml-auto text-[10px] font-mono text-slate-600">
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-600" />Ok</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-600" />Fail</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-500" />Retry</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" />Shed</span>
+              <div className="hidden sm:flex items-center gap-2 ml-auto text-[10px] font-mono text-slate-400">
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#2DD4BF]" />Ok</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Fail</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-400" />Retry</span>
+                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Shed</span>
               </div>
             </div>
           )}
 
           {showHints && mission?.mode === 'SANDBOX_SCENARIO' && (
-            <div data-scenario-hints="true" className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#FCD34D] space-y-2 max-w-xl">
+            <div data-scenario-hints="true" className="p-3.5 rounded-xl bg-[#1A212D] border-2 border-[#39465A] shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">
+                <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
                   Paid Investigation Hints (-{mission?.hintCost ?? 1} ★ each)
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowHints(false)}
-                  className="text-slate-400 hover:text-slate-800"
+                  className="text-slate-400 hover:text-slate-100"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -807,8 +861,8 @@ export function CanvasGrid({
                   <div className="space-y-2">
                     <div className="space-y-1.5">
                       {unlocked.map((step, i) => (
-                        <div key={i} className="flex items-start gap-2 text-xs text-slate-700">
-                          <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                        <div key={i} className="flex items-start gap-2 text-xs text-slate-200">
+                          <span className="w-4 h-4 rounded-full bg-amber-950 text-amber-300 border border-amber-500/40 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                             {i + 1}
                           </span>
                           <span className="leading-snug">{step}</span>
@@ -819,7 +873,7 @@ export function CanvasGrid({
                       <button
                         type="button"
                         onClick={onRevealScenarioHint}
-                        className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-400 text-amber-900 text-[11px] font-bold"
+                        className="px-2.5 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900/70 border border-amber-500/50 text-amber-300 text-[11px] font-bold"
                       >
                         Reveal Next Hint (-{mission?.hintCost ?? 1} ★)
                       </button>
@@ -831,23 +885,23 @@ export function CanvasGrid({
           )}
 
           {showHints && mission?.mode !== 'INCIDENT' && mission?.mode !== 'SANDBOX_SCENARIO' && mission?.guidance && (
-            <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_4px_0_#FCD34D] space-y-2 max-w-xl">
+            <div className="p-3.5 rounded-xl bg-[#1A212D] border-2 border-[#39465A] shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wide">
+                <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
                   Step-by-Step Guide
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowHints(false)}
-                  className="text-slate-400 hover:text-slate-800"
+                  className="text-slate-400 hover:text-slate-100"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
               <div className="space-y-1.5">
                 {mission.guidance.map((step, i) => (
-                  <div key={i} className="flex items-start gap-2 text-xs text-slate-700">
-                    <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-800 border border-amber-300 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  <div key={i} className="flex items-start gap-2 text-xs text-slate-200">
+                    <span className="w-4 h-4 rounded-full bg-amber-950 text-amber-300 border border-amber-500/40 font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
                       {i + 1}
                     </span>
                     <span className="leading-snug">{step}</span>
@@ -858,9 +912,9 @@ export function CanvasGrid({
           )}
 
           {showAlerts && !onOpenObservability && activeAlerts.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-rose-600 shadow-[0_4px_0_#FDA4AF] space-y-2 max-w-xl">
+            <div className="p-3.5 rounded-xl bg-[#1A212D] border-2 border-rose-500/70 shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wide">
+                <span className="text-[11px] font-bold text-rose-400 uppercase tracking-wide">
                   Topology Warnings
                 </span>
                 <div className="flex items-center gap-2">
@@ -879,16 +933,16 @@ export function CanvasGrid({
                   <button
                     type="button"
                     onClick={() => setShowAlerts(false)}
-                    className="text-slate-400 hover:text-slate-800"
+                    className="text-slate-400 hover:text-slate-100"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-              <ul className="space-y-1 text-xs text-rose-800">
+              <ul className="space-y-1 text-xs text-rose-300">
                 {activeAlerts.map((err, i) => (
                   <li key={i} className="flex items-start gap-1.5 leading-snug">
-                    <ChevronRight className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                    <ChevronRight className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
                     <span>{err}</span>
                   </li>
                 ))}
@@ -897,21 +951,6 @@ export function CanvasGrid({
           )}
         </div>
       </div>
-
-      {/* 2b. Wire Telemetry Labels Layer (Always above cards so labels never hide) */}
-      <ConnectionLines
-        nodes={nodes}
-        connections={connections}
-        ingressPos={ingressPos}
-        pan={pan}
-        zoom={zoom}
-        isSiegeRunning={isSiegeRunning}
-        activeWire={activeWire}
-        onRemoveConnection={onRemoveConnection}
-        metrics={metrics}
-        trafficProfile={trafficProfile}
-        renderLayer="labels"
-      />
 
       {/* Safety "Back to Diagram" Pill when user pans away into infinite space */}
       {isDiagramOffscreen && (
@@ -936,9 +975,9 @@ export function CanvasGrid({
         onMouseDown={(e) => e.stopPropagation()}
         onMouseDownCapture={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className="hidden md:flex absolute bottom-3 left-3.5 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF8F4]/95 border border-slate-300 shadow-[0_2px_0_#CBD5E1] text-[10px] font-mono text-slate-600"
+        className="hidden md:flex absolute bottom-3 left-3.5 z-20 items-center gap-2 px-3 py-1.5 rounded-xl bg-[#141922] border border-[#283140] shadow-[var(--shadow-btn)] text-[10px] font-mono text-slate-400"
       >
-        <span className="font-bold text-blue-700">Canvas:</span>
+        <span className="font-bold text-[#2DD4BF]">Canvas:</span>
         <span>Wheel = Zoom · Drag / Space+Drag = Pan · Teaching model (not a benchmark)</span>
       </div>
 
@@ -947,14 +986,14 @@ export function CanvasGrid({
         onMouseDown={(e) => e.stopPropagation()}
         onMouseDownCapture={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className="absolute bottom-3 right-3.5 z-20 flex items-center gap-1 p-1 rounded-xl bg-[#FAF8F4]/95 border border-slate-300 shadow-[0_2px_0_#CBD5E1]"
+        className="absolute bottom-3 right-3.5 z-20 flex items-center gap-1 p-1 rounded-xl bg-[#141922] border border-[#283140] shadow-[var(--shadow-btn)]"
       >
         <button
           type="button"
           onClick={() =>
             zoomAtPoint(zoomRef.current * 0.85, containerSize.width / 2, containerSize.height / 2)
           }
-          className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-700"
+          className="p-1.5 rounded-lg hover:bg-[#242D3B] text-slate-300"
           title="Zoom Out"
         >
           <ZoomOut className="w-3.5 h-3.5" />
@@ -964,7 +1003,7 @@ export function CanvasGrid({
           onClick={() =>
             zoomAtPoint(1, containerSize.width / 2, containerSize.height / 2)
           }
-          className="px-1.5 text-[10px] font-mono font-semibold text-slate-800 min-w-[42px] text-center hover:text-blue-700"
+          className="px-1.5 text-[10px] font-mono font-semibold text-slate-200 min-w-[42px] text-center hover:text-[#60A5FA]"
           title="Reset to 100%"
         >
           {Math.round(zoom * 100)}%
@@ -974,16 +1013,16 @@ export function CanvasGrid({
           onClick={() =>
             zoomAtPoint(zoomRef.current * 1.18, containerSize.width / 2, containerSize.height / 2)
           }
-          className="p-1.5 rounded-lg hover:bg-slate-200/70 text-slate-700"
+          className="p-1.5 rounded-lg hover:bg-[#242D3B] text-slate-300"
           title="Zoom In"
         >
           <ZoomIn className="w-3.5 h-3.5" />
         </button>
-        <div className="w-[1px] h-4 bg-slate-300 mx-0.5" />
+        <div className="w-[1px] h-4 bg-[#283140] mx-0.5" />
         <button
           type="button"
           onClick={fitToView}
-          className="px-2 py-1 rounded-lg hover:bg-blue-100 text-[10px] font-mono font-bold text-blue-700 flex items-center gap-1"
+          className="px-2 py-1 rounded-lg hover:bg-[#242D3B] text-[10px] font-mono font-bold text-[#2DD4BF] flex items-center gap-1"
           title="Fit Diagram to Screen"
         >
           <Maximize2 className="w-3 h-3" />

@@ -18,9 +18,9 @@ import {
 function LoadMeterBar({ pct }) {
   const clamped = Math.min(100, Math.max(4, pct));
   const color =
-    pct > 105 ? 'bg-rose-500' : pct > 80 ? 'bg-amber-500' : 'bg-emerald-500';
+    pct > 105 ? 'bg-rose-500' : pct > 80 ? 'bg-amber-400' : 'bg-emerald-400';
   return (
-    <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1">
+    <div className="w-full h-1.5 rounded-full bg-[#10141B] border border-[#283140] overflow-hidden mt-1">
       <div className={`h-full rounded-full ${color}`} style={{ width: `${clamped}%` }} />
     </div>
   );
@@ -34,6 +34,7 @@ export function SiegeReportModal({
   isLastMission,
   selectedPredictionIdx = null,
   actionsTaken = [],
+  lastChangeDelta = null
 }) {
   const [activeTab, setActiveTab] = useState('telemetry');
   const [selectedOption, setSelectedOption] = useState(null);
@@ -60,16 +61,17 @@ export function SiegeReportModal({
     isIncident && prediction && hasPrediction && selectedPredictionIdx === prediction.correctIndex;
 
   const gradeBadgeStyle = {
-    S: 'bg-indigo-600 text-white border-indigo-800',
-    A: 'bg-emerald-600 text-white border-emerald-800',
-    B: 'bg-amber-500 text-white border-amber-700',
-    C: 'bg-orange-500 text-white border-orange-700',
-    F: 'bg-rose-600 text-white border-rose-800'
+    S: 'bg-[#2DD4BF] text-[#0D1117] border-[#2DD4BF]',
+    A: 'bg-emerald-500 text-[#0D1117] border-emerald-400',
+    B: 'bg-amber-400 text-[#0D1117] border-amber-300',
+    C: 'bg-orange-400 text-[#0D1117] border-orange-300',
+    F: 'bg-rose-600 text-white border-rose-500'
   };
 
   const maxServerLoad = Math.max(...report.waveResults.map(w => Math.round((w.serverLoad || 0) * 100)));
   const maxDbLoad = Math.max(...report.waveResults.map(w => Math.round((w.dbLoad || 0) * 100)));
   const peakRps = Math.max(...report.waveResults.map(w => w.testRps));
+  const xpAwarded = isSuccess ? (report.stars || 0) * 120 + 80 : 0;
 
   const handleSelectQuizOption = (idx) => {
     setSelectedOption(idx);
@@ -81,26 +83,26 @@ export function SiegeReportModal({
   return (
     <div
       onClick={onRetry}
-      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50 select-none"
+      className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#93C5FD] overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col max-h-[90vh]"
       >
-        <div className="p-4 border-b border-slate-300 flex items-center justify-between gap-4 bg-[#ECEAE3]">
+        <div className="p-4 border-b border-[#283140] flex items-center justify-between gap-4 bg-[#1A212D]">
           <div className="flex items-center gap-3">
             <div
               className={`w-10 h-10 rounded-xl border-2 flex items-center justify-center ${
                 isSuccess
-                  ? 'bg-emerald-100 border-emerald-600 text-emerald-700'
-                  : 'bg-rose-100 border-rose-600 text-rose-700'
+                  ? 'bg-emerald-950/70 border-emerald-500 text-emerald-400'
+                  : 'bg-rose-950/70 border-rose-500 text-rose-400'
               }`}
             >
               {isSuccess ? <CheckCircle2 className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-900">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-slate-100">
                   {isSuccess ? 'Architecture Passed!' : 'Bottleneck Detected'}
                 </h2>
                 <span
@@ -110,8 +112,16 @@ export function SiegeReportModal({
                 >
                   GRADE {report.grade}
                 </span>
+                {xpAwarded > 0 && (
+                  <span
+                    data-xp-awarded="true"
+                    className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-500/50 text-emerald-300 font-bold"
+                  >
+                    +{xpAwarded} XP
+                  </span>
+                )}
               </div>
-              <p className="text-[11px] text-slate-600 mt-0.5">
+              <p className="text-[11px] text-slate-400 mt-0.5">
                 {isIncident
                   ? 'Before vs After Stress Replay · Teaching model'
                   : isScenario
@@ -126,7 +136,7 @@ export function SiegeReportModal({
               className="whitespace-nowrap"
               title={isScenario ? 'Overall 99th percentile latency across stages' : 'Average peak latency across the 3 test waves'}
             >
-              <span className="text-[10px] text-slate-500 block">{isScenario ? 'OVERALL P99' : 'AVG PEAK'}</span>
+              <span className="text-[10px] text-slate-400 block">{isScenario ? 'OVERALL P99' : 'AVG PEAK'}</span>
               {(() => {
                 const p99Target = report.slos?.p99Ms ?? mission?.slos?.p99Ms ?? 360;
                 const latHealthy = isScenario
@@ -139,10 +149,10 @@ export function SiegeReportModal({
                   <span
                     className={`text-sm font-bold ${
                       latHealthy
-                        ? 'text-emerald-700'
+                        ? 'text-emerald-400'
                         : latWarn
-                        ? 'text-amber-700'
-                        : 'text-rose-700'
+                        ? 'text-amber-300'
+                        : 'text-rose-400'
                     }`}
                   >
                     {report.avgLatency} ms
@@ -150,12 +160,12 @@ export function SiegeReportModal({
                 );
               })()}
             </div>
-            <div className="pl-3 border-l border-slate-300 flex items-center gap-0.5">
+            <div className="pl-3 border-l border-[#283140] flex items-center gap-0.5">
               {[1, 2, 3].map(s => (
                 <Star
                   key={s}
                   className={`w-4 h-4 ${
-                    s <= report.stars ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
+                    s <= report.stars ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
                   }`}
                 />
               ))}
@@ -163,15 +173,43 @@ export function SiegeReportModal({
           </div>
         </div>
 
+        {/* At-a-glance 3-Cue Strip: What Happened | What Changed | What Next */}
+        <div className="px-4 py-2 bg-[#10141B] border-b border-[#283140] grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-mono">
+          <div className="truncate text-slate-300">
+            <span className="text-slate-500">NOW:</span>{' '}
+            <strong className={isSuccess ? 'text-emerald-400' : 'text-rose-400'}>
+              {isSuccess ? `Grade ${report.grade} · ${report.avgLatency}ms` : `Failed · Peak ${report.avgLatency}ms`}
+            </strong>
+          </div>
+          <div className="truncate text-slate-300">
+            <span className="text-slate-500">CHANGED:</span>{' '}
+            <strong className="text-amber-300">
+              {lastChangeDelta ? `${lastChangeDelta.label} (${lastChangeDelta.summary})` : actionsTaken.length > 0 ? `${actionsTaken.length} edits applied` : 'Initial run'}
+            </strong>
+          </div>
+          <div className="truncate text-slate-300">
+            <span className="text-slate-500">NEXT:</span>{' '}
+            <strong className="text-[#2DD4BF]">
+              {!isSuccess
+                ? 'Inspect Logs & adjust design'
+                : !quizPassed
+                ? 'Complete check below to advance'
+                : report.stars < 3
+                ? 'Retry for 3★ or continue'
+                : 'Continue to next stage'}
+            </strong>
+          </div>
+        </div>
+
         {!isIncident && !isScenario && (
-          <div className="px-4 pt-2.5 bg-[#ECEAE3] border-b border-slate-300 flex gap-5 text-xs">
+          <div className="px-4 pt-2.5 bg-[#141922] border-b border-[#283140] flex gap-5 text-xs">
             <button
               type="button"
               onClick={() => setActiveTab('telemetry')}
               className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
                 activeTab === 'telemetry'
-                  ? 'border-blue-600 text-blue-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#60A5FA] text-[#60A5FA]'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
@@ -182,8 +220,8 @@ export function SiegeReportModal({
               onClick={() => setActiveTab('docs')}
               className={`pb-2.5 font-bold flex items-center gap-1.5 border-b-2 transition-colors ${
                 activeTab === 'docs'
-                  ? 'border-blue-600 text-blue-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-900'
+                  ? 'border-[#60A5FA] text-[#60A5FA]'
+                  : 'border-transparent text-slate-400 hover:text-slate-200'
               }`}
             >
               <FileText className="w-3.5 h-3.5" />
@@ -221,9 +259,9 @@ export function SiegeReportModal({
                 const dbOverflow = snap.dbLoadPct > 100;
                 const retryCount = snap.attemptMult > 1.2 ? 4 : 1;
                 return (
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#EDF1F7] border border-slate-200">
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#10141B] border border-[#283140]">
                     <div className="flex flex-col items-center gap-0.5">
-                      <span className="text-[9px] font-mono font-bold text-slate-500">POOL</span>
+                      <span className="text-[9px] font-mono font-bold text-slate-400">POOL</span>
                       <div className="grid grid-cols-4 gap-0.5 w-11">
                         {Array.from({ length: 8 }).map((_, i) => (
                           <span
@@ -231,11 +269,11 @@ export function SiegeReportModal({
                             className={`h-1.5 rounded-[1px] ${
                               i < slotsFilled
                                 ? snap.poolPct > 100
-                                  ? 'bg-rose-600'
+                                  ? 'bg-rose-500'
                                   : snap.poolPct > 75
-                                    ? 'bg-amber-500'
-                                    : 'bg-emerald-500'
-                                : 'bg-slate-300'
+                                    ? 'bg-amber-400'
+                                    : 'bg-emerald-400'
+                                : 'bg-[#283140]'
                             }`}
                           />
                         ))}
@@ -247,31 +285,31 @@ export function SiegeReportModal({
                         <span
                           key={i}
                           className={`w-2 h-2 rounded-full ${
-                            dbOverflow || retryCount > 1 ? 'bg-rose-500' : accent === 'good' ? 'bg-emerald-500' : 'bg-blue-500'
+                            dbOverflow || retryCount > 1 ? 'bg-rose-500' : accent === 'good' ? 'bg-emerald-400' : 'bg-[#60A5FA]'
                           }`}
                         />
                       ))}
-                      <span className="text-[10px] font-mono font-bold text-slate-600 ml-1">
+                      <span className="text-[10px] font-mono font-bold text-slate-300 ml-1">
                         {snap.attemptMult}×
                       </span>
                     </div>
 
                     <div className="flex flex-col items-center gap-0.5">
-                      <span className="text-[9px] font-mono font-bold text-slate-500">DB</span>
+                      <span className="text-[9px] font-mono font-bold text-slate-400">DB</span>
                       <svg width="20" height="22" viewBox="0 0 20 22" aria-label="Tank">
-                        <rect x="3" y="3" width="14" height="17" rx="2" fill="#CBD5E1" stroke="#334155" strokeWidth="1.2" />
+                        <rect x="3" y="3" width="14" height="17" rx="2" fill="#1A212D" stroke="#475569" strokeWidth="1.2" />
                         <rect
                           x="4"
                           y={20 - tankH}
                           width="12"
                           height={tankH}
                           rx="1"
-                          fill={dbOverflow ? '#E11D48' : '#2563EB'}
+                          fill={dbOverflow ? '#FB7185' : '#60A5FA'}
                         />
                         {dbOverflow && (
                           <>
-                            <circle cx="1.5" cy="5" r="1.4" fill="#E11D48" />
-                            <circle cx="18.5" cy="6" r="1.4" fill="#E11D48" />
+                            <circle cx="1.5" cy="5" r="1.4" fill="#FB7185" />
+                            <circle cx="18.5" cy="6" r="1.4" fill="#FB7185" />
                           </>
                         )}
                       </svg>
@@ -282,20 +320,20 @@ export function SiegeReportModal({
 
               const renderComparisonRow = (label, bText, aText, bPct, aPct, badColor = 'bg-rose-500', goodColor = 'bg-emerald-500') => (
                 <div className="space-y-1">
-                  <div className="flex justify-between text-[10px] font-mono font-bold text-slate-600">
+                  <div className="flex justify-between text-[10px] font-mono font-bold text-slate-400">
                     <span>{label}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-3 text-[11px] font-mono">
-                    <div className="p-2 rounded-lg bg-rose-50/70 border border-rose-200">
-                      <div className="font-bold text-rose-900">{bText}</div>
-                      <div className="w-full h-1.5 rounded-full bg-rose-200/70 overflow-hidden mt-1">
+                    <div className="p-2 rounded-lg bg-rose-950/40 border border-rose-500/40">
+                      <div className="font-bold text-rose-300">{bText}</div>
+                      <div className="w-full h-1.5 rounded-full bg-[#10141B] overflow-hidden mt-1">
                         <div className={`h-full rounded-full ${badColor}`} style={{ width: `${Math.min(100, Math.max(6, bPct))}%` }} />
                       </div>
                     </div>
-                    <div className={`p-2 rounded-lg border ${isSuccess ? 'bg-emerald-50/70 border-emerald-200' : 'bg-amber-50/70 border-amber-200'}`}>
-                      <div className={`font-bold ${isSuccess ? 'text-emerald-900' : 'text-amber-900'}`}>{aText}</div>
-                      <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1">
-                        <div className={`h-full rounded-full ${isSuccess ? goodColor : 'bg-amber-500'}`} style={{ width: `${Math.min(100, Math.max(6, aPct))}%` }} />
+                    <div className={`p-2 rounded-lg border ${isSuccess ? 'bg-emerald-950/40 border-emerald-500/40' : 'bg-amber-950/40 border-amber-500/40'}`}>
+                      <div className={`font-bold ${isSuccess ? 'text-emerald-300' : 'text-amber-300'}`}>{aText}</div>
+                      <div className="w-full h-1.5 rounded-full bg-[#10141B] overflow-hidden mt-1">
+                        <div className={`h-full rounded-full ${isSuccess ? goodColor : 'bg-amber-400'}`} style={{ width: `${Math.min(100, Math.max(6, aPct))}%` }} />
                       </div>
                     </div>
                   </div>
@@ -305,10 +343,10 @@ export function SiegeReportModal({
               return (
                 <div className="space-y-4">
                   {/* Side-by-Side Before vs After Visual Cards */}
-                  <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 space-y-3" data-before-after="true">
+                  <div className="p-3.5 rounded-xl bg-[#1A212D] border border-[#39465A] space-y-3" data-before-after="true">
                     <div className="grid grid-cols-2 gap-3 text-xs font-black uppercase tracking-wide">
-                      <div className="text-rose-700">Before (Broken)</div>
-                      <div className={isSuccess ? 'text-emerald-700' : 'text-amber-700'}>
+                      <div className="text-rose-400">Before (Broken)</div>
+                      <div className={isSuccess ? 'text-emerald-400' : 'text-amber-400'}>
                         After (Your Design)
                       </div>
                     </div>
@@ -332,7 +370,7 @@ export function SiegeReportModal({
                       Math.min(100, (before.attemptsRps / 8000) * 100),
                       Math.min(100, (after.attemptsRps / 8000) * 100),
                       'bg-rose-500',
-                      'bg-blue-600'
+                      'bg-[#60A5FA]'
                     )}
                     {renderComparisonRow(
                       'Pool Peak',
@@ -341,7 +379,7 @@ export function SiegeReportModal({
                       before.poolPct,
                       after.poolPct,
                       'bg-rose-500',
-                      after.poolPct > 100 ? 'bg-rose-500' : 'bg-indigo-600'
+                      after.poolPct > 100 ? 'bg-rose-500' : 'bg-[#FB923C]'
                     )}
                   </div>
 
@@ -349,10 +387,10 @@ export function SiegeReportModal({
                   {prediction && hasPrediction && (
                     <div
                       data-prediction-result={predictedCorrectly ? 'right' : 'wrong'}
-                      className={`px-3 py-2 rounded-xl border-2 text-xs flex items-center justify-between gap-2 ${
+                      className={`px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${
                         predictedCorrectly
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                          : 'bg-amber-50 border-amber-300 text-amber-950'
+                          ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                          : 'bg-amber-950/50 border-amber-500/50 text-amber-200'
                       }`}
                     >
                       <span className="font-bold">
@@ -369,16 +407,16 @@ export function SiegeReportModal({
                   {/* Single Takeaway Line */}
                   <div
                     data-takeaway="true"
-                    className={`p-3 rounded-xl border-2 text-xs font-bold flex items-center gap-2 ${
+                    className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
                       isSuccess
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                        : 'bg-rose-50 border-rose-300 text-rose-900'
+                        ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                        : 'bg-rose-950/50 border-rose-500/50 text-rose-200'
                     }`}
                   >
                     {isSuccess ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                     ) : (
-                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                     )}
                     <span>{takeaway}</span>
                   </div>
@@ -389,36 +427,36 @@ export function SiegeReportModal({
                       type="button"
                       onClick={() => setShowWhy(v => !v)}
                       aria-expanded={showWhy}
-                      className="px-3 py-1.5 rounded-lg border-2 border-slate-800 bg-white hover:bg-blue-50 text-xs font-bold text-slate-900 flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg border border-[#39465A] bg-[#1A212D] hover:bg-[#242D3B] text-xs font-bold text-slate-100 flex items-center gap-1.5"
                     >
-                      <HelpCircle className="w-3.5 h-3.5 text-blue-600" />
+                      <HelpCircle className="w-3.5 h-3.5 text-[#60A5FA]" />
                       <span>{showWhy ? 'Hide Why' : 'Why?'}</span>
                     </button>
                   </div>
 
                   {showWhy && (
-                    <div className="p-3.5 rounded-xl bg-[#FAF8F4] border-2 border-slate-300 space-y-2.5">
+                    <div className="p-3.5 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
                       {report.diagnostics.map((diag, idx) => (
-                        <div key={idx} className="text-[11px] font-medium text-slate-800">
+                        <div key={idx} className="text-[11px] font-medium text-slate-200">
                           {diag.replace('[FAIL]', '').replace('[PASS]', '').trim()}
                         </div>
                       ))}
                       {Array.isArray(report.tradeoffs) && report.tradeoffs.length > 0 && (
-                        <ul className="list-disc list-inside text-[11px] text-slate-700 space-y-0.5 border-t border-slate-200 pt-2">
+                        <ul className="list-disc list-inside text-[11px] text-slate-300 space-y-0.5 border-t border-[#283140] pt-2">
                           {report.tradeoffs.map((t, idx) => (
                             <li key={idx}>{t}</li>
                           ))}
                         </ul>
                       )}
                       {actionsTaken.length > 0 && (
-                        <div className="text-[11px] text-slate-600 border-t border-slate-200 pt-2">
-                          <strong>Edits ({actionsTaken.length}/{mission?.maxActions ?? 4}):</strong>{' '}
+                        <div className="text-[11px] text-slate-400 border-t border-[#283140] pt-2">
+                          <strong className="text-slate-200">Edits ({actionsTaken.length}/{mission?.maxActions ?? 4}):</strong>{' '}
                           {actionsTaken.map((a) => a.label || String(a)).join(' · ')}
                         </div>
                       )}
                       {prediction && hasPrediction && (
-                        <div className="text-[11px] text-slate-700 border-t border-slate-200 pt-2">
-                          <strong>Prediction:</strong>{' '}
+                        <div className="text-[11px] text-slate-300 border-t border-[#283140] pt-2">
+                          <strong className="text-slate-100">Prediction:</strong>{' '}
                           {predictedCorrectly ? 'Matched cause' : 'Different cause'} —{' '}
                           {prediction.explanation}
                         </div>
@@ -449,43 +487,43 @@ export function SiegeReportModal({
                   <>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <div
-                        className={`p-3 rounded-xl border-2 ${
-                          availMet ? 'bg-emerald-50/70 border-emerald-400' : 'bg-rose-50 border-rose-400'
+                        className={`p-3 rounded-xl border ${
+                          availMet ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-rose-950/40 border-rose-500/50'
                         }`}
                       >
-                        <div className="text-[10px] font-mono uppercase text-slate-500">Availability</div>
-                        <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                        <div className="text-[10px] font-mono uppercase text-slate-400">Availability</div>
+                        <div className="text-lg font-extrabold text-slate-100 mt-0.5">
                           {availActualPct}%
                         </div>
-                        <div className="text-[10px] font-mono text-slate-600">
+                        <div className="text-[10px] font-mono text-slate-400">
                           SLO ≥ {availTargetPct}%
                         </div>
                       </div>
 
                       <div
-                        className={`p-3 rounded-xl border-2 ${
-                          p99Met ? 'bg-emerald-50/70 border-emerald-400' : 'bg-rose-50 border-rose-400'
+                        className={`p-3 rounded-xl border ${
+                          p99Met ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-rose-950/40 border-rose-500/50'
                         }`}
                       >
-                        <div className="text-[10px] font-mono uppercase text-slate-500">Overall p99</div>
-                        <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                        <div className="text-[10px] font-mono uppercase text-slate-400">Overall p99</div>
+                        <div className="text-lg font-extrabold text-slate-100 mt-0.5">
                           {p99Actual} ms
                         </div>
-                        <div className="text-[10px] font-mono text-slate-600">
+                        <div className="text-[10px] font-mono text-slate-400">
                           SLO ≤ {p99Target} ms
                         </div>
                       </div>
 
                       <div
-                        className={`p-3 rounded-xl border-2 ${
-                          budgetMet ? 'bg-emerald-50/70 border-emerald-400' : 'bg-rose-50 border-rose-400'
+                        className={`p-3 rounded-xl border ${
+                          budgetMet ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-rose-950/40 border-rose-500/50'
                         }`}
                       >
-                        <div className="text-[10px] font-mono uppercase text-slate-500">Monthly Cost</div>
-                        <div className="text-lg font-extrabold text-slate-900 mt-0.5">
+                        <div className="text-[10px] font-mono uppercase text-slate-400">Monthly Cost</div>
+                        <div className="text-lg font-extrabold text-slate-100 mt-0.5">
                           ${totalCost.toLocaleString()}
                         </div>
-                        <div className="text-[10px] font-mono text-slate-600">
+                        <div className="text-[10px] font-mono text-slate-400">
                           Budget ≤ ${budget.toLocaleString()}
                           {report.hintsUsed > 0 ? ` · -${report.hintsUsed}★ hint` : ''}
                         </div>
@@ -498,42 +536,42 @@ export function SiegeReportModal({
                         <div
                           key={w.wave}
                           data-stage-card={w.stage ?? w.wave}
-                          className={`p-3 rounded-xl border-2 space-y-2 ${
-                            w.passed ? 'bg-[#FAF8F4] border-slate-300' : 'bg-rose-50 border-rose-300'
+                          className={`p-3 rounded-xl border space-y-2 ${
+                            w.passed ? 'bg-[#1A212D] border-[#283140]' : 'bg-rose-950/40 border-rose-500/50'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-slate-900 truncate">{w.name}</span>
+                            <span className="font-bold text-slate-100 truncate">{w.name}</span>
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
                                 w.passed
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-rose-200 text-rose-800'
+                                  ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
+                                  : 'bg-rose-950 text-rose-300 border border-rose-500/40'
                               }`}
                             >
                               {w.passed ? 'PASS' : 'FAIL'}
                             </span>
                           </div>
                           <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
-                            <div className="bg-white/80 border border-slate-200 rounded-lg px-2 py-1">
-                              <span className="text-slate-500 block">LOAD</span>
-                              <span className="font-bold text-slate-900">{(w.testRps || 0).toLocaleString()}/s</span>
+                            <div className="bg-[#10141B] border border-[#283140] rounded-lg px-2 py-1">
+                              <span className="text-slate-400 block">LOAD</span>
+                              <span className="font-bold text-slate-100">{(w.testRps || 0).toLocaleString()}/s</span>
                             </div>
-                            <div className="bg-white/80 border border-slate-200 rounded-lg px-2 py-1">
-                              <span className="text-slate-500 block">AVAIL</span>
-                              <span className="font-bold text-slate-900">{w.availabilityPct}%</span>
+                            <div className="bg-[#10141B] border border-[#283140] rounded-lg px-2 py-1">
+                              <span className="text-slate-400 block">AVAIL</span>
+                              <span className="font-bold text-slate-100">{w.availabilityPct}%</span>
                             </div>
-                            <div className="bg-white/80 border border-slate-200 rounded-lg px-2 py-1">
-                              <span className="text-slate-500 block">P99</span>
-                              <span className="font-bold text-slate-900">{w.p99Ms}ms</span>
+                            <div className="bg-[#10141B] border border-[#283140] rounded-lg px-2 py-1">
+                              <span className="text-slate-400 block">P99</span>
+                              <span className="font-bold text-slate-100">{w.p99Ms}ms</span>
                             </div>
                           </div>
-                          <div className="flex items-center justify-between text-[10px] text-slate-600">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
                             <span>
-                              Peak node: <strong className="text-slate-800">{w.hottestNode}</strong> ({Math.round(w.hottestPct || 0)}%)
+                              Peak node: <strong className="text-slate-200">{w.hottestNode}</strong> ({Math.round(w.hottestPct || 0)}%)
                             </span>
                             {(w.queueBacklogPeak > 0 || w.droppedWrites > 0) && (
-                              <span className="font-mono text-slate-700">
+                              <span className="font-mono text-[#C084FC]">
                                 Q {w.queueBacklogPeak}{w.droppedWrites > 0 ? ` · Drop ${w.droppedWrites}` : ''}
                               </span>
                             )}
@@ -545,36 +583,36 @@ export function SiegeReportModal({
                     {/* Architecture Trade-Offs */}
                     {tradeoffs && (
                       <div data-tradeoffs="true" className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
-                          <div className="text-[10px] font-mono uppercase font-bold text-amber-700">
+                        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1">
+                          <div className="text-[10px] font-mono uppercase font-bold text-amber-400">
                             Trade-Off · Cost
                           </div>
-                          <div className="text-xs font-extrabold text-slate-900">
+                          <div className="text-xs font-extrabold text-slate-100">
                             ${tradeoffs.cost.totalCost.toLocaleString()} ({tradeoffs.cost.budgetPct}% budget)
                           </div>
-                          <div className="text-[11px] text-slate-600">
+                          <div className="text-[11px] text-slate-400">
                             ${tradeoffs.cost.costPer1kRps}/1k peak RPS
                           </div>
                         </div>
-                        <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
-                          <div className="text-[10px] font-mono uppercase font-bold text-blue-700">
+                        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1">
+                          <div className="text-[10px] font-mono uppercase font-bold text-[#60A5FA]">
                             Trade-Off · Consistency
                           </div>
-                          <div className="text-xs font-extrabold text-slate-900">
+                          <div className="text-xs font-extrabold text-slate-100">
                             {tradeoffs.consistency.label}
                           </div>
-                          <div className="text-[11px] text-slate-600 leading-snug">
+                          <div className="text-[11px] text-slate-400 leading-snug">
                             {tradeoffs.consistency.detail}
                           </div>
                         </div>
-                        <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
-                          <div className="text-[10px] font-mono uppercase font-bold text-indigo-700">
+                        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1">
+                          <div className="text-[10px] font-mono uppercase font-bold text-[#2DD4BF]">
                             Trade-Off · Complexity
                           </div>
-                          <div className="text-xs font-extrabold text-slate-900">
+                          <div className="text-xs font-extrabold text-slate-100">
                             {tradeoffs.complexity.level}
                           </div>
-                          <div className="text-[11px] text-slate-600 leading-snug">
+                          <div className="text-[11px] text-slate-400 leading-snug">
                             {tradeoffs.complexity.detail}
                           </div>
                         </div>
@@ -583,9 +621,9 @@ export function SiegeReportModal({
 
                     {/* Outcome Diagnostics */}
                     {Array.isArray(report.diagnostics) && report.diagnostics.length > 0 && (
-                      <div className="p-3 rounded-xl bg-[#ECEAE3] border border-slate-300 space-y-1">
+                      <div className="p-3 rounded-xl bg-[#10141B] border border-[#283140] space-y-1">
                         {report.diagnostics.map((line, i) => (
-                          <div key={i} className="font-mono text-[11px] text-slate-800">
+                          <div key={i} className="font-mono text-[11px] text-slate-200">
                             {line}
                           </div>
                         ))}
@@ -607,36 +645,36 @@ export function SiegeReportModal({
                   return (
                     <div
                       key={w.wave}
-                      className={`p-3 rounded-xl border-2 space-y-2.5 ${
+                      className={`p-3 rounded-xl border space-y-2.5 ${
                         w.passed
-                          ? 'bg-[#FAF8F4] border-slate-300'
-                          : 'bg-rose-50 border-rose-300'
+                          ? 'bg-[#1A212D] border-[#283140]'
+                          : 'bg-rose-950/40 border-rose-500/50'
                       }`}
                     >
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-bold text-slate-600">
+                        <span className="font-mono text-[10px] font-bold text-slate-400">
                           WAVE {w.wave}{w.name ? ` · ${w.name}` : ''}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
                             w.passed
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-rose-200 text-rose-800'
+                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/40'
+                              : 'bg-rose-950 text-rose-300 border border-rose-500/40'
                           }`}
                         >
                           {w.passed ? 'PASS' : 'FAIL'}
                         </span>
                       </div>
 
-                      <div className="text-[11px] font-mono text-indigo-700 font-bold">
+                      <div className="text-[11px] font-mono text-[#2DD4BF] font-bold">
                         {w.testRps.toLocaleString()} req/s · {w.latencyMs}ms
                       </div>
                       {(isIncident || (w.shedOrRejectedTotal || 0) > 0 || (w.duplicateCharges || 0) > 0) && (
-                        <div className="text-[10px] font-mono text-slate-600 flex flex-wrap gap-x-2 gap-y-0.5">
+                        <div className="text-[10px] font-mono text-slate-400 flex flex-wrap gap-x-2 gap-y-0.5">
                           <span>Goodput: {Math.round(w.endGoodput ?? 0).toLocaleString()}/s</span>
                           <span>Served: {Math.round((w.avgSuccessRate ?? 1) * 100)}%</span>
                           {(w.failedOrRejectedTotal || 0) > 0 && (
-                            <span className="text-amber-700 font-semibold">
+                            <span className="text-amber-300 font-semibold">
                               Failed/Rej: {Math.round(w.failedOrRejectedTotal).toLocaleString()}
                             </span>
                           )}
@@ -645,46 +683,46 @@ export function SiegeReportModal({
 
                       <div className="space-y-2 text-[10px] font-mono">
                         <div>
-                          <div className="flex justify-between text-slate-600">
+                          <div className="flex justify-between text-slate-400">
                             <span>Compute{isIncident && poolPct > 0 ? ` (Pool ${poolPct}%)` : ''}</span>
-                            <span className={srvPct > 105 ? 'text-rose-600 font-bold' : 'text-slate-800 font-bold'}>
+                            <span className={srvPct > 105 ? 'text-rose-400 font-bold' : 'text-slate-200 font-bold'}>
                               {srvMissing ? 'ERR' : `${srvPct}%`}
                             </span>
                           </div>
                           <LoadMeterBar pct={srvPct} />
                         </div>
                         <div>
-                          <div className="flex justify-between text-slate-600">
+                          <div className="flex justify-between text-slate-400">
                             <span>Storage</span>
-                            <span className={dbPct > 110 ? 'text-rose-600 font-bold' : 'text-slate-800 font-bold'}>
+                            <span className={dbPct > 110 ? 'text-rose-400 font-bold' : 'text-slate-200 font-bold'}>
                               {dbMissing ? 'ERR' : `${dbPct}%`}
                             </span>
                           </div>
                           <LoadMeterBar pct={dbPct} />
                         </div>
                         {(w.hasQueue || (w.bufferCapacity || 0) > 0 || (w.queueBacklogPeak || 0) > 0) && (
-                          <div className="pt-1.5 mt-1 border-t border-slate-200/80 space-y-1">
-                            <div className="flex justify-between text-slate-600">
+                          <div className="pt-1.5 mt-1 border-t border-[#283140] space-y-1">
+                            <div className="flex justify-between text-slate-400">
                               <span>Queue Peak</span>
-                              <span className={(w.droppedWrites || 0) > 0 ? 'text-rose-600 font-bold' : 'text-violet-700 font-bold'}>
+                              <span className={(w.droppedWrites || 0) > 0 ? 'text-rose-400 font-bold' : 'text-[#C084FC] font-bold'}>
                                 {(w.queueBacklogPeak || 0).toLocaleString()} / {(w.bufferCapacity || 0).toLocaleString()}
                               </span>
                             </div>
-                            <div className="flex justify-between text-slate-600">
+                            <div className="flex justify-between text-slate-400">
                               <span>Dropped</span>
-                              <span className={(w.droppedWrites || 0) > 0 ? 'text-rose-600 font-bold' : 'text-emerald-700 font-bold'}>
+                              <span className={(w.droppedWrites || 0) > 0 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
                                 {(w.droppedWrites || 0).toLocaleString()}
                               </span>
                             </div>
-                            <div className="flex justify-between text-slate-600">
+                            <div className="flex justify-between text-slate-400">
                               <span>Queue End</span>
                               <span
                                 className={`font-bold ${
                                   (w.droppedWrites || 0) > 0
-                                    ? 'text-rose-600'
+                                    ? 'text-rose-400'
                                     : (w.endBacklog || 0) === 0
-                                    ? 'text-emerald-700'
-                                    : 'text-amber-700'
+                                    ? 'text-emerald-400'
+                                    : 'text-amber-300'
                                 }`}
                               >
                                 {(w.droppedWrites || 0) > 0
@@ -711,14 +749,14 @@ export function SiegeReportModal({
                       key={idx}
                       className={`p-3 rounded-xl border flex items-start gap-2.5 ${
                         isError
-                          ? 'bg-rose-50 border-rose-200 text-rose-900'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                          ? 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                          : 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
                       }`}
                     >
                       {isError ? (
-                        <Wrench className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                        <Wrench className="w-4 h-4 text-rose-400 mt-0.5 shrink-0" />
                       ) : (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
                       )}
                       <span className="leading-relaxed font-medium">{cleanText}</span>
                     </div>
@@ -727,17 +765,17 @@ export function SiegeReportModal({
               </div>
 
               {isIncident && (
-                <div className="p-4 rounded-xl bg-[#FAF8F4] border-2 border-slate-800 space-y-3">
+                <div className="p-4 rounded-xl bg-[#1A212D] border border-[#39465A] space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-slate-900 font-black text-xs uppercase tracking-wide">
-                      <ShieldAlert className="w-4 h-4 text-rose-600" />
+                    <div className="flex items-center gap-2 text-slate-100 font-black text-xs uppercase tracking-wide">
+                      <ShieldAlert className="w-4 h-4 text-rose-400" />
                       <span>Incident Post-Mortem</span>
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                         isSuccess
-                          ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
-                          : 'bg-rose-100 border-rose-300 text-rose-800'
+                          ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
+                          : 'bg-rose-950/70 border-rose-500/50 text-rose-300'
                       }`}
                     >
                       {isSuccess ? 'Service Restored' : 'Incident Unresolved'}
@@ -746,29 +784,29 @@ export function SiegeReportModal({
 
                   {/* Prediction vs Actual Cause */}
                   {prediction && (
-                    <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                    <div className="p-3 rounded-lg bg-[#10141B] border border-[#283140] space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-slate-700 uppercase">
+                        <span className="text-[11px] font-bold text-slate-300 uppercase">
                           Prediction vs Actual Root Cause
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                             predictedCorrectly
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
+                              ? 'bg-emerald-950 text-emerald-300'
+                              : 'bg-amber-950 text-amber-300'
                           }`}
                         >
                           {predictedCorrectly ? 'Prediction Matched' : 'Different Root Cause'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-700">
-                        <strong className="text-slate-900">Your prediction: </strong>
+                      <p className="text-[11px] text-slate-300">
+                        <strong className="text-slate-100">Your prediction: </strong>
                         {hasPrediction
                           ? prediction.options?.[selectedPredictionIdx] || 'Selected option'
                           : 'None selected'}
                       </p>
-                      <p className="text-[11px] text-slate-800">
-                        <strong className="text-indigo-700">Actual cause: </strong>
+                      <p className="text-[11px] text-slate-200">
+                        <strong className="text-[#2DD4BF]">Actual cause: </strong>
                         {prediction.options?.[prediction.correctIndex]}
                         {prediction.explanation ? ` — ${prediction.explanation}` : ''}
                       </p>
@@ -776,21 +814,21 @@ export function SiegeReportModal({
                   )}
 
                   {/* Actions Taken */}
-                  <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-1.5">
+                  <div className="p-3 rounded-lg bg-[#10141B] border border-[#283140] space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-700 uppercase">
+                      <span className="text-[11px] font-bold text-slate-300 uppercase">
                         Actions Taken ({actionsTaken.length}/{mission?.maxActions ?? 4})
                       </span>
                       {(report.hintsUsed || 0) > 0 && (
-                        <span className="text-[10px] font-bold text-amber-700">
+                        <span className="text-[10px] font-bold text-amber-300">
                           Hints used: {report.hintsUsed} (-{report.hintsUsed * (mission?.hintCost ?? 1)} ★)
                         </span>
                       )}
                     </div>
                     {actionsTaken.length === 0 ? (
-                      <p className="text-[11px] text-slate-500">No configuration or topology actions recorded.</p>
+                      <p className="text-[11px] text-slate-400">No configuration or topology actions recorded.</p>
                     ) : (
-                      <ul className="list-disc list-inside text-[11px] text-slate-700 space-y-0.5">
+                      <ul className="list-disc list-inside text-[11px] text-slate-300 space-y-0.5">
                         {actionsTaken.map((act, idx) => (
                           <li key={idx}>{act.label || String(act)}</li>
                         ))}
@@ -799,38 +837,38 @@ export function SiegeReportModal({
                   </div>
 
                   {/* Trade-offs & Rejected Users */}
-                  <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-1.5">
-                    <span className="text-[11px] font-bold text-slate-700 uppercase block">
+                  <div className="p-3 rounded-lg bg-[#10141B] border border-[#283140] space-y-1.5">
+                    <span className="text-[11px] font-bold text-slate-300 uppercase block">
                       Outcome &amp; Trade-Offs
                     </span>
-                    <div className="flex flex-wrap gap-3 text-[11px] font-mono text-slate-700">
+                    <div className="flex flex-wrap gap-3 text-[11px] font-mono text-slate-300">
                       <span>
                         Wave 3 Recovery Goodput:{' '}
-                        <strong className="text-slate-900">
+                        <strong className="text-slate-100">
                           {Math.round(report.waveResults[report.waveResults.length - 1]?.endGoodput ?? 0).toLocaleString()}/s
                         </strong>
                       </span>
                       {(report.rejectedByBreakerTotal || 0) > 0 && (
-                        <span className="text-amber-700">
+                        <span className="text-amber-300">
                           Breaker Fast-Failed Requests:{' '}
                           <strong>{Math.round(report.rejectedByBreakerTotal).toLocaleString()}</strong>
                         </span>
                       )}
                       {(report.shedTotal || 0) > 0 && (
-                        <span className="text-amber-700">
+                        <span className="text-amber-300">
                           Load-Shed Requests:{' '}
                           <strong>{Math.round(report.shedTotal).toLocaleString()}</strong>
                         </span>
                       )}
                     </div>
                     {Array.isArray(report.tradeoffs) && report.tradeoffs.length > 0 ? (
-                      <ul className="list-disc list-inside text-[11px] text-slate-700 space-y-0.5 pt-1">
+                      <ul className="list-disc list-inside text-[11px] text-slate-300 space-y-0.5 pt-1">
                         {report.tradeoffs.map((t, idx) => (
                           <li key={idx}>{t}</li>
                         ))}
                       </ul>
                     ) : (
-                      <p className="text-[11px] text-slate-600">
+                      <p className="text-[11px] text-slate-400">
                         {isSuccess
                           ? 'Steady throughput restored after fault cleared with zero dropped requests.'
                           : 'System failed to recover from sustained retry amplification after the 3s fault ended.'}
@@ -841,10 +879,10 @@ export function SiegeReportModal({
               )}
 
               {isSuccess && quiz && (
-                <div className="p-4 rounded-xl bg-blue-50 border-2 border-blue-300 space-y-3">
+                <div className="p-4 rounded-xl bg-[#1A212D] border border-[#39465A] space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-blue-900 font-bold text-xs">
-                      <HelpCircle className="w-4 h-4 text-blue-600" />
+                    <div className="flex items-center gap-2 text-[#60A5FA] font-bold text-xs">
+                      <HelpCircle className="w-4 h-4 text-[#60A5FA]" />
                       <span>Quick Check to Unlock Next Level</span>
                     </div>
                     {quizPassed && (
@@ -854,7 +892,7 @@ export function SiegeReportModal({
                     )}
                   </div>
 
-                  <p className="text-slate-900 font-semibold leading-relaxed">{quiz.question}</p>
+                  <p className="text-slate-100 font-semibold leading-relaxed">{quiz.question}</p>
 
                   <div className="space-y-1.5">
                     {quiz.options.map((opt, idx) => {
@@ -868,12 +906,12 @@ export function SiegeReportModal({
                           className={`w-full text-left p-2.5 rounded-xl border-2 text-[11px] transition-all flex items-start gap-2.5 ${
                             isPicked
                               ? isCorrect
-                                ? 'bg-emerald-50 border-emerald-600 text-emerald-950 font-semibold'
-                                : 'bg-rose-50 border-rose-500 text-rose-900'
-                              : 'bg-[#FAF8F4] hover:bg-blue-50 border-slate-300 text-slate-800'
+                                ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-semibold'
+                                : 'bg-rose-950/60 border-rose-500 text-rose-200'
+                              : 'bg-[#10141B] hover:bg-[#222B39] border-[#283140] text-slate-200'
                           }`}
                         >
-                          <span className="font-mono font-bold text-blue-700">
+                          <span className="font-mono font-bold text-[#60A5FA]">
                             {String.fromCharCode(65 + idx)}.
                           </span>
                           <span className="leading-relaxed">{opt}</span>
@@ -886,8 +924,8 @@ export function SiegeReportModal({
                     <div
                       className={`p-3 rounded-lg text-[11px] leading-relaxed font-medium ${
                         quizPassed
-                          ? 'bg-emerald-100 border border-emerald-300 text-emerald-950'
-                          : 'bg-rose-100 border border-rose-300 text-rose-900'
+                          ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-200'
+                          : 'bg-rose-950/60 border border-rose-500/40 text-rose-200'
                       }`}
                     >
                       {quizPassed
@@ -901,36 +939,36 @@ export function SiegeReportModal({
           ) : (
             <div className="space-y-3">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
-                  <div className="flex items-center gap-1.5 text-slate-900 font-bold">
-                    <Server className="w-3.5 h-3.5 text-indigo-600" />
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1">
+                  <div className="flex items-center gap-1.5 text-slate-100 font-bold">
+                    <Server className="w-3.5 h-3.5 text-[#FB923C]" />
                     <span>Compute</span>
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
                     {maxServerLoad <= 85
                       ? `Peak ${maxServerLoad}% — smooth queue times.`
                       : `Peak ${maxServerLoad}% — saturated CPU causes exponential delays.`}
                   </p>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
-                  <div className="flex items-center gap-1.5 text-slate-900 font-bold">
-                    <Database className="w-3.5 h-3.5 text-blue-600" />
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1">
+                  <div className="flex items-center gap-1.5 text-slate-100 font-bold">
+                    <Database className="w-3.5 h-3.5 text-[#60A5FA]" />
                     <span>Storage</span>
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
                     {maxDbLoad <= 80
                       ? `Peak ${maxDbLoad}% — safe disk & lock margin.`
                       : `Peak ${maxDbLoad}% — offload reads with Redis or buffer writes with Kafka.`}
                   </p>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
-                  <div className="flex items-center gap-1.5 text-slate-900 font-bold">
-                    <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1">
+                  <div className="flex items-center gap-1.5 text-slate-100 font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
                     <span>Resilience</span>
                   </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
                     {report.waveResults.some(w => w.spof)
                       ? 'Single point of failure or wiring issue found.'
                       : 'Redundant copies kept traffic alive during faults.'}
@@ -939,18 +977,18 @@ export function SiegeReportModal({
               </div>
 
               {learnings && (
-                <div className="p-4 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
-                  <div className="text-xs font-bold text-indigo-700">{learnings.issueTitle}</div>
-                  <p className="text-[11px] text-slate-700 leading-relaxed">
-                    <strong className="text-slate-900">Core Issue: </strong>
+                <div className="p-4 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
+                  <div className="text-xs font-bold text-[#2DD4BF]">{learnings.issueTitle}</div>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    <strong className="text-slate-100">Core Issue: </strong>
                     {learnings.whatWasTheIssue}
                   </p>
-                  <p className="text-[11px] text-slate-700 leading-relaxed">
-                    <strong className="text-emerald-700">Real-World Fix: </strong>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    <strong className="text-emerald-400">Real-World Fix: </strong>
                     {learnings.realWorldFix}
                   </p>
                   {learnings.howToIdentify && (
-                    <ul className="list-disc list-inside text-[11px] text-slate-600 space-y-1 pt-1">
+                    <ul className="list-disc list-inside text-[11px] text-slate-400 space-y-1 pt-1">
                       {learnings.howToIdentify.map((item, i) => (
                         <li key={i}>{item}</li>
                       ))}
@@ -962,11 +1000,11 @@ export function SiegeReportModal({
           )}
         </div>
 
-        <div className="p-3.5 border-t border-slate-300 bg-[#ECEAE3] flex items-center justify-end gap-2.5">
+        <div className="p-3.5 border-t border-[#283140] bg-[#1A212D] flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onRetry}
-            className="tactile-btn h-9 px-3.5 rounded-xl bg-[#FAF8F4] text-xs font-bold text-slate-800 flex items-center gap-1.5"
+            className="tactile-btn h-9 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Edit Design</span>
@@ -980,7 +1018,7 @@ export function SiegeReportModal({
               className={`h-9 px-4 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
                 quizPassed
                   ? 'tactile-btn-blue'
-                  : 'bg-slate-200 text-slate-500 border border-slate-300 cursor-not-allowed'
+                  : 'bg-[#10141B] text-slate-500 border border-[#283140] cursor-not-allowed'
               }`}
             >
               {!quizPassed && <Lock className="w-3.5 h-3.5" />}

@@ -13,14 +13,14 @@ export function UnlockCelebrationModal({ weaponId, onClose }) {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50 select-none"
+      className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ boxShadow: `0 8px 0 ${meta.shadowColor}` }}
-        className="w-full max-w-md bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl overflow-hidden flex flex-col"
+        style={{ boxShadow: `0 6px 0 ${meta.shadowColor}, var(--shadow-panel)` }}
+        className="w-full max-w-md bg-[#141922] border-2 border-[#39465A] rounded-2xl overflow-hidden flex flex-col animate-unlock-rise"
       >
-        <div className="p-5 border-b border-slate-300 bg-[#ECEAE3] flex items-center gap-3">
+        <div className="p-5 border-b border-[#283140] bg-[#1A212D] flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl border flex items-center justify-center"
             style={{ backgroundColor: meta.iconBg, borderColor: meta.iconBorder }}
@@ -28,32 +28,32 @@ export function UnlockCelebrationModal({ weaponId, onClose }) {
             <ComponentIcon iconName={weapon.icon} color={meta.accent} className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-[10px] font-mono uppercase tracking-wider text-blue-700 font-bold flex items-center gap-1">
+            <div style={{ color: meta.accent }} className="text-[10px] font-mono uppercase tracking-wider font-bold flex items-center gap-1">
               <Sparkles className="w-3 h-3" /> New Component Unlocked
             </div>
-            <h2 className="text-sm font-bold text-slate-900 mt-0.5">
-              {meta.shortName} · <span className="text-slate-600 font-normal">{meta.techTag}</span>
+            <h2 className="text-sm font-bold text-slate-100 mt-0.5">
+              {meta.shortName} · <span className="text-slate-400 font-normal">{meta.techTag}</span>
             </h2>
           </div>
         </div>
 
         <div className="p-5 space-y-4 text-xs">
-          <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1.5">
-            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+          <div className="p-3.5 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1.5">
+            <div className="font-bold text-slate-100 flex items-center gap-1.5">
               <span>{meta.glyph}</span>
               <span>{weapon.eli5.title}</span>
             </div>
-            <p className="text-[11px] text-slate-700 leading-relaxed">{weapon.eli5.analogy}</p>
+            <p className="text-[11px] text-slate-300 leading-relaxed">{weapon.eli5.analogy}</p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 font-mono text-[11px]">
-            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-              <span className="text-[10px] text-amber-800 font-bold block">BASE COST</span>
-              <span className="text-slate-900 font-bold">${weapon.cost}</span>
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+              <span className="text-[10px] text-amber-400 font-bold block">BASE COST</span>
+              <span className="text-slate-100 font-bold">${weapon.cost}</span>
             </div>
-            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
-              <span className="text-[10px] text-sky-800 font-bold block">POWER DRAW</span>
-              <span className="text-slate-900 font-bold">{weapon.power} MW</span>
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+              <span className="text-[10px] text-[#2DD4BF] font-bold block">POWER DRAW</span>
+              <span className="text-slate-100 font-bold">{weapon.power} MW</span>
             </div>
           </div>
 

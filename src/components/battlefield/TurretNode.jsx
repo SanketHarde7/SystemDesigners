@@ -54,12 +54,12 @@ export function TurretNode({
 
   const loadPct = Math.round(loadRatio * 100);
   const statusDot = isUnconnected
-    ? 'bg-amber-500'
+    ? 'bg-amber-400'
     : isOverloaded
-    ? 'bg-rose-500 animate-pulse'
+    ? 'bg-rose-400 animate-pulse'
     : loadRatio > 0.78
-    ? 'bg-amber-500'
-    : 'bg-emerald-500';
+    ? 'bg-amber-400'
+    : 'bg-emerald-400';
 
   const statusText = isUnconnected
     ? 'Not Wired'
@@ -70,20 +70,20 @@ export function TurretNode({
     : `Healthy ${loadPct}%`;
 
   const statusTextClass = isUnconnected
-    ? 'text-amber-700'
+    ? 'text-amber-300'
     : isOverloaded
-    ? 'text-rose-600'
+    ? 'text-rose-300'
     : loadRatio > 0.78
-    ? 'text-amber-700'
-    : 'text-emerald-700';
+    ? 'text-amber-300'
+    : 'text-emerald-300';
 
   const barColor = isUnconnected
     ? 'bg-amber-400'
     : isOverloaded
     ? 'bg-rose-500'
     : loadRatio > 0.78
-    ? 'bg-amber-500'
-    : 'bg-emerald-500';
+    ? 'bg-amber-400'
+    : 'bg-emerald-400';
 
   const formatCompactCap = v =>
     v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${v}`;
@@ -100,25 +100,32 @@ export function TurretNode({
   const canAcceptWire = isWiring && !isWireSource;
 
   const cardShadow = isSelected
-    ? '0 5px 0 #60A5FA'
+    ? `0 4px 0 ${meta.shadowColor}, 0 8px 20px rgba(3, 6, 12, 0.52)`
     : isUnconnected
-    ? '0 4px 0 #FCD34D'
+    ? '0 3px 0 #78350F'
     : isOverloaded
-    ? '0 4px 0 #FB7185'
-    : `0 4px 0 ${meta.shadowColor}`;
+    ? '0 3px 0 #881337'
+    : `0 3px 0 ${meta.shadowColor}, 0 6px 14px rgba(3, 6, 12, 0.42)`;
+
+  const cardBackground = isOverloaded
+    ? 'linear-gradient(180deg, #28141A 0%, #1B0F14 100%)'
+    : isUnconnected
+    ? 'linear-gradient(180deg, #241D12 0%, #18140E 100%)'
+    : 'var(--surface-gradient-card)';
 
   const cardStyleClass = isSelected
-    ? 'bg-[#FAF8F4] border-2 border-blue-600 z-20'
+    ? 'border-2 z-20'
     : isUnconnected
-    ? 'bg-[#FFFBEB] border-2 border-dashed border-amber-500'
+    ? 'border-2 border-dashed border-amber-500/80'
     : isOverloaded
-    ? 'bg-[#FFF1F2] bg-hazard-stripes border-2 border-rose-500'
-    : 'bg-[#FAF8F4] border-2 border-slate-800 hover:border-blue-600';
+    ? 'bg-hazard-stripes border-2 border-rose-500/85'
+    : 'border-2 border-[#334054] hover:border-[#4A5B75]';
 
   return (
     <div
       data-node-id={node.id}
       data-group-id={node.groupId || node.id}
+      data-category={meta.category}
       data-tier-level={currentTier}
       onClick={(e) => {
         if (isSpacePanning) return;
@@ -143,18 +150,20 @@ export function TurretNode({
         top: `${node.y}px`,
         width: '192px',
         height: '116px',
+        background: cardBackground,
         boxShadow: cardShadow,
-        borderLeftColor: currentTier >= 2 && !isSelected && !isOverloaded && !isUnconnected ? meta.accent : undefined
+        borderColor: isSelected ? meta.accent : undefined,
+        borderLeftColor: !isOverloaded && !isUnconnected ? meta.accent : undefined
       }}
       // IMPORTANT: Never use transition-all on positionable nodes; animating left/top causes wire lag during drag!
       className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between transition-colors transition-shadow z-10 ${
         isSpacePanning
           ? 'cursor-grab'
           : canAcceptWire
-          ? 'cursor-pointer hover:ring-4 hover:ring-emerald-400/60'
+          ? 'cursor-pointer hover:ring-2 hover:ring-emerald-400'
           : 'cursor-grab active:cursor-grabbing'
       } ${cardStyleClass} ${
-        currentTier === 3 ? 'border-[2.5px] ring-1 ring-slate-900/20' : currentTier === 2 ? 'border-l-[5px]' : ''
+        currentTier === 3 ? 'border-l-[5px] border-[2px]' : 'border-l-[4px]'
       } ${isDead ? 'opacity-45 grayscale border-dashed border-rose-500' : ''}`}
     >
       {currentTier >= 2 && (
@@ -164,7 +173,7 @@ export function TurretNode({
             background:
               currentTier === 3
                 ? `linear-gradient(90deg, ${meta.iconBg}, transparent)`
-                : `linear-gradient(90deg, ${meta.iconBg}80, transparent)`
+                : `linear-gradient(90deg, ${meta.iconBg}, transparent 75%)`
           }}
           className="absolute inset-x-0 top-0 h-2 rounded-t-[10px] pointer-events-none"
         />
@@ -177,18 +186,18 @@ export function TurretNode({
           onClick={(e) => e.stopPropagation()}
           className={`absolute ${
             showQuickBarBelow ? '-bottom-12' : '-top-12'
-          } left-1/2 -translate-x-1/2 bg-[#FAF8F4] border-2 border-slate-800 shadow-[0_3px_0_#93C5FD] rounded-xl px-1.5 py-1 flex items-center gap-1 z-30 whitespace-nowrap`}
+          } left-1/2 -translate-x-1/2 bg-[#1A212D] border-2 border-[#39465A] shadow-[0_4px_12px_rgba(3,6,12,0.55)] rounded-xl px-1.5 py-1 flex items-center gap-1 z-30 whitespace-nowrap`}
         >
           <button
             type="button"
             disabled={currentTier <= 1}
             onClick={() => onDowngradeTier && onDowngradeTier(node.id)}
             title="Smaller Size (Refund)"
-            className="px-1.5 py-0.5 rounded-md bg-slate-200/80 hover:bg-slate-300 disabled:opacity-30 text-[10px] font-mono font-bold text-slate-800 flex items-center"
+            className="px-1.5 py-0.5 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-[10px] font-mono font-bold text-slate-100 flex items-center"
           >
             <ChevronDown className="w-3 h-3" />
           </button>
-          <span className="text-[10px] font-mono font-bold text-slate-900 px-0.5">
+          <span className="text-[10px] font-mono font-bold text-slate-100 px-0.5">
             T{currentTier}
           </span>
           <button
@@ -196,25 +205,26 @@ export function TurretNode({
             disabled={currentTier >= maxTier}
             onClick={() => onUpgradeTier && onUpgradeTier(node.id)}
             title="Upgrade Size Tier"
-            className="px-1.5 py-0.5 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-30 text-[10px] font-mono font-bold text-white flex items-center"
+            className="px-1.5 py-0.5 rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-30 text-[10px] font-mono font-bold text-white flex items-center"
           >
             <ChevronUp className="w-3 h-3" />
           </button>
 
-          <div className="w-[1px] h-3.5 bg-slate-300 mx-0.5" />
+          <div className="w-[1px] h-3.5 bg-[#39465A] mx-0.5" />
 
           <button
             type="button"
             disabled={groupCount <= 1}
             onClick={() => onUpdateCount && onUpdateCount(node.id, groupCount - 1)}
             title="Remove 1 sibling card"
-            className="p-1 rounded-md bg-slate-200/80 hover:bg-slate-300 disabled:opacity-30 text-slate-800"
+            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-slate-100"
           >
             <Minus className="w-2.5 h-2.5" />
           </button>
           <span
             data-group-count-badge="true"
-            className="text-[10px] font-mono font-bold text-indigo-700 px-0.5"
+            style={{ color: meta.accent }}
+            className="text-[10px] font-mono font-bold px-0.5"
             title={`${groupCount} of ${maxGroupSize} max cards in this group`}
           >
             {groupCount}/{maxGroupSize}
@@ -228,18 +238,18 @@ export function TurretNode({
                 ? 'Add another copy (separate card with cloned wires)'
                 : `Max ${maxGroupSize} cards per group — upgrade Tier to scale up`
             }
-            className="p-1 rounded-md bg-slate-200/80 hover:bg-slate-300 disabled:opacity-30 text-slate-800"
+            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-slate-100"
           >
             <Plus className="w-2.5 h-2.5" />
           </button>
 
-          <div className="w-[1px] h-3.5 bg-slate-300 mx-0.5" />
+          <div className="w-[1px] h-3.5 bg-[#39465A] mx-0.5" />
 
           <button
             type="button"
             onClick={onDoubleClick}
             title="Inspect & Configure"
-            className="p-1 rounded-md bg-blue-100 hover:bg-blue-200 text-blue-700"
+            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] text-sky-300"
           >
             <Sliders className="w-3 h-3" />
           </button>
@@ -248,7 +258,7 @@ export function TurretNode({
             type="button"
             onClick={() => onDeleteNode && onDeleteNode(node.id)}
             title="Remove (Del)"
-            className="p-1 rounded-md bg-rose-100 hover:bg-rose-600 text-rose-700 hover:text-white transition-colors"
+            className="p-1 rounded-md bg-rose-950/70 hover:bg-rose-600 text-rose-300 hover:text-white transition-colors"
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -266,11 +276,11 @@ export function TurretNode({
         onMouseDown={(e) => e.stopPropagation()}
         className={`absolute -left-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 flex items-center justify-center transition-transform ${
           canAcceptWire
-            ? 'bg-emerald-500 border-slate-900 scale-125 cursor-pointer shadow-md'
-            : 'bg-[#FAF8F4] border-slate-800 hover:border-blue-600 hover:scale-110'
+            ? 'bg-emerald-500 border-[#0D1117] scale-125 cursor-pointer'
+            : 'bg-[#1A212D] border-[#94A3B8] hover:border-white hover:scale-110'
         }`}
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-slate-800 pointer-events-none" />
+        <span className="w-1.5 h-1.5 rounded-full bg-slate-200 pointer-events-none" />
       </button>
 
       {/* Right Output Port — centered precisely on outer right border (node.x + 192, node.y + 58) */}
@@ -283,9 +293,9 @@ export function TurretNode({
           onStartWire(node.id, e);
         }}
         style={{ backgroundColor: meta.accent }}
-        className="absolute -right-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-slate-900 hover:scale-125 flex items-center justify-center cursor-crosshair transition-transform"
+        className="absolute -right-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-[#0D1117] hover:scale-125 flex items-center justify-center cursor-crosshair transition-transform"
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-[#FAF8F4] pointer-events-none" />
+        <span className="w-1.5 h-1.5 rounded-full bg-[#0D1117] pointer-events-none" />
       </button>
 
       {/* Top Row */}
@@ -294,9 +304,9 @@ export function TurretNode({
           <div
             className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
               currentTier === 3
-                ? `ring-2 ring-offset-1 ${!isUnconnected && loadRatio > 0 ? 'animate-tier-ultra' : ''}`
+                ? `ring-1 ${!isUnconnected && loadRatio > 0 ? 'animate-tier-ultra' : ''}`
                 : currentTier === 2
-                  ? `ring-1 ${!isUnconnected && loadRatio > 0 ? 'animate-tier-pro' : ''}`
+                  ? `${!isUnconnected && loadRatio > 0 ? 'animate-tier-pro' : ''}`
                   : ''
             }`}
             style={{
@@ -307,10 +317,10 @@ export function TurretNode({
             <ComponentIcon iconName={reg.icon} color={meta.accent} className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-slate-900 truncate leading-tight flex items-center gap-1">
+            <div className="text-xs font-bold text-slate-100 truncate leading-tight flex items-center gap-1">
               <span className="truncate">{meta.shortName}</span>
             </div>
-            <div className="text-[10px] text-slate-500 truncate mt-0.5">
+            <div className="text-[10px] text-slate-400 truncate mt-0.5">
               {meta.tierNames[currentTier - 1] || tierData.name}
             </div>
           </div>
@@ -324,7 +334,7 @@ export function TurretNode({
                 style={{
                   backgroundColor: currentTier === 3 ? meta.accent : meta.iconBg,
                   borderColor: currentTier === 3 ? meta.accent : meta.iconBorder,
-                  color: currentTier === 3 ? '#FFFFFF' : meta.accent
+                  color: currentTier === 3 ? '#0D1117' : meta.accent
                 }}
                 className="px-1 py-0.5 rounded border font-mono text-[8.5px] font-extrabold leading-none"
               >
@@ -334,7 +344,7 @@ export function TurretNode({
             {groupCount > 1 && (
               <span
                 data-instance-badge="true"
-                className="px-1 py-0.5 rounded border border-slate-300 bg-white font-mono text-[8.5px] font-bold text-slate-700 leading-none"
+                className="px-1 py-0.5 rounded border border-[#39465A] bg-[#10141B] font-mono text-[8.5px] font-bold text-slate-200 leading-none"
               >
                 #{groupIndex}
               </span>
@@ -344,17 +354,17 @@ export function TurretNode({
       </div>
 
       {node.type === 'DATABASE' || node.type === 'SHARD_DB' ? (
-        <div className="flex items-stretch justify-between gap-2 pt-1 border-t border-slate-200/80 flex-1 min-h-0">
+        <div className="flex items-stretch justify-between gap-2 pt-1 border-t border-[#283140] flex-1 min-h-0">
           <div className="flex flex-col justify-between min-w-0 flex-1 py-0.5">
-            <div className="text-[10px] font-mono text-slate-800 font-bold truncate">{totalRps}</div>
+            <div className="text-[10px] font-mono text-slate-200 font-bold truncate">{totalRps}</div>
             <div className="flex items-center gap-1">
               {node.consistencyMode === 'EVENTUAL' ? (
-                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 border border-sky-300 text-[9px] font-bold">
+                <span className="px-1.5 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-500/40 text-[9px] font-bold">
                   Eventual
                 </span>
               ) : (
-                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${stage?.badgeClass || 'bg-blue-50 text-blue-800 border-blue-200'}`}>
-                  {stage?.shortTitle || 'DB'}
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${meta.badgeClass}`}>
+                  {meta.categoryLabel}
                 </span>
               )}
             </div>
@@ -380,10 +390,10 @@ export function TurretNode({
               const fillH = isUnconnected ? 0 : Math.max(4, Math.round(rawFill * tankFillMax));
               const isOverflow = !isUnconnected && loadRatio > 1.0;
               const liquidColor = isOverflow
-                ? '#E11D48'
+                ? 'var(--status-danger)'
                 : loadRatio > 0.78
-                  ? '#F59E0B'
-                  : '#2563EB';
+                  ? 'var(--status-warn)'
+                  : meta.accent;
               return (
                 <svg
                   width="64"
@@ -400,8 +410,8 @@ export function TurretNode({
                     width="44"
                     height="42"
                     rx="6"
-                    fill="#E2E8F0"
-                    stroke={isOverflow ? '#BE123C' : '#334155'}
+                    fill="#10141B"
+                    stroke={isOverflow ? '#FB7185' : '#475569'}
                     strokeWidth="1.8"
                   />
                   {/* Liquid fill */}
@@ -417,18 +427,18 @@ export function TurretNode({
                     />
                   )}
                   {/* Top wave & rim */}
-                  <ellipse cx="32" cy="8" rx="22" ry="3.2" fill={isOverflow ? '#FB7185' : '#F8FAFC'} stroke={isOverflow ? '#BE123C' : '#334155'} strokeWidth="1.5" />
+                  <ellipse cx="32" cy="8" rx="22" ry="3.2" fill={isOverflow ? '#FB7185' : '#1E2633'} stroke={isOverflow ? '#FB7185' : '#475569'} strokeWidth="1.5" />
                   {/* Gauge markings */}
                   <line x1="13" y1="29" x2="21" y2="29" stroke="#64748B" strokeWidth="1" strokeDasharray="2 2" />
-                  <line x1="43" y1="16" x2="51" y2="16" stroke={isOverflow ? '#FFF1F2' : '#475569'} strokeWidth="1" />
+                  <line x1="43" y1="16" x2="51" y2="16" stroke={isOverflow ? '#FFF1F2' : '#94A3B8'} strokeWidth="1" />
                   {/* Overflow streams & droplets */}
                   {isOverflow && (
                     <>
-                      <path d="M 10 9 Q 4 12 4 24" fill="none" stroke="#E11D48" strokeWidth="3" strokeLinecap="round" />
-                      <path d="M 54 9 Q 60 12 60 26" fill="none" stroke="#E11D48" strokeWidth="3" strokeLinecap="round" />
-                      <circle cx="4" cy="31" r="2.4" fill="#E11D48" />
+                      <path d="M 10 9 Q 4 12 4 24" fill="none" stroke="#FB7185" strokeWidth="3" strokeLinecap="round" />
+                      <path d="M 54 9 Q 60 12 60 26" fill="none" stroke="#FB7185" strokeWidth="3" strokeLinecap="round" />
+                      <circle cx="4" cy="31" r="2.4" fill="#FB7185" />
                       <circle cx="5" cy="40" r="2.0" fill="#FB7185" />
-                      <circle cx="60" cy="33" r="2.4" fill="#E11D48" />
+                      <circle cx="60" cy="33" r="2.4" fill="#FB7185" />
                       <circle cx="59" cy="42" r="2.0" fill="#FB7185" />
                     </>
                   )}
@@ -441,7 +451,7 @@ export function TurretNode({
         <>
           {/* Middle Row */}
           <div className="flex items-center justify-between gap-1 text-[10px] font-mono">
-            <span className="text-slate-800 font-bold truncate">{totalRps}</span>
+            <span className="text-slate-200 font-bold truncate">{totalRps}</span>
             <div className="flex items-center gap-1">
               {(node.circuitBreaker || status?.circuitBreakerEnabled) && (
                 <span
@@ -449,21 +459,21 @@ export function TurretNode({
                   title={`Breaker Switch: ${status?.circuitBreakerState || 'CLOSED'}`}
                   className={`px-1 py-0.5 rounded border inline-flex items-center gap-1 text-[9px] font-bold ${
                     status?.circuitBreakerState === 'OPEN'
-                      ? 'bg-amber-100 border-amber-500 text-amber-900'
+                      ? 'bg-amber-950/60 border-amber-500 text-amber-300'
                       : status?.circuitBreakerState === 'HALF_OPEN'
-                        ? 'bg-yellow-100 border-yellow-500 text-yellow-900'
-                        : 'bg-emerald-100 border-emerald-400 text-emerald-800'
+                        ? 'bg-yellow-950/60 border-yellow-500 text-yellow-300'
+                        : 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300'
                   }`}
                 >
                   <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true">
                     <circle cx="2.5" cy="7.5" r="1.6" fill="currentColor" />
                     <circle cx="13.5" cy="7.5" r="1.6" fill="currentColor" />
                     {status?.circuitBreakerState === 'OPEN' ? (
-                      <line x1="2.5" y1="7.5" x2="11" y2="1.5" stroke="#D97706" strokeWidth="2" strokeLinecap="round" />
+                      <line x1="2.5" y1="7.5" x2="11" y2="1.5" stroke="#FBBF24" strokeWidth="2" strokeLinecap="round" />
                     ) : status?.circuitBreakerState === 'HALF_OPEN' ? (
-                      <line x1="2.5" y1="7.5" x2="12.5" y2="4" stroke="#B45309" strokeWidth="2" strokeLinecap="round" />
+                      <line x1="2.5" y1="7.5" x2="12.5" y2="4" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
                     ) : (
-                      <line x1="2.5" y1="7.5" x2="13.5" y2="7.5" stroke="#059669" strokeWidth="2" strokeLinecap="round" />
+                      <line x1="2.5" y1="7.5" x2="13.5" y2="7.5" stroke="#34D399" strokeWidth="2" strokeLinecap="round" />
                     )}
                   </svg>
                   <span>{status?.circuitBreakerState === 'OPEN' ? 'OPEN' : status?.circuitBreakerState === 'HALF_OPEN' ? 'PROBE' : 'SW'}</span>
@@ -472,27 +482,27 @@ export function TurretNode({
               {(status?.shedRps || 0) > 0 && (
                 <span
                   data-shed-active="true"
-                  className="px-1 py-0.5 rounded bg-rose-100 border border-rose-300 text-rose-800 text-[9px] font-bold"
+                  className="px-1 py-0.5 rounded bg-rose-950/70 border border-rose-500/60 text-rose-300 text-[9px] font-bold"
                   title="Shedding excess requests at entry"
                 >
                   ↩Shed
                 </span>
               )}
               {node.type === 'SERVER' && isStateful && (
-                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 text-[9px] font-bold">
+                <span className="px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/50 text-[9px] font-bold">
                   Sticky
                 </span>
               )}
-              {stage && !(node.circuitBreaker || status?.circuitBreakerEnabled) && !(status?.shedRps > 0) && (
-                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${stage.badgeClass}`}>
-                  {stage.shortTitle}
+              {!(node.circuitBreaker || status?.circuitBreakerEnabled) && !(status?.shedRps > 0) && (
+                <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${meta.badgeClass}`}>
+                  {meta.categoryLabel}
                 </span>
               )}
             </div>
           </div>
 
           {/* Bottom Row: Visual Pool Slots (Server) or Load Bar */}
-          <div className="pt-1 border-t border-slate-200/80">
+          <div className="pt-1 border-t border-[#283140]">
             <div className="flex items-center justify-between text-[10px] mb-1">
               <span className={`font-bold flex items-center gap-1.5 ${statusTextClass}`}>
                 {isUnconnected ? (
@@ -510,12 +520,12 @@ export function TurretNode({
               {node.type === 'MESSAGE_QUEUE' &&
                 status?.queueBacklog !== undefined &&
                 status?.bufferCapacity > 0 && (
-                  <span className="font-mono text-[9px] font-bold text-violet-700">
+                  <span style={{ color: meta.accent }} className="font-mono text-[9px] font-bold">
                     {formatCompactCap(status.queueBacklog)}/{formatCompactCap(status.bufferCapacity)}
                   </span>
                 )}
               {(node.type === 'SERVER' || node.type === 'LAMBDA') && status?.maxConnections > 0 && (
-                <span className="font-mono text-[9px] font-bold text-slate-600">
+                <span className="font-mono text-[9px] font-bold text-slate-400">
                   {status.inFlightConnections ?? 0}/{status.maxConnections}
                 </span>
               )}
@@ -537,12 +547,12 @@ export function TurretNode({
                     {Array.from({ length: 10 }).map((_, idx) => {
                       const active = idx < filledCount;
                       const slotColor = !active
-                        ? 'bg-slate-200 border-slate-300'
+                        ? 'bg-[#10141B] border-[#283140]'
                         : isFull
-                          ? 'bg-rose-600 border-rose-800 animate-pulse'
+                          ? 'bg-rose-500 border-rose-400 animate-pulse'
                           : poolRatio >= 0.75
-                            ? 'bg-amber-500 border-amber-700'
-                            : 'bg-emerald-500 border-emerald-700';
+                            ? 'bg-amber-400 border-amber-300'
+                            : 'bg-emerald-400 border-emerald-300';
                       return (
                         <span
                           key={idx}
@@ -554,7 +564,7 @@ export function TurretNode({
                 );
               })()
             ) : (
-              <div className="w-full h-1.5 bg-slate-200/90 rounded-full overflow-hidden">
+              <div className="w-full h-1.5 bg-[#10141B] border border-[#283140] rounded-full overflow-hidden">
                 <div
                   className={`h-full rounded-full ${barColor}`}
                   style={{ width: `${isUnconnected ? 100 : Math.min(100, loadPct)}%` }}
@@ -568,7 +578,7 @@ export function TurretNode({
       {/* Overload Badge */}
       {isOverloaded && !isDead && !isUnconnected && (
         <div
-          className="absolute -top-2 -right-2 bg-rose-500 border-2 border-[#FAF8F4] text-white rounded-full p-0.5 shadow-sm animate-bounce"
+          className="absolute -top-2 -right-2 bg-rose-600 border-2 border-[#0D1117] text-white rounded-full p-0.5 animate-bounce"
           title="Overloaded — Upgrade Size or Add Replicas"
         >
           <AlertCircle className="w-3.5 h-3.5" />

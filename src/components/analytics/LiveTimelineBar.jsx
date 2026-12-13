@@ -64,24 +64,24 @@ function MiniTimelineChart({
 
   const badgeClass =
     badgeTone === 'rose'
-      ? 'bg-rose-100 text-rose-700 border-rose-300'
+      ? 'bg-rose-950/70 text-rose-300 border-rose-500/50'
       : badgeTone === 'amber'
-        ? 'bg-amber-100 text-amber-800 border-amber-300'
+        ? 'bg-amber-950/70 text-amber-300 border-amber-500/50'
         : badgeTone === 'violet'
-          ? 'bg-violet-100 text-violet-800 border-violet-300'
-          : 'bg-slate-200 text-slate-700 border-slate-300';
+          ? 'cat-badge-messaging'
+          : 'bg-[#10141B] text-slate-300 border-[#283140]';
 
   return (
-    <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300 flex flex-col gap-1 min-w-0">
+    <div className="p-2 rounded-xl bg-[#1A212D] border border-[#283140] flex flex-col gap-1 min-w-0">
       <div className="flex items-center justify-between gap-1 text-[10px]">
-        <span className="font-bold text-slate-700 truncate">{title}</span>
+        <span className="font-bold text-slate-300 truncate">{title}</span>
         <div className="flex items-center gap-1 shrink-0 font-mono">
           {badgeText && (
             <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${badgeClass}`}>
               {badgeText}
             </span>
           )}
-          <span className="font-bold text-slate-900">
+          <span className="font-bold text-slate-100">
             {typeof latest === 'number' ? latest.toLocaleString() : latest}
             {unit}
           </span>
@@ -90,7 +90,7 @@ function MiniTimelineChart({
 
       <svg
         viewBox={`0 0 ${w} ${h}`}
-        className="w-full h-14 bg-[#EDF1F7] rounded-lg border border-slate-200 overflow-hidden"
+        className="w-full h-14 bg-[#10141B] rounded-lg border border-[#283140] overflow-hidden"
       >
         {thresholdY !== null && (
           <line
@@ -98,7 +98,7 @@ function MiniTimelineChart({
             y1={thresholdY}
             x2={w - padX}
             y2={thresholdY}
-            stroke="#E11D48"
+            stroke="#FB7185"
             strokeWidth="1.2"
             strokeDasharray="3 3"
           />
@@ -122,7 +122,7 @@ function MiniTimelineChart({
             cy={pts[pts.length - 1][1]}
             r="3"
             fill={color}
-            stroke="#FAF8F4"
+            stroke="#0D1117"
             strokeWidth="1.2"
           />
         )}
@@ -185,7 +185,7 @@ export function LiveTimelineBar({
   const spikeMult = liveSession.spikeMult || mission?.burstMult || 1.85;
 
   return (
-    <div className="bg-[#ECEAE3] border-t border-slate-300 px-3.5 py-1.5 flex flex-col gap-2 z-20 select-none shrink-0">
+    <div className="bg-[#141922] border-t border-[#283140] px-3.5 py-1.5 flex flex-col gap-2 z-20 select-none shrink-0">
       {/* Compact Live Simulation Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5">
@@ -195,8 +195,8 @@ export function LiveTimelineBar({
             aria-label={liveSession.isRunning ? 'Pause Live Simulation' : 'Run Live Simulation'}
             className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
               liveSession.isRunning
-                ? 'bg-amber-500 hover:bg-amber-600 border-amber-700 text-white'
-                : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-800 text-white'
+                ? 'bg-amber-600 hover:bg-amber-500 border-amber-500 text-white'
+                : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white'
             }`}
           >
             {liveSession.isRunning ? (
@@ -217,9 +217,9 @@ export function LiveTimelineBar({
             disabled={liveSession.isRunning}
             onClick={onStepOnce}
             title="Advance simulation by 1 second"
-            className="h-7 px-2.5 rounded-lg bg-[#FAF8F4] hover:bg-blue-50 disabled:opacity-45 border border-slate-300 text-slate-800 font-semibold text-[11px] flex items-center gap-1"
+            className="h-7 px-2.5 rounded-lg bg-[#1A212D] hover:bg-[#242D3B] disabled:opacity-45 border border-[#283140] text-slate-200 font-semibold text-[11px] flex items-center gap-1"
           >
-            <SkipForward className="w-3 h-3 text-blue-600" />
+            <SkipForward className="w-3 h-3 text-[#2DD4BF]" />
             <span>Step 1s</span>
           </button>
 
@@ -229,8 +229,8 @@ export function LiveTimelineBar({
             title="Toggle simulation speed (1x / 5x)"
             className={`h-7 px-2 rounded-lg border font-mono font-bold text-[11px] transition-colors ${
               liveSession.speed === 5
-                ? 'bg-indigo-600 border-indigo-800 text-white'
-                : 'bg-[#FAF8F4] hover:bg-indigo-50 border-slate-300 text-slate-800'
+                ? 'bg-[#242D3B] border-[#60A5FA] text-[#60A5FA]'
+                : 'bg-[#1A212D] hover:bg-[#242D3B] border-[#283140] text-slate-200'
             }`}
           >
             {liveSession.speed}x
@@ -242,8 +242,8 @@ export function LiveTimelineBar({
             title={`Inject ${spikeMult.toFixed(2)}x traffic spike`}
             className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
               spikeActive
-                ? 'bg-rose-600 border-rose-800 text-white animate-pulse'
-                : 'bg-rose-50 hover:bg-rose-100 border-rose-300 text-rose-700'
+                ? 'bg-rose-600 border-rose-500 text-white animate-pulse'
+                : 'bg-rose-950/60 hover:bg-rose-900/60 border-rose-500/40 text-rose-300'
             }`}
           >
             <Zap className="w-3 h-3 fill-current" />
@@ -261,8 +261,8 @@ export function LiveTimelineBar({
               title="Inject a temporary 3s database slowdown (350ms) to test timeouts and retries"
               className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
                 slowdownActive
-                  ? 'bg-amber-600 border-amber-800 text-white animate-pulse'
-                  : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
+                  ? 'bg-amber-600 border-amber-500 text-white animate-pulse'
+                  : 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/40 text-amber-300'
               }`}
             >
               <Turtle className="w-3 h-3" />
@@ -278,13 +278,13 @@ export function LiveTimelineBar({
             type="button"
             onClick={onResetLive}
             title="Reset timeline & queue depths"
-            className="h-7 px-2 rounded-lg bg-[#FAF8F4] hover:bg-slate-200 border border-slate-300 text-slate-700 text-[11px] font-semibold flex items-center gap-1"
+            className="h-7 px-2 rounded-lg bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-slate-300 text-[11px] font-semibold flex items-center gap-1"
           >
             <RotateCcw className="w-3 h-3" />
             <span className="hidden sm:inline">Reset</span>
           </button>
 
-          <span className="ml-1 px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-mono text-[10px] font-bold text-slate-700">
+          <span className="ml-1 px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-mono text-[10px] font-bold text-slate-300">
             t={Math.round(liveSession.simTimeSec)}s
           </span>
         </div>
@@ -292,24 +292,24 @@ export function LiveTimelineBar({
         {/* Live Telemetry Summary Pills + Expand Timeline Toggle */}
         <div className="flex items-center gap-2">
           <div className="hidden md:flex items-center gap-2 font-mono text-[10px]">
-            <span className="px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 text-blue-700 font-bold">
+            <span className="px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] text-[#2DD4BF] font-bold">
               {latest.rps.toLocaleString()} req/s
             </span>
             <span
-              className="px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 text-emerald-700 font-bold"
+              className="px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] text-emerald-400 font-bold"
               title="Useful completed requests/sec"
             >
               Good {(latest.goodput ?? latest.rps).toLocaleString()}/s
             </span>
             {(latest.attemptMultiplier || 1) > 1.05 && (
-              <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-800 font-bold">
+              <span className="px-2 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-amber-300 font-bold">
                 {(latest.attemptMultiplier || 1).toFixed(1)}× att
               </span>
             )}
             {(latest.connectionPoolLoad || 0) > 0.7 && (
               <span
-                className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
-                  latest.connectionPoolLoad > 1.0 ? 'text-rose-600' : 'text-amber-700'
+                className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
+                  latest.connectionPoolLoad > 1.0 ? 'text-rose-400' : 'text-amber-300'
                 }`}
                 title="Active server worker connections (in-flight = rps × latency)"
               >
@@ -317,23 +317,23 @@ export function LiveTimelineBar({
               </span>
             )}
             <span
-              className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
-                latest.latencyMs > 100 ? 'text-rose-600' : 'text-emerald-700'
+              className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
+                latest.latencyMs > 100 ? 'text-rose-400' : 'text-emerald-400'
               }`}
             >
               {latest.hasBrokenPath ? 'ERR' : `${latest.latencyMs}ms`}
             </span>
             <span
-              className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
-                errPct > 0 ? 'text-rose-600' : 'text-slate-700'
+              className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
+                errPct > 0 ? 'text-rose-400' : 'text-slate-300'
               }`}
             >
               Err {errPct}%
             </span>
             {maxBufferCap > 0 && (
               <span
-                className={`px-2 py-0.5 rounded bg-[#FAF8F4] border border-slate-300 font-bold ${
-                  latest.droppedWrites > 0 ? 'text-rose-600' : 'text-violet-700'
+                className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
+                  latest.droppedWrites > 0 ? 'text-rose-400' : 'text-[#C084FC]'
                 }`}
               >
                 Queue {(latest.queueBacklog || 0).toLocaleString()}/{maxBufferCap.toLocaleString()}
@@ -344,9 +344,9 @@ export function LiveTimelineBar({
           <button
             type="button"
             onClick={() => setExpanded(v => !v)}
-            className="h-7 px-2.5 rounded-lg bg-[#FAF8F4] hover:bg-blue-50 border border-slate-300 text-slate-700 text-[11px] font-bold flex items-center gap-1"
+            className="h-7 px-2.5 rounded-lg bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-slate-200 text-[11px] font-bold flex items-center gap-1"
           >
-            <Activity className="w-3 h-3 text-indigo-600" />
+            <Activity className="w-3 h-3 text-[#2DD4BF]" />
             <span>Timeline</span>
             {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
           </button>
@@ -360,7 +360,7 @@ export function LiveTimelineBar({
             title="RPS"
             unit="/s"
             values={rpsSeries.length > 0 ? rpsSeries : [mission?.targetRps || 0]}
-            color="#2563EB"
+            color="var(--cat-network)"
             badgeText={spikeActive ? `${spikeMult.toFixed(2)}x SPIKE` : 'Base'}
             badgeTone={spikeActive ? 'rose' : 'slate'}
           />
@@ -368,7 +368,7 @@ export function LiveTimelineBar({
             title="Latency"
             unit="ms"
             values={latSeries.length > 0 ? latSeries : [latest.latencyMs || 0]}
-            color={latest.latencyMs > 100 ? '#E11D48' : '#D97706'}
+            color={latest.latencyMs > 100 ? 'var(--status-danger)' : 'var(--status-warn)'}
             threshold={100}
             badgeText={latest.latencyMs > 100 ? 'High' : 'OK'}
             badgeTone={latest.latencyMs > 100 ? 'rose' : 'slate'}
@@ -377,7 +377,7 @@ export function LiveTimelineBar({
             title="Error Rate"
             unit="%"
             values={errSeries.length > 0 ? errSeries : [0]}
-            color="#E11D48"
+            color="var(--status-danger)"
             maxOverride={100}
             badgeText={latest.droppedWrites > 0 ? `-${latest.droppedWrites}/s dropped` : errPct > 0 ? 'Failing' : '0 drops'}
             badgeTone={errPct > 0 ? 'rose' : 'slate'}
@@ -386,7 +386,7 @@ export function LiveTimelineBar({
             title="Queue Backlog"
             unit=""
             values={qSeries.length > 0 ? qSeries : [0]}
-            color="#7C3AED"
+            color="var(--cat-messaging)"
             threshold={maxBufferCap > 0 ? maxBufferCap : null}
             maxOverride={maxBufferCap > 0 ? maxBufferCap : 100}
             fillArea

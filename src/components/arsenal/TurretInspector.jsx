@@ -103,9 +103,9 @@ export function TurretInspector({
   ].includes(selectedNode.type);
 
   return (
-    <aside className="w-[340px] bg-[#F5F4F0] border-l border-slate-300 flex flex-col h-full z-20 select-none shrink-0">
+    <aside className="w-[340px] bg-[#141922] border-l border-[#283140] flex flex-col h-full z-20 select-none shrink-0">
       {/* Header */}
-      <div className="p-3.5 border-b border-slate-300 flex items-start justify-between gap-2 bg-[#ECEAE3]">
+      <div className="p-3.5 border-b border-[#283140] flex items-start justify-between gap-2 bg-[#1A212D]">
         <div className="flex items-start gap-2.5 min-w-0">
           <div
             className="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5"
@@ -115,17 +115,15 @@ export function TurretInspector({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-bold text-slate-900 truncate">{meta.shortName}</h2>
-              {stage && (
-                <span className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold ${stage.badgeClass}`}>
-                  {stage.shortTitle}
-                </span>
-              )}
+              <h2 className="text-sm font-bold text-slate-100 truncate">{meta.shortName}</h2>
+              <span className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold ${meta.badgeClass}`}>
+                {meta.categoryLabel}
+              </span>
             </div>
-            <div className="text-[11px] text-slate-500 truncate mt-0.5">{meta.techTag}</div>
+            <div className="text-[11px] text-slate-400 truncate mt-0.5">{meta.techTag}</div>
             {reg.inProduction && (
-              <div className="text-[10px] text-slate-600 mt-0.5 leading-snug">
-                <strong className="text-slate-700">In production:</strong> {reg.inProduction}
+              <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">
+                <strong className="text-slate-200">In production:</strong> {reg.inProduction}
               </div>
             )}
           </div>
@@ -136,7 +134,7 @@ export function TurretInspector({
             <button
               type="button"
               onClick={onOpenAnalytics}
-              className="p-1.5 rounded-lg hover:bg-indigo-100 text-indigo-600"
+              className="p-1.5 rounded-lg hover:bg-[#242D3B] text-[#60A5FA]"
               title="View System Analytics"
             >
               <BarChart3 className="w-4 h-4" />
@@ -145,7 +143,7 @@ export function TurretInspector({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-900 transition-colors"
+            className="p-1.5 rounded-lg hover:bg-[#242D3B] text-slate-400 hover:text-slate-100 transition-colors"
             title="Close Inspector (Esc)"
           >
             <X className="w-4 h-4" />
@@ -154,15 +152,15 @@ export function TurretInspector({
       </div>
 
       {/* 3 Focused Tabs */}
-      <div className="px-3.5 pt-2.5 pb-2 border-b border-slate-300 bg-[#ECEAE3]">
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/90 text-[11px]">
+      <div className="px-3.5 pt-2.5 pb-2 border-b border-[#283140] bg-[#141922]">
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#10141B] border border-[#283140] text-[11px]">
           <button
             type="button"
             onClick={() => setActiveTab('scale')}
             className={`py-1.5 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-colors ${
               activeTab === 'scale'
-                ? 'bg-[#FAF8F4] text-blue-700 shadow-sm border border-slate-300'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#242D3B] text-slate-100 border border-[#39465A]'
+                : 'text-slate-400 hover:text-slate-100'
             }`}
           >
             <Gauge className="w-3.5 h-3.5" />
@@ -174,8 +172,8 @@ export function TurretInspector({
             onClick={() => setActiveTab('rules')}
             className={`py-1.5 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-colors ${
               activeTab === 'rules'
-                ? 'bg-[#FAF8F4] text-blue-700 shadow-sm border border-slate-300'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#242D3B] text-slate-100 border border-[#39465A]'
+                : 'text-slate-400 hover:text-slate-100'
             }`}
           >
             <Sliders className="w-3.5 h-3.5" />
@@ -187,8 +185,8 @@ export function TurretInspector({
             onClick={() => setActiveTab('learn')}
             className={`py-1.5 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-colors ${
               activeTab === 'learn'
-                ? 'bg-[#FAF8F4] text-blue-700 shadow-sm border border-slate-300'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#242D3B] text-slate-100 border border-[#39465A]'
+                : 'text-slate-400 hover:text-slate-100'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -203,8 +201,8 @@ export function TurretInspector({
           <>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900">Hardware Size (Scale Up)</span>
-                <span className="text-[10px] font-mono text-slate-500">
+                <span className="font-bold text-slate-100">Hardware Size (Scale Up)</span>
+                <span className="text-[10px] font-mono text-slate-400">
                   Tier {currentTier} / {maxTier}
                 </span>
               </div>
@@ -243,12 +241,13 @@ export function TurretInspector({
                         sfx.playTurretUpgrade();
                         if (onSetTier) onSetTier(selectedNode.id, tNum);
                       }}
+                      style={isCurrent ? { borderColor: meta.accent } : undefined}
                       className={`w-full p-2.5 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-2 ${
                         isCurrent
-                          ? 'bg-blue-50 border-blue-600 text-slate-900 shadow-[0_3px_0_#93C5FD]'
+                          ? 'bg-[#242D3B] text-slate-100'
                           : canSelectTier
-                          ? 'bg-[#FAF8F4] hover:bg-blue-50/40 border-slate-300 hover:border-slate-800 text-slate-800 shadow-[0_2px_0_#CBD5E1] cursor-pointer'
-                          : 'bg-slate-200/70 border-slate-300 text-slate-400 opacity-60 cursor-not-allowed'
+                          ? 'bg-[#1A212D] hover:bg-[#222B39] border-[#283140] hover:border-[#4B5C78] text-slate-200 cursor-pointer'
+                          : 'bg-[#10141B] border-[#283140] text-slate-500 opacity-50 cursor-not-allowed'
                       }`}
                     >
                       <div className="min-w-0 space-y-1">
@@ -258,10 +257,10 @@ export function TurretInspector({
                             {meta.tierNames[tNum - 1] || tData.name}
                           </span>
                         </div>
-                        <div className="text-[10px] font-mono text-slate-500 truncate">
+                        <div className="text-[10px] font-mono text-slate-400 truncate">
                           {tData.name}
                         </div>
-                        <div className="text-[10px] font-mono text-blue-700 font-bold">
+                        <div style={{ color: meta.accent }} className="text-[10px] font-mono font-bold">
                           {tData.writeRps
                             ? `Read ${cap.readRps.toLocaleString()} · Write ${cap.writeRps.toLocaleString()}`
                             : tData.rps && `${cap.rps.toLocaleString()} req/s`}
@@ -275,13 +274,16 @@ export function TurretInspector({
 
                       <div className="text-right font-mono text-[11px] shrink-0">
                         {isCurrent ? (
-                          <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-bold">
+                          <span
+                            style={{ backgroundColor: meta.accent, color: '#0D1117' }}
+                            className="px-2 py-0.5 rounded-md text-[10px] font-bold"
+                          >
                             Active
                           </span>
                         ) : diffCost < 0 ? (
-                          <span className="text-emerald-700 font-bold">+${Math.abs(diffCost)}</span>
+                          <span className="text-emerald-400 font-bold">+${Math.abs(diffCost)}</span>
                         ) : (
-                          <span className={canSelectTier ? 'text-amber-700 font-bold' : 'text-rose-600'}>
+                          <span className={canSelectTier ? 'text-amber-300 font-bold' : 'text-rose-400'}>
                             -${diffCost}
                           </span>
                         )}
@@ -292,25 +294,25 @@ export function TurretInspector({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-300 space-y-2.5">
+            <div className="pt-3 border-t border-[#283140] space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                  <Copy className="w-3.5 h-3.5 text-indigo-600" />
+                <span className="font-bold text-slate-100 flex items-center gap-1.5">
+                  <Copy className="w-3.5 h-3.5" style={{ color: meta.accent }} />
                   <span>Cluster Copies (Scale Out)</span>
                 </span>
                 <span
                   data-testid="inspector-cluster-count"
                   className={`px-2 py-0.5 rounded-md border font-mono text-xs font-bold ${
                     atMaxClusterSize
-                      ? 'bg-amber-100 border-amber-400 text-amber-900'
-                      : 'bg-indigo-100 border-indigo-300 text-indigo-800'
+                      ? 'bg-amber-950/60 border-amber-500/50 text-amber-300'
+                      : meta.badgeClass
                   }`}
                 >
                   {groupCount}/{maxGroupSize}
                 </span>
               </div>
 
-              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 flex items-center justify-between gap-2">
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] flex items-center justify-between gap-2">
                 <button
                   type="button"
                   data-testid="inspector-remove-copy"
@@ -319,17 +321,17 @@ export function TurretInspector({
                     sfx.playTurretUpgrade();
                     onUpdateCount(selectedNode.id, groupCount - 1);
                   }}
-                  className="tactile-btn h-9 px-3 rounded-lg bg-[#F5F4F0] disabled:opacity-35 text-slate-800 font-semibold flex items-center gap-1"
+                  className="tactile-btn h-9 px-3 rounded-lg disabled:opacity-35 font-semibold flex items-center gap-1"
                 >
                   <Minus className="w-3.5 h-3.5" />
                   <span className="font-mono text-[11px]">+${singleInstanceCost}</span>
                 </button>
 
                 <div className="text-center">
-                  <div className="text-sm font-mono font-bold text-slate-900">
+                  <div className="text-sm font-mono font-bold text-slate-100">
                     {groupCount} {groupCount === 1 ? 'Card' : 'Cards'}
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="text-[10px] text-slate-400">
                     {atMaxClusterSize
                       ? 'Cluster limit reached'
                       : groupCount >= 2
@@ -356,7 +358,7 @@ export function TurretInspector({
               {atMaxClusterSize && (
                 <div
                   data-testid="inspector-cluster-limit-note"
-                  className="p-2 rounded-lg bg-amber-50 border border-amber-300 text-[10px] font-medium text-amber-900"
+                  className="p-2 rounded-lg bg-amber-950/50 border border-amber-500/40 text-[10px] font-medium text-amber-300"
                 >
                   Limit {maxGroupSize}/{maxGroupSize} reached — upgrade Hardware Tier to scale up.
                 </div>
@@ -368,16 +370,16 @@ export function TurretInspector({
         {activeTab === 'rules' && (
           <div className="space-y-3">
             {selectedNode.type === 'SERVER' && (
-              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2.5">
-                <div className="font-bold text-slate-900">User Session Storage</div>
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
+                <div className="font-bold text-slate-100">User Session Storage</div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => isStateful && onToggleStateful(selectedNode.id)}
                     className={`p-2.5 rounded-xl border-2 text-left transition-all ${
                       !isStateful
-                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950 shadow-[0_2px_0_#6EE7B7]'
-                        : 'bg-[#F5F4F0] border-slate-300 text-slate-600'
+                        ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                        : 'bg-[#10141B] border-[#283140] text-slate-400'
                     }`}
                   >
                     <div className="font-bold text-[11px]">Stateless</div>
@@ -388,23 +390,23 @@ export function TurretInspector({
                     onClick={() => !isStateful && onToggleStateful(selectedNode.id)}
                     className={`p-2.5 rounded-xl border-2 text-left transition-all ${
                       isStateful
-                        ? 'bg-amber-50 border-amber-500 text-amber-950 shadow-[0_2px_0_#FCD34D]'
-                        : 'bg-[#F5F4F0] border-slate-300 text-slate-600'
+                        ? 'bg-amber-950/60 border-amber-500 text-amber-200'
+                        : 'bg-[#10141B] border-[#283140] text-slate-400'
                     }`}
                   >
                     <div className="font-bold text-[11px]">Stateful RAM</div>
                     <div className="text-[10px] opacity-80 mt-0.5">Needs Sticky LB</div>
                   </button>
                 </div>
-                <div className="flex items-start gap-1.5 text-[11px] text-slate-600 pt-1">
+                <div className="flex items-start gap-1.5 text-[11px] text-slate-400 pt-1">
                   {isStateful ? (
                     <>
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                       <span>Local sessions break multi-server scaling unless LB uses IP-Hash.</span>
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
                       <span>Recommended: store sessions externally so copies scale freely.</span>
                     </>
                   )}
@@ -413,11 +415,11 @@ export function TurretInspector({
             )}
 
             {(selectedNode.type === 'LOAD_BALANCER' || selectedNode.type === 'API_GATEWAY') && (
-              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2.5">
-                <div className="font-bold text-slate-900">Traffic Splitting Rule</div>
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
+                <div className="font-bold text-slate-100">Traffic Splitting Rule</div>
                 <div className="space-y-1.5">
                   {[
-                    { id: 'LEAST_CONN', label: 'Least Connections', hint: '+18% Compute Efficiency' },
+                    { id: 'LEAST_CONN', label: 'Least Connections', hint: 'Capacity-aware balancing' },
                     { id: 'ROUND_ROBIN', label: 'Round Robin', hint: 'Equal rotation' },
                     { id: 'IP_HASH', label: 'IP-Hash (Sticky)', hint: 'Pins user to 1 server' }
                   ].map(opt => {
@@ -429,8 +431,8 @@ export function TurretInspector({
                         onClick={() => setConfig('routingAlgo', opt.id)}
                         className={`w-full p-2.5 rounded-xl border-2 text-left flex items-center justify-between ${
                           active
-                            ? 'bg-emerald-50 border-emerald-600 text-emerald-950 shadow-[0_2px_0_#6EE7B7]'
-                            : 'bg-[#F5F4F0] border-slate-300 text-slate-700 hover:border-slate-600'
+                            ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                            : 'bg-[#10141B] border-[#283140] text-slate-300 hover:border-[#39465A]'
                         }`}
                       >
                         <span className="font-bold text-[11px]">{opt.label}</span>
@@ -444,8 +446,8 @@ export function TurretInspector({
 
             {(selectedNode.type === 'CACHE' || selectedNode.type === 'SEARCH_ENGINE') && (
               <div className="space-y-3">
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
-                  <div className="font-bold text-slate-900">Memory Cleanup (Eviction)</div>
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
+                  <div className="font-bold text-slate-100">Memory Cleanup (Eviction)</div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
                       { id: 'LRU', label: 'LRU' },
@@ -461,9 +463,9 @@ export function TurretInspector({
                           className={`py-2 px-1.5 rounded-lg text-[10px] font-mono font-bold border-2 ${
                             active
                               ? opt.id === 'NO_EVICTION'
-                                ? 'bg-rose-600 text-white border-rose-800'
-                                : 'bg-amber-500 text-white border-amber-700'
-                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300'
+                                ? 'bg-rose-600 text-white border-rose-500'
+                                : 'bg-amber-600 text-white border-amber-500'
+                              : 'bg-[#10141B] text-slate-300 border-[#283140]'
                           }`}
                         >
                           {opt.label}
@@ -471,14 +473,14 @@ export function TurretInspector({
                       );
                     })}
                   </div>
-                  <div className="text-[10px] text-slate-600 flex items-center gap-1.5">
-                    <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                  <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
                     <span>Avoid "No Evict" under heavy traffic — RAM fills up and crashes.</span>
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
-                  <div className="font-bold text-slate-900">Sync Strategy</div>
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
+                  <div className="font-bold text-slate-100">Sync Strategy</div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
                       { id: 'CACHE_ASIDE', label: 'Cache-Aside' },
@@ -493,8 +495,8 @@ export function TurretInspector({
                           onClick={() => setConfig('cacheStrategy', opt.id)}
                           className={`py-2 px-1 rounded-lg text-[10px] font-mono font-bold border-2 ${
                             active
-                              ? 'bg-blue-600 text-white border-blue-800'
-                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300'
+                              ? 'bg-blue-600 text-white border-blue-500'
+                              : 'bg-[#10141B] text-slate-300 border-[#283140]'
                           }`}
                         >
                           {opt.label}
@@ -502,8 +504,8 @@ export function TurretInspector({
                       );
                     })}
                   </div>
-                  <div className="text-[10px] text-slate-600 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                  <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
                     <span>Cache-Aside is safest for money/order flows.</span>
                   </div>
                 </div>
@@ -511,8 +513,8 @@ export function TurretInspector({
             )}
 
             {(selectedNode.type === 'DATABASE' || selectedNode.type === 'SHARD_DB') && (
-              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2.5">
-                <div className="font-bold text-slate-900">CAP Theorem Consistency</div>
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
+                <div className="font-bold text-slate-100">CAP Theorem Consistency</div>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'STRONG', label: 'Strong (ACID)', sub: 'Zero data mismatch' },
@@ -526,8 +528,8 @@ export function TurretInspector({
                         onClick={() => setConfig('consistencyMode', opt.id)}
                         className={`p-2.5 rounded-xl border-2 text-left ${
                           active
-                            ? 'bg-blue-50 border-blue-600 text-blue-950 shadow-[0_2px_0_#93C5FD]'
-                            : 'bg-[#F5F4F0] border-slate-300 text-slate-600'
+                            ? 'bg-sky-950/60 border-[#60A5FA] text-sky-200'
+                            : 'bg-[#10141B] border-[#283140] text-slate-400'
                         }`}
                       >
                         <div className="font-bold text-[11px]">{opt.label}</div>
@@ -536,16 +538,16 @@ export function TurretInspector({
                     );
                   })}
                 </div>
-                <div className="text-[10px] text-slate-600 flex items-start gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                <div className="text-[10px] text-slate-400 flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                   <span>Use Strong ACID for payments/orders; Eventual for feeds & chat.</span>
                 </div>
               </div>
             )}
 
             {selectedNode.type === 'MESSAGE_QUEUE' && (
-              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2.5">
-                <div className="font-bold text-slate-900">Delivery Guarantee</div>
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
+                <div className="font-bold text-slate-100">Delivery Guarantee</div>
                 <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: 'AT_LEAST_ONCE', label: 'At-Least-Once', sub: 'Safe for orders' },
@@ -559,8 +561,8 @@ export function TurretInspector({
                         onClick={() => setConfig('deliveryGuarantee', opt.id)}
                         className={`p-2.5 rounded-xl border-2 text-left ${
                           active
-                            ? 'bg-violet-50 border-violet-600 text-violet-950 shadow-[0_2px_0_#C4B5FD]'
-                            : 'bg-[#F5F4F0] border-slate-300 text-slate-600'
+                            ? 'bg-purple-950/60 border-[#C084FC] text-purple-200'
+                            : 'bg-[#10141B] border-[#283140] text-slate-400'
                         }`}
                       >
                         <div className="font-bold text-[11px]">{opt.label}</div>
@@ -573,14 +575,14 @@ export function TurretInspector({
             )}
 
             {isCallerNode && (
-              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-3">
-                <div className="font-bold text-slate-900">Timeouts &amp; Retries</div>
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-3">
+                <div className="font-bold text-slate-100">Timeouts &amp; Retries</div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold text-slate-600 flex items-center justify-between">
+                  <div className="text-[10px] font-semibold text-slate-300 flex items-center justify-between">
                     <span>Request Timeout</span>
                     {selectedCap.maxConnections > 0 && (
-                      <span className="font-mono text-[9px] text-slate-500">
+                      <span className="font-mono text-[9px] text-slate-400">
                         Pool: {selectedCap.maxConnections.toLocaleString()} conns
                       </span>
                     )}
@@ -595,8 +597,8 @@ export function TurretInspector({
                           onClick={() => setConfig('timeoutMs', ms)}
                           className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border ${
                             active
-                              ? 'bg-blue-600 text-white border-blue-800'
-                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300 hover:border-slate-500'
+                              ? 'bg-blue-600 text-white border-blue-500'
+                              : 'bg-[#10141B] text-slate-300 border-[#283140] hover:border-[#39465A]'
                           }`}
                         >
                           {ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}
@@ -605,14 +607,14 @@ export function TurretInspector({
                     })}
                   </div>
                   {selectedCap.maxConnections > 0 && (
-                    <div className="text-[9px] text-slate-500 leading-tight">
+                    <div className="text-[9px] text-slate-400 leading-tight">
                       In-flight sockets = rps × wait. Long timeouts stall worker pools during lag.
                     </div>
                   )}
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold text-slate-600">Max Retries</div>
+                  <div className="text-[10px] font-semibold text-slate-300">Max Retries</div>
                   <div className="grid grid-cols-4 gap-1">
                     {[0, 1, 2, 3].map(r => {
                       const active = (selectedNode.maxRetries ?? 0) === r;
@@ -624,9 +626,9 @@ export function TurretInspector({
                           className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border ${
                             active
                               ? r >= 3
-                                ? 'bg-amber-500 text-white border-amber-700'
-                                : 'bg-blue-600 text-white border-blue-800'
-                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300 hover:border-slate-500'
+                                ? 'bg-amber-600 text-white border-amber-500'
+                                : 'bg-blue-600 text-white border-blue-500'
+                              : 'bg-[#10141B] text-slate-300 border-[#283140] hover:border-[#39465A]'
                           }`}
                         >
                           {r}×
@@ -637,7 +639,7 @@ export function TurretInspector({
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold text-slate-600">Backoff Strategy</div>
+                  <div className="text-[10px] font-semibold text-slate-300">Backoff Strategy</div>
                   <div className="grid grid-cols-3 gap-1">
                     {[
                       { id: 'NONE', label: 'Fixed' },
@@ -652,8 +654,8 @@ export function TurretInspector({
                           onClick={() => setConfig('backoffMode', b.id)}
                           className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold border ${
                             active
-                              ? 'bg-indigo-600 text-white border-indigo-800'
-                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300'
+                              ? 'bg-[#242D3B] text-[#60A5FA] border-[#60A5FA]'
+                              : 'bg-[#10141B] text-slate-300 border-[#283140]'
                           }`}
                         >
                           {b.label}
@@ -664,7 +666,7 @@ export function TurretInspector({
                 </div>
 
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-semibold text-slate-600">Retry Budget Cap</div>
+                  <div className="text-[10px] font-semibold text-slate-300">Retry Budget Cap</div>
                   <div className="grid grid-cols-3 gap-1">
                     {[
                       { val: 0, label: 'Unlimited' },
@@ -679,8 +681,8 @@ export function TurretInspector({
                           onClick={() => setConfig('retryBudgetPct', rb.val)}
                           className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold border ${
                             active
-                              ? 'bg-emerald-600 text-white border-emerald-800'
-                              : 'bg-[#F5F4F0] text-slate-700 border-slate-300'
+                              ? 'bg-emerald-600 text-white border-emerald-500'
+                              : 'bg-[#10141B] text-slate-300 border-[#283140]'
                           }`}
                         >
                           {rb.label}
@@ -696,8 +698,8 @@ export function TurretInspector({
                     onClick={() => setConfig('circuitBreaker', !selectedNode.circuitBreaker)}
                     className={`p-2 rounded-xl border-2 text-left text-[10px] ${
                       selectedNode.circuitBreaker
-                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
-                        : 'bg-[#F5F4F0] border-slate-300 text-slate-700'
+                        ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                        : 'bg-[#10141B] border-[#283140] text-slate-300'
                     }`}
                   >
                     <div className="font-bold">Circuit Breaker</div>
@@ -711,8 +713,8 @@ export function TurretInspector({
                     onClick={() => setConfig('loadShedding', !selectedNode.loadShedding)}
                     className={`p-2 rounded-xl border-2 text-left text-[10px] ${
                       selectedNode.loadShedding
-                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
-                        : 'bg-[#F5F4F0] border-slate-300 text-slate-700'
+                        ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                        : 'bg-[#10141B] border-[#283140] text-slate-300'
                     }`}
                   >
                     <div className="font-bold">Load Shedding</div>
@@ -725,10 +727,10 @@ export function TurretInspector({
             )}
 
             {supportsIdempotency && (
-              <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 flex items-center justify-between gap-2">
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] flex items-center justify-between gap-2">
                 <div>
-                  <div className="font-bold text-slate-900 text-[11px]">Idempotency Key</div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="font-bold text-slate-100 text-[11px]">Idempotency Key</div>
+                  <div className="text-[10px] text-slate-400">
                     Deduplicates retried payments/writes
                   </div>
                 </div>
@@ -737,8 +739,8 @@ export function TurretInspector({
                   onClick={() => setConfig('idempotencyKey', !selectedNode.idempotencyKey)}
                   className={`px-2.5 py-1.5 rounded-lg border-2 font-mono text-[10px] font-bold shrink-0 ${
                     selectedNode.idempotencyKey
-                      ? 'bg-emerald-600 text-white border-emerald-800'
-                      : 'bg-slate-200 text-slate-700 border-slate-300'
+                      ? 'bg-emerald-600 text-white border-emerald-500'
+                      : 'bg-[#10141B] text-slate-400 border-[#283140]'
                   }`}
                 >
                   {selectedNode.idempotencyKey ? 'KEY ON' : 'KEY OFF'}
@@ -747,13 +749,13 @@ export function TurretInspector({
             )}
 
             {!hasConfigurableRules && (
-              <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-2">
-                <div className="flex items-center gap-2 text-slate-900 font-bold">
-                  <Zap className="w-4 h-4 text-sky-600" />
+              <div className="p-3.5 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
+                <div className="flex items-center gap-2 text-slate-100 font-bold">
+                  <Zap className="w-4 h-4 text-[#2DD4BF]" />
                   <span>Automatic Stage Behavior</span>
                 </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  {reg.role} Upgrade its Hardware Size in the <strong>Scale</strong> tab to raise
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  {reg.role} Upgrade its Hardware Size in the <strong className="text-slate-200">Scale</strong> tab to raise
                   its capacity or offload percentage.
                 </p>
               </div>
@@ -763,38 +765,38 @@ export function TurretInspector({
 
         {activeTab === 'learn' && (
           <div className="space-y-3">
-            <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1.5">
-              <div className="flex items-center gap-2 font-bold text-slate-900">
+            <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1.5">
+              <div className="flex items-center gap-2 font-bold text-slate-100">
                 <span className="text-base">{meta.glyph}</span>
                 <span>{reg.eli5.title}</span>
               </div>
-              <p className="text-[11px] text-slate-700 leading-relaxed">{reg.eli5.analogy}</p>
+              <p className="text-[11px] text-slate-300 leading-relaxed">{reg.eli5.analogy}</p>
             </div>
 
-            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 space-y-1">
-              <div className="text-[10px] font-mono uppercase text-blue-700 font-bold">
+            <div className="p-3 rounded-xl bg-[#1A212D] border border-[#39465A] space-y-1">
+              <div style={{ color: meta.accent }} className="text-[10px] font-mono uppercase font-bold">
                 When to Add This
               </div>
-              <p className="text-[11px] text-slate-800 leading-relaxed">{reg.eli5.whyNeedIt}</p>
+              <p className="text-[11px] text-slate-200 leading-relaxed">{reg.eli5.whyNeedIt}</p>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300 space-y-1">
-              <div className="text-[10px] font-mono uppercase text-indigo-700 font-bold">
+            <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-1">
+              <div className="text-[10px] font-mono uppercase text-[#2DD4BF] font-bold">
                 Interview Pro Tip
               </div>
-              <p className="text-[11px] text-slate-700 leading-relaxed">
+              <p className="text-[11px] text-slate-300 leading-relaxed">
                 {reg.interview.interviewTip}
               </p>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                <div className="text-[10px] font-mono text-emerald-700 font-bold mb-1">PROS</div>
-                <div className="text-[11px] text-slate-700 leading-snug">{reg.interview.pros}</div>
+              <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/40">
+                <div className="text-[10px] font-mono text-emerald-400 font-bold mb-1">PROS</div>
+                <div className="text-[11px] text-slate-200 leading-snug">{reg.interview.pros}</div>
               </div>
-              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
-                <div className="text-[10px] font-mono text-amber-700 font-bold mb-1">TRADE-OFF</div>
-                <div className="text-[11px] text-slate-700 leading-snug">{reg.interview.cons}</div>
+              <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40">
+                <div className="text-[10px] font-mono text-amber-400 font-bold mb-1">TRADE-OFF</div>
+                <div className="text-[11px] text-slate-200 leading-snug">{reg.interview.cons}</div>
               </div>
             </div>
           </div>
@@ -802,11 +804,11 @@ export function TurretInspector({
       </div>
 
       {/* Footer Delete Button */}
-      <div className="p-3 border-t border-slate-300 bg-[#ECEAE3]">
+      <div className="p-3 border-t border-[#283140] bg-[#141922]">
         <button
           type="button"
           onClick={() => onDeleteNode(selectedNode.id)}
-          className="w-full h-9 rounded-lg bg-rose-100 hover:bg-rose-200 border border-rose-300 text-rose-800 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+          className="w-full h-9 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-rose-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span>Remove Component</span>

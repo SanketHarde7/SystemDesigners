@@ -1,0 +1,95 @@
+/* ==========================================================================
+   ArchArsenal Design Tokens — Dark Technical Studio Theme
+   One central CSS custom-property source driving cards, wires, charts,
+   legends, headers, drawers, and modals.
+   ========================================================================== */
+
+:root {
+  /* 1. Surfaces & Depth */
+  --bg-canvas: #0d1117;
+  --bg-canvas-dot: rgba(148, 163, 184, 0.16);
+  --bg-surface: #141922;
+  --bg-surface-elevated: #1b222d;
+  --bg-surface-subtle: #10141b;
+  --bg-surface-hover: #242d3b;
+  --surface-gradient-card: linear-gradient(180deg, #1f2735 0%, #171d27 100%);
+  --surface-gradient-panel: linear-gradient(180deg, #181f29 0%, #12171f 100%);
+  --overlay-backdrop: rgba(7, 10, 15, 0.76);
+
+  /* 2. Typography Ink (WCAG AA/AAA Contrast on #141922 & #1B222D) */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+
+  /* 3. Borders, Radii, Spacing, Solid Shadows (Zero Neon Glow / Zero Blur) */
+  --border-subtle: #283140;
+  --border-strong: #39465a;
+  --border-card: #334054;
+  --border-focus: #60a5fa;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+
+  --shadow-card: 0 3px 0 #080b10, 0 8px 18px rgba(3, 6, 12, 0.42);
+  --shadow-card-active: 0 4px 0 #080b10, 0 10px 22px rgba(3, 6, 12, 0.56);
+  --shadow-panel: 0 8px 24px rgba(3, 6, 12, 0.55);
+  --shadow-btn: 0 2px 0 #080b10;
+
+  /* 4. Meaningful Category Hues (Muted-Vibrant, Balanced Across Hues) */
+  --cat-network: #2dd4bf;
+  --cat-network-tint: rgba(45, 212, 191, 0.14);
+  --cat-network-border: rgba(45, 212, 191, 0.42);
+  --cat-network-depth: #115e59;
+
+  --cat-compute: #fb923c;
+  --cat-compute-tint: rgba(251, 146, 60, 0.14);
+  --cat-compute-border: rgba(251, 146, 60, 0.44);
+  --cat-compute-depth: #9a3412;
+
+  --cat-cache: #facc15;
+  --cat-cache-tint: rgba(250, 204, 21, 0.13);
+  --cat-cache-border: rgba(250, 204, 21, 0.42);
+  --cat-cache-depth: #854d0e;
+
+  --cat-messaging: #c084fc;
+  --cat-messaging-tint: rgba(192, 132, 252, 0.14);
+  --cat-messaging-border: rgba(192, 132, 252, 0.42);
+  --cat-messaging-depth: #6b21a8;
+
+  --cat-storage: #60a5fa;
+  --cat-storage-tint: rgba(96, 165, 250, 0.14);
+  --cat-storage-border: rgba(96, 165, 250, 0.44);
+  --cat-storage-depth: #1e40af;
+
+  /* 5. Operational Status & Game Progression Accents */
+  --status-ok: #34d399;
+  --status-ok-bg: rgba(16, 185, 129, 0.14);
+  --status-ok-border: rgba(52, 211, 153, 0.36);
+
+  --status-warn: #fbbf24;
+  --status-warn-bg: rgba(245, 158, 11, 0.14);
+  --status-warn-border: rgba(251, 191, 36, 0.38);
+
+  --status-danger: #fb7185;
+  --status-danger-bg: rgba(244, 63, 94, 0.15);
+  --status-danger-border: rgba(251, 113, 133, 0.42);
+
+  --status-info: #60a5fa;
+  --status-info-bg: rgba(59, 130, 246, 0.14);
+  --status-info-border: rgba(96, 165, 250, 0.38);
+
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-primary-border: #1e40af;
+  --accent-xp: #34d399;
+  --accent-star: #fbbf24;
+}

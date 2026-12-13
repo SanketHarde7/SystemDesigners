@@ -18,20 +18,20 @@ export function IaCExportModal({ nodes, onClose }) {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50 select-none"
+      className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#7DD3FC] flex flex-col max-h-[82vh] overflow-hidden"
+        className="w-full max-w-2xl bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] flex flex-col max-h-[82vh] overflow-hidden"
       >
-        <div className="p-4 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
+        <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-sky-100 border border-sky-300 flex items-center justify-center">
-              <Code2 className="w-4 h-4 text-sky-700" />
+            <div className="w-9 h-9 rounded-xl bg-[#10141B] border border-[#283140] flex items-center justify-center">
+              <Code2 className="w-4 h-4 text-[#2DD4BF]" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">Export Infrastructure Code</h2>
-              <div className="text-[11px] text-slate-600">
+              <h2 className="text-sm font-bold text-slate-100">Export Infrastructure Code</h2>
+              <div className="text-[11px] text-slate-400">
                 Generated directly from your current whiteboard diagram
               </div>
             </div>
@@ -39,21 +39,21 @@ export function IaCExportModal({ nodes, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-900"
+            className="p-1.5 rounded-lg hover:bg-[#242D3B] text-slate-400 hover:text-slate-100"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="px-4 py-2.5 bg-[#ECEAE3] border-b border-slate-300 flex items-center justify-between">
+        <div className="px-4 py-2.5 bg-[#1A212D] border-b border-[#283140] flex items-center justify-between">
           <div className="flex gap-1.5">
             <button
               type="button"
               onClick={() => setFormat('docker')}
               className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors border ${
                 format === 'docker'
-                  ? 'bg-blue-600 text-white border-blue-800'
-                  : 'bg-[#FAF8F4] text-slate-700 border-slate-300 hover:bg-blue-50'
+                  ? 'bg-[#242D3B] text-slate-100 border-[#60A5FA]'
+                  : 'bg-[#10141B] text-slate-300 border-[#283140] hover:border-[#39465A]'
               }`}
             >
               docker-compose.yml
@@ -63,8 +63,8 @@ export function IaCExportModal({ nodes, onClose }) {
               onClick={() => setFormat('terraform')}
               className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors border ${
                 format === 'terraform'
-                  ? 'bg-blue-600 text-white border-blue-800'
-                  : 'bg-[#FAF8F4] text-slate-700 border-slate-300 hover:bg-blue-50'
+                  ? 'bg-[#242D3B] text-slate-100 border-[#60A5FA]'
+                  : 'bg-[#10141B] text-slate-300 border-[#283140] hover:border-[#39465A]'
               }`}
             >
               main.tf (Terraform)
@@ -81,7 +81,7 @@ export function IaCExportModal({ nodes, onClose }) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 bg-slate-900 font-mono text-xs text-slate-100 leading-relaxed select-text">
+        <div className="flex-1 overflow-y-auto p-4 bg-[#0B0E14] font-mono text-xs text-slate-100 leading-relaxed select-text">
           <pre>{codeOutput}</pre>
         </div>
       </div>

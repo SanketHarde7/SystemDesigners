@@ -60,127 +60,127 @@ export function CustomMissionModal({ onCreateMission, onClose }) {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50 select-none"
+      className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 select-none"
     >
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="w-full max-w-lg bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#A5B4FC] overflow-hidden flex flex-col"
+        className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col"
       >
-        <div className="p-4 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
+        <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-100 border border-indigo-300 flex items-center justify-center">
-              <Sliders className="w-4 h-4 text-indigo-700" />
+            <div className="w-8 h-8 rounded-lg bg-[#10141B] border border-[#283140] flex items-center justify-center">
+              <Sliders className="w-4 h-4 text-[#FB923C]" />
             </div>
-            <h2 className="text-sm font-bold text-slate-900">New Custom Scenario</h2>
+            <h2 className="text-sm font-bold text-slate-100">New Custom Scenario</h2>
           </div>
-          <button type="button" onClick={onClose} className="p-1 text-slate-500 hover:text-slate-900">
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-100">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-4 space-y-3.5 text-xs">
           <div>
-            <label className="block text-slate-700 mb-1 font-semibold">Scenario Name</label>
+            <label className="block text-slate-300 mb-1 font-semibold">Scenario Name</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-blue-600"
+              className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-[#60A5FA]"
               required
             />
           </div>
 
           <div>
-            <label className="block text-slate-700 mb-1 font-semibold">Design Focus</label>
+            <label className="block text-slate-300 mb-1 font-semibold">Design Focus</label>
             <input
               type="text"
               value={concept}
               onChange={(e) => setConcept(e.target.value)}
-              className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-3 py-2 text-slate-900 focus:outline-none focus:border-blue-600"
+              className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-[#60A5FA]"
               required
             />
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label className="block text-slate-600 mb-1 font-semibold">Target RPS</label>
+              <label className="block text-slate-400 mb-1 font-semibold">Target RPS</label>
               <input
                 type="number"
                 value={targetRps}
                 onChange={(e) => setTargetRps(e.target.value)}
-                className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-3 py-2 text-slate-900 font-mono"
+                className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-3 py-2 text-slate-100 font-mono"
               />
             </div>
             <div>
-              <label className="block text-slate-600 mb-1 font-semibold">Budget ($)</label>
+              <label className="block text-slate-400 mb-1 font-semibold">Budget ($)</label>
               <input
                 type="number"
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
-                className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-3 py-2 text-slate-900 font-mono"
+                className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-3 py-2 text-slate-100 font-mono"
               />
             </div>
             <div>
-              <label className="block text-slate-600 mb-1 font-semibold">Power (MW)</label>
+              <label className="block text-slate-400 mb-1 font-semibold">Power (MW)</label>
               <input
                 type="number"
                 value={maxPower}
                 onChange={(e) => setMaxPower(e.target.value)}
-                className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-3 py-2 text-slate-900 font-mono"
+                className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-3 py-2 text-slate-100 font-mono"
               />
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-300 space-y-2.5">
-            <div className="font-semibold text-slate-700">Traffic Mix</div>
+          <div className="pt-2 border-t border-[#283140] space-y-2.5">
+            <div className="font-semibold text-slate-300">Traffic Mix</div>
             <TrafficMixBar trafficProfile={previewProfile} />
             <div className="grid grid-cols-4 gap-2">
               <div>
-                <label className="text-[10px] text-slate-600 block mb-1">Read</label>
+                <label className="text-[10px] text-slate-400 block mb-1">Read</label>
                 <input
                   type="number"
                   value={readPct}
                   onChange={(e) => setReadPct(Math.max(0, Number(e.target.value)))}
-                  className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono"
+                  className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-2.5 py-1.5 text-slate-100 font-mono"
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-600 block mb-1">Write</label>
+                <label className="text-[10px] text-slate-400 block mb-1">Write</label>
                 <input
                   type="number"
                   value={writePct}
                   onChange={(e) => setWritePct(Math.max(0, Number(e.target.value)))}
-                  className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono"
+                  className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-2.5 py-1.5 text-slate-100 font-mono"
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-600 block mb-1">Media</label>
+                <label className="text-[10px] text-slate-400 block mb-1">Media</label>
                 <input
                   type="number"
                   value={staticPct}
                   onChange={(e) => setStaticPct(Math.max(0, Number(e.target.value)))}
-                  className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono"
+                  className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-2.5 py-1.5 text-slate-100 font-mono"
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-600 block mb-1">Bots</label>
+                <label className="text-[10px] text-slate-400 block mb-1">Bots</label>
                 <input
                   type="number"
                   value={botPct}
                   onChange={(e) => setBotPct(Math.max(0, Number(e.target.value)))}
-                  className="w-full bg-[#FAF8F4] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono"
+                  className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-2.5 py-1.5 text-slate-100 font-mono"
                 />
               </div>
             </div>
           </div>
         </div>
 
-        <div className="p-3.5 border-t border-slate-300 bg-[#ECEAE3] flex justify-end gap-2">
+        <div className="p-3.5 border-t border-[#283140] bg-[#1A212D] flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="tactile-btn h-9 px-3.5 rounded-xl bg-[#FAF8F4] text-xs font-bold text-slate-700"
+            className="tactile-btn h-9 px-3.5 rounded-xl text-xs font-bold"
           >
             Cancel
           </button>

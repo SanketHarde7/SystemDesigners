@@ -134,6 +134,9 @@ export default function App() {
   const [incidentNotice, setIncidentNotice] = useState('');
   const [incidentReplayIdx, setIncidentReplayIdx] = useState(0);
   const [isReplayPlaying, setIsReplayPlaying] = useState(false);
+  const [lastChangeDelta, setLastChangeDelta] = useState(null);
+  const pendingActionLabelRef = useRef(null);
+  const prevSnapshotRef = useRef(null);
   const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [liveSession, setLiveSession] = useState(() => createLiveSession(mission, 42));
   const logSourceRef = useRef(null);
@@ -319,13 +322,30 @@ export default function App() {
     }
   }, [activeLogState]);
 
+  const completedMissionsCount = useMemo(
+    () => Object.values(bestStarsByMission).filter(s => s > 0).length,
+    [bestStarsByMission]
+  );
+  const userXp = starsTotal * 120 + completedMissionsCount * 80;
   const userRank = useMemo(() => {
-    if (starsTotal >= 22) return { level: 5, title: 'Principal Architect' };
-    if (starsTotal >= 15) return { level: 4, title: 'Staff Systems Engineer' };
-    if (starsTotal >= 9)  return { level: 3, title: 'Senior Cloud Engineer' };
-    if (starsTotal >= 3)  return { level: 2, title: 'Systems Engineer' };
-    return { level: 1, title: 'Associate Architect' };
-  }, [starsTotal]);
+    const levels = [
+      { level: 1, title: 'Associate Architect', minXp: 0, nextXp: 360 },
+      { level: 2, title: 'Systems Engineer', minXp: 360, nextXp: 1000 },
+      { level: 3, title: 'Senior Cloud Engineer', minXp: 1000, nextXp: 1800 },
+      { level: 4, title: 'Staff Systems Engineer', minXp: 1800, nextXp: 2800 },
+      { level: 5, title: 'Principal Architect', minXp: 2800, nextXp: 4000 }
+    ];
+    let current = levels[0];
+    for (const lvl of levels) {
+      if (userXp >= lvl.minXp) current = lvl;
+    }
+    const span = Math.max(1, current.nextXp - current.minXp);
+    const xpPct =
+      current.level === 5
+        ? 100
+        : Math.min(100, Math.round(((userXp - current.minXp) / span) * 100));
+    return { ...current, xp: userXp, xpPct };
+  }, [userXp]);
 
   useEffect(() => {
     if (!isIncidentMode || !isReplayPlaying || liveSession.isRunning || isSiegeRunning) return;
@@ -335,7 +355,48 @@ export default function App() {
     return () => clearInterval(timer);
   }, [isIncidentMode, isReplayPlaying, liveSession.isRunning, isSiegeRunning]);
 
+  useEffect(() => {
+    if (pendingActionLabelRef.current && prevSnapshotRef.current) {
+      const prev = prevSnapshotRef.current;
+      const label = pendingActionLabelRef.current;
+      pendingActionLabelRef.current = null;
+      const latDelta = (metrics.latencyMs || 0) - (prev.latencyMs || 0);
+      const dbDeltaPct = Math.round(((metrics.dbLoad || 0) - (prev.dbLoad || 0)) * 100);
+      const srvDeltaPct = Math.round(((metrics.serverLoad || 0) - (prev.serverLoad || 0)) * 100);
+      const errDeltaPct = Math.round(((metrics.errorRate || 0) - (prev.errorRate || 0)) * 100);
+
+      let summary = `Cost $${metrics.totalCost}`;
+      let improved = true;
+      if (Math.abs(errDeltaPct) >= 2) {
+        summary = `Err ${Math.round((prev.errorRate || 0) * 100)}% -> ${Math.round((metrics.errorRate || 0) * 100)}%`;
+        improved = errDeltaPct < 0;
+      } else if (Math.abs(latDelta) >= 3) {
+        summary = `Lat ${prev.latencyMs}ms -> ${metrics.latencyMs}ms`;
+        improved = latDelta < 0;
+      } else if (Math.abs(dbDeltaPct) >= 5) {
+        summary = `DB ${Math.round((prev.dbLoad || 0) * 100)}% -> ${Math.round((metrics.dbLoad || 0) * 100)}%`;
+        improved = dbDeltaPct < 0;
+      } else if (Math.abs(srvDeltaPct) >= 5) {
+        summary = `CPU ${Math.round((prev.serverLoad || 0) * 100)}% -> ${Math.round((metrics.serverLoad || 0) * 100)}%`;
+        improved = srvDeltaPct < 0;
+      }
+      setLastChangeDelta({ label, summary, improved, ts: Date.now() });
+    }
+    prevSnapshotRef.current = {
+      latencyMs: metrics.latencyMs,
+      dbLoad: metrics.dbLoad,
+      serverLoad: metrics.serverLoad,
+      errorRate: metrics.errorRate,
+      totalCost: metrics.totalCost
+    };
+  }, [metrics]);
+
+  const recordChangeLabel = (label) => {
+    pendingActionLabelRef.current = label;
+  };
+
   const tryRecordIncidentAction = (label) => {
+    recordChangeLabel(label);
     if (!isIncidentMode) return true;
     if (incidentActions.length >= maxIncidentActions) {
       setIncidentNotice(
@@ -647,6 +708,7 @@ export default function App() {
   // Auto-arranges nodes cleanly Left-to-Right across active stages on the open whiteboard
   const handleTidyLayout = () => {
     sfx.playTurretUpgrade();
+    recordChangeLabel('Tidied layout');
     const cleanIngress = { x: 16, y: 185 };
     setIngressPos(cleanIngress);
     const updatedPositions = computeTidyPositions(nodes, cleanIngress);
@@ -772,7 +834,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#EDF1F7] text-slate-900 overflow-hidden select-none">
+    <div className="flex flex-col h-screen w-screen bg-[#0D1117] text-slate-100 overflow-hidden select-none">
       <Header
         missions={missions}
         currentMission={currentMissionIdx}
@@ -844,6 +906,7 @@ export default function App() {
           }}
           fitTrigger={fitTrigger}
           viewportCenterRef={viewportCenterRef}
+          lastChangeDelta={lastChangeDelta}
           onOpenIncidentConsole={() => setIsIncidentConsoleOpen(true)}
           incidentActionsUsed={incidentActions.length}
           incidentMaxActions={maxIncidentActions}
@@ -940,20 +1003,20 @@ export default function App() {
       {isCalculatorOpen && (
         <div
           onClick={() => setIsCalculatorOpen(false)}
-          className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#F5F4F0] border-2 border-slate-800 rounded-2xl shadow-[0_8px_0_#93C5FD] overflow-hidden"
+            className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden"
           >
-            <div className="p-4 border-b border-slate-300 flex items-center justify-between bg-[#ECEAE3]">
+            <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center">
-                  <Calculator className="w-4 h-4 text-amber-600" />
+                <div className="w-8 h-8 rounded-lg bg-amber-950/60 border border-amber-500/40 flex items-center justify-center">
+                  <Calculator className="w-4 h-4 text-amber-400" />
                 </div>
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Traffic & Scale Estimator</h2>
-                  <div className="text-[11px] text-slate-600">
+                  <h2 className="text-sm font-bold text-slate-100">Traffic & Scale Estimator</h2>
+                  <div className="text-[11px] text-slate-400">
                     Translate daily users into live requests/sec
                   </div>
                 </div>
@@ -961,7 +1024,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setIsCalculatorOpen(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-900"
+                className="p-1.5 rounded-lg hover:bg-[#242D3B] text-slate-400 hover:text-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -969,8 +1032,8 @@ export default function App() {
 
             <div className="p-5 space-y-4 text-xs">
               <div className="grid grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300">
-                  <label className="text-[10px] text-slate-600 font-semibold block mb-1">
+                <div className="p-3 rounded-xl bg-[#10141B] border border-[#283140]">
+                  <label className="text-[10px] text-slate-400 font-semibold block mb-1">
                     Daily Users (M)
                   </label>
                   <input
@@ -978,11 +1041,11 @@ export default function App() {
                     min="1"
                     value={calcDauMillions}
                     onChange={(e) => setCalcDauMillions(Math.max(1, Number(e.target.value)))}
-                    className="w-full bg-[#F5F4F0] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono text-sm"
+                    className="w-full bg-[#1A212D] border border-[#39465A] rounded-lg px-2.5 py-1.5 text-slate-100 font-mono text-sm"
                   />
                 </div>
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300">
-                  <label className="text-[10px] text-slate-600 font-semibold block mb-1">
+                <div className="p-3 rounded-xl bg-[#10141B] border border-[#283140]">
+                  <label className="text-[10px] text-slate-400 font-semibold block mb-1">
                     Actions / Day
                   </label>
                   <input
@@ -990,11 +1053,11 @@ export default function App() {
                     min="1"
                     value={calcReqPerUser}
                     onChange={(e) => setCalcReqPerUser(Math.max(1, Number(e.target.value)))}
-                    className="w-full bg-[#F5F4F0] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono text-sm"
+                    className="w-full bg-[#1A212D] border border-[#39465A] rounded-lg px-2.5 py-1.5 text-slate-100 font-mono text-sm"
                   />
                 </div>
-                <div className="p-3 rounded-xl bg-[#FAF8F4] border border-slate-300">
-                  <label className="text-[10px] text-slate-600 font-semibold block mb-1">
+                <div className="p-3 rounded-xl bg-[#10141B] border border-[#283140]">
+                  <label className="text-[10px] text-slate-400 font-semibold block mb-1">
                     Payload (KB)
                   </label>
                   <input
@@ -1002,27 +1065,27 @@ export default function App() {
                     min="1"
                     value={calcPayloadKb}
                     onChange={(e) => setCalcPayloadKb(Math.max(1, Number(e.target.value)))}
-                    className="w-full bg-[#F5F4F0] border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono text-sm"
+                    className="w-full bg-[#1A212D] border border-[#39465A] rounded-lg px-2.5 py-1.5 text-slate-100 font-mono text-sm"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3 font-mono">
-                <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
-                  <span className="text-[10px] text-indigo-700 font-bold block">AVERAGE TRAFFIC</span>
-                  <span className="text-lg font-bold text-slate-900">{avgQps.toLocaleString()} req/s</span>
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#39465A]">
+                  <span className="text-[10px] text-[#2DD4BF] font-bold block">AVERAGE TRAFFIC</span>
+                  <span className="text-lg font-bold text-slate-100">{avgQps.toLocaleString()} req/s</span>
                 </div>
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-                  <span className="text-[10px] text-amber-700 font-bold block">PEAK SURGE (2.5×)</span>
-                  <span className="text-lg font-bold text-amber-800">{peakQps.toLocaleString()} req/s</span>
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#39465A]">
+                  <span className="text-[10px] text-[#FB923C] font-bold block">PEAK SURGE (2.5×)</span>
+                  <span className="text-lg font-bold text-amber-300">{peakQps.toLocaleString()} req/s</span>
                 </div>
-                <div className="p-3 rounded-xl bg-sky-50 border border-sky-200">
-                  <span className="text-[10px] text-sky-700 font-bold block">BANDWIDTH</span>
-                  <span className="text-base font-bold text-sky-900">{bandwidthMbps.toLocaleString()} Mbps</span>
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#39465A]">
+                  <span className="text-[10px] text-[#60A5FA] font-bold block">BANDWIDTH</span>
+                  <span className="text-base font-bold text-sky-300">{bandwidthMbps.toLocaleString()} Mbps</span>
                 </div>
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <span className="text-[10px] text-emerald-700 font-bold block">1-YEAR STORAGE</span>
-                  <span className="text-base font-bold text-emerald-900">{storageTbPerYear} TB / yr</span>
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#39465A]">
+                  <span className="text-[10px] text-emerald-400 font-bold block">1-YEAR STORAGE</span>
+                  <span className="text-base font-bold text-emerald-300">{storageTbPerYear} TB / yr</span>
                 </div>
               </div>
             </div>
@@ -1031,12 +1094,12 @@ export default function App() {
       )}
 
       {incidentNotice && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-rose-600 text-white border-2 border-slate-900 shadow-[0_4px_0_#0f172a] flex items-center gap-3 text-xs font-bold">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-rose-950 text-rose-100 border-2 border-rose-500 shadow-[var(--shadow-panel)] flex items-center gap-3 text-xs font-bold">
           <span>{incidentNotice}</span>
           <button
             type="button"
             onClick={() => setIncidentNotice('')}
-            className="p-0.5 rounded hover:bg-rose-700"
+            className="p-0.5 rounded hover:bg-rose-800"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -1048,6 +1111,7 @@ export default function App() {
         mission={mission}
         selectedPredictionIdx={selectedPredictionIdx}
         actionsTaken={incidentActions}
+        lastChangeDelta={lastChangeDelta}
         onNextMission={() => {
           setSiegeReport(null);
           setCurrentMissionIdx(prev => Math.min(missions.length - 1, prev + 1));

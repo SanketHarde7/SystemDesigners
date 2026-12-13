@@ -1,5 +1,6 @@
 import React from 'react';
 import { Activity, X } from 'lucide-react';
+import { getCategoryToken } from '../../constants/themeTokens';
 
 function MiniSparkline({ points = [], series = [], height = 62, unit = '', minMaxOverride = null }) {
   const width = 260;
@@ -36,7 +37,7 @@ function MiniSparkline({ points = [], series = [], height = 62, unit = '', minMa
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-[10px] font-mono text-slate-500">
+      <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
         <div className="flex items-center gap-2">
           {series.map(s => (
             <span key={s.key} className="inline-flex items-center gap-1">
@@ -49,10 +50,10 @@ function MiniSparkline({ points = [], series = [], height = 62, unit = '', minMa
       </div>
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-12 bg-[#EDF1F7] rounded-lg border border-slate-300"
+        className="w-full h-12 bg-[#10141B] rounded-lg border border-[#283140]"
       >
-        <line x1={padX} y1={padY + plotH} x2={width - padX} y2={padY + plotH} stroke="#CBD5E1" strokeWidth="1" />
-        <line x1={padX} y1={padY + plotH / 2} x2={width - padX} y2={padY + plotH / 2} stroke="#CBD5E1" strokeDasharray="3 3" strokeWidth="1" />
+        <line x1={padX} y1={padY + plotH} x2={width - padX} y2={padY + plotH} stroke="#283140" strokeWidth="1" />
+        <line x1={padX} y1={padY + plotH / 2} x2={width - padX} y2={padY + plotH / 2} stroke="#283140" strokeDasharray="3 3" strokeWidth="1" />
         {series.map(s => {
           const d = buildPath(s.key);
           if (!d) return null;
@@ -88,12 +89,12 @@ export function MetricsPanel({
   return (
     <div className="flex flex-col h-full gap-2.5 text-xs" data-metrics-panel="true">
       <div className="flex items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-1.5 font-bold text-slate-800">
-          <Activity className="w-3.5 h-3.5 text-blue-600" />
+        <div className="flex items-center gap-1.5 font-bold text-slate-100">
+          <Activity className="w-3.5 h-3.5 text-[#60A5FA]" />
           <span>Per-Node Metrics</span>
         </div>
         {!hideDisclaimer && (
-          <span className="text-[10px] font-mono text-slate-500">
+          <span className="text-[10px] font-mono text-slate-400">
             Teaching model (not a benchmark)
           </span>
         )}
@@ -106,8 +107,8 @@ export function MetricsPanel({
           onClick={() => onSelectNode && onSelectNode(null)}
           className={`px-2 py-1 rounded-md border text-[10px] font-mono font-bold whitespace-nowrap ${
             !selectedNodeId
-              ? 'bg-slate-900 text-white border-slate-900'
-              : 'bg-[#FAF8F4] text-slate-700 border-slate-300 hover:border-slate-500'
+              ? 'bg-[#242D3B] text-slate-100 border-[#60A5FA]'
+              : 'bg-[#1A212D] text-slate-300 border-[#283140] hover:border-[#39465A]'
           }`}
         >
           All Nodes
@@ -116,6 +117,7 @@ export function MetricsPanel({
           const nm = nodeMetricsMap[n.id];
           const label = nm?.service || n.id;
           const active = selectedNodeId === n.id;
+          const cat = getCategoryToken(n.type);
           const isZeroTraffic = (nm?.rpsIn || 0) <= 0;
           const isCompute = n.type === 'SERVER' || n.type === 'LAMBDA';
           const errBadge =
@@ -129,16 +131,18 @@ export function MetricsPanel({
               key={n.id}
               type="button"
               onClick={() => onSelectNode && onSelectNode(n.id)}
+              style={active ? { borderColor: cat.color } : undefined}
               className={`px-2 py-1 rounded-md border text-[10px] font-mono font-bold whitespace-nowrap flex items-center gap-1 ${
                 active
-                  ? 'bg-blue-600 text-white border-blue-800'
+                  ? 'bg-[#242D3B] text-slate-100'
                   : errBadge
-                    ? 'bg-rose-50 text-rose-800 border-rose-300'
+                    ? 'bg-rose-950/60 text-rose-300 border-rose-500/50'
                     : isZeroTraffic
-                      ? 'bg-amber-50 text-amber-800 border-amber-300'
-                      : 'bg-[#FAF8F4] text-slate-700 border-slate-300 hover:border-slate-500'
+                      ? 'bg-amber-950/60 text-amber-300 border-amber-500/50'
+                      : 'bg-[#1A212D] text-slate-300 border-[#283140] hover:border-[#39465A]'
               }`}
             >
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: cat.color }} />
               <span>{label}</span>
             </button>
           );
@@ -147,13 +151,19 @@ export function MetricsPanel({
 
       {selectedMetrics ? (
         <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
-          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#FAF8F4] border border-slate-300">
-            <span className="font-mono font-bold text-slate-900">{selectedMetrics.service}</span>
+          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#1A212D] border border-[#39465A]">
+            <span className="font-mono font-bold text-slate-100 flex items-center gap-1.5">
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: getCategoryToken(selectedMetrics.nodeType).color }}
+              />
+              <span>{selectedMetrics.service}</span>
+            </span>
             {onSelectNode && (
               <button
                 type="button"
                 onClick={() => onSelectNode(null)}
-                className="text-[10px] font-bold text-blue-700 hover:text-blue-900 inline-flex items-center gap-0.5"
+                className="text-[10px] font-bold text-[#60A5FA] hover:text-sky-200 inline-flex items-center gap-0.5"
               >
                 <X className="w-3 h-3" />
                 <span>Overview</span>
@@ -163,33 +173,33 @@ export function MetricsPanel({
 
           {/* 4 Numeric KPI Tiles (Strictly 0 when rpsIn === 0) */}
           <div className="grid grid-cols-2 gap-2 font-mono">
-            <div className="p-2.5 rounded-xl bg-[#FAF8F4] border border-slate-300">
-              <span className="text-[9px] text-slate-500 block">REQ IN / OUT</span>
-              <span className="text-sm font-bold text-slate-900">
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+              <span className="text-[9px] text-slate-400 block">REQ IN / OUT</span>
+              <span className="text-sm font-bold text-slate-100">
                 {selectedMetrics.rpsIn.toLocaleString()}/s · {selectedMetrics.rpsOut.toLocaleString()}/s
               </span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#FAF8F4] border border-slate-300">
-              <span className="text-[9px] text-slate-500 block">ERROR RATE</span>
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+              <span className="text-[9px] text-slate-400 block">ERROR RATE</span>
               <span
                 className={`text-sm font-bold ${
-                  selectedMetrics.errorRate > 0.05 ? 'text-rose-600' : 'text-emerald-700'
+                  selectedMetrics.errorRate > 0.05 ? 'text-rose-400' : 'text-emerald-400'
                 }`}
               >
                 {selectedMetrics.rpsIn === 0 ? '0%' : `${Math.round(selectedMetrics.errorRate * 100)}%`}
               </span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#FAF8F4] border border-slate-300">
-              <span className="text-[9px] text-slate-500 block">LATENCY (P50 / P95 / P99)</span>
-              <span className="text-[11px] font-bold text-slate-900">
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+              <span className="text-[9px] text-slate-400 block">LATENCY (P50 / P95 / P99)</span>
+              <span className="text-[11px] font-bold text-slate-100">
                 {selectedMetrics.p50Ms} / {selectedMetrics.p95Ms} / {selectedMetrics.p99Ms} ms
               </span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#FAF8F4] border border-slate-300">
-              <span className="text-[9px] text-slate-500 block">
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+              <span className="text-[9px] text-slate-400 block">
                 {selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE'
                   ? 'CPU / HIT RATE'
                   : selectedMetrics.nodeType === 'MESSAGE_QUEUE'
@@ -198,7 +208,7 @@ export function MetricsPanel({
                       ? 'CPU / CONN POOL'
                       : 'SATURATION'}
               </span>
-              <span className="text-[11px] font-bold text-slate-900">
+              <span className="text-[11px] font-bold text-slate-100">
                 {selectedMetrics.cpuPct}%
                 {selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE'
                   ? ` · ${Math.round((selectedMetrics.cacheHitRate || 0) * 100)}% hit`
@@ -213,22 +223,22 @@ export function MetricsPanel({
 
           {/* Per-Replica Load Skew Strip (if unbalanced) */}
           {selectedMetrics.instanceLoadsPct?.length > 1 && (
-            <div className="p-2.5 rounded-xl bg-[#FAF8F4] border border-amber-300 space-y-1.5">
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-amber-500/50 space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="font-bold text-amber-900">Instance CPU Skew</span>
-                <span className="font-bold text-rose-700">{selectedMetrics.replicaSkewPct}% delta</span>
+                <span className="font-bold text-amber-300">Instance CPU Skew</span>
+                <span className="font-bold text-rose-400">{selectedMetrics.replicaSkewPct}% delta</span>
               </div>
               <div className="space-y-1">
                 {selectedMetrics.instanceLoadsPct.map((pct, i) => (
                   <div key={i} className="flex items-center gap-2 text-[10px] font-mono">
-                    <span className="w-8 text-slate-500">#{i + 1}</span>
-                    <div className="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
+                    <span className="w-8 text-slate-400">#{i + 1}</span>
+                    <div className="flex-1 h-2 rounded-full bg-[#10141B] overflow-hidden">
                       <div
-                        className={`h-full ${pct > 100 ? 'bg-rose-500' : 'bg-emerald-500'}`}
+                        className={`h-full ${pct > 100 ? 'bg-rose-500' : 'bg-emerald-400'}`}
                         style={{ width: `${Math.min(100, Math.max(4, pct))}%` }}
                       />
                     </div>
-                    <span className="w-10 text-right font-bold text-slate-800">{pct}%</span>
+                    <span className="w-10 text-right font-bold text-slate-200">{pct}%</span>
                   </div>
                 ))}
               </div>
@@ -246,8 +256,8 @@ export function MetricsPanel({
                   (metrics?.timeoutRate || 0) > 0.05 ||
                   (metrics?.attemptMultiplier || 1) > 1.2 ||
                   selectedMetrics.poolPct > 95
-                    ? 'bg-rose-50 border-rose-300 text-rose-900'
-                    : 'bg-amber-50/70 border-amber-300 text-amber-900'
+                    ? 'bg-rose-950/60 border-rose-500/50 text-rose-200'
+                    : 'bg-amber-950/50 border-amber-500/40 text-amber-200'
                 }`}
               >
                 <span>Timeout {metrics?.timeoutMs ?? 2000}ms</span>
@@ -260,7 +270,7 @@ export function MetricsPanel({
           {selectedMetrics.rpsIn === 0 && (
             <div
               data-zero-traffic-metrics="true"
-              className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-300 font-mono text-[10px] text-amber-900 flex items-center justify-between gap-2"
+              className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 font-mono text-[10px] text-amber-200 flex items-center justify-between gap-2"
             >
               <span>Requests in: 0/s</span>
               <span>
@@ -272,39 +282,39 @@ export function MetricsPanel({
           )}
 
           <div className="space-y-2">
-            <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
+            <div className="p-2 rounded-xl bg-[#1A212D] border border-[#283140]">
               <MiniSparkline
                 height={48}
                 points={selectedSeries}
                 series={[
-                  { key: 'rpsIn', label: 'In', color: '#2563EB' },
-                  { key: 'rpsOut', label: 'Out', color: '#059669' }
+                  { key: 'rpsIn', label: 'In', color: getCategoryToken(selectedMetrics.nodeType).color },
+                  { key: 'rpsOut', label: 'Out', color: 'var(--status-ok)' }
                 ]}
                 unit="/s"
               />
             </div>
 
-            <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
+            <div className="p-2 rounded-xl bg-[#1A212D] border border-[#283140]">
               <MiniSparkline
                 height={48}
                 points={selectedSeries}
                 series={[
-                  { key: 'p50Ms', label: 'p50', color: '#0284C7' },
-                  { key: 'p95Ms', label: 'p95', color: '#D97706' },
-                  { key: 'p99Ms', label: 'p99', color: '#E11D48' }
+                  { key: 'p50Ms', label: 'p50', color: 'var(--cat-network)' },
+                  { key: 'p95Ms', label: 'p95', color: 'var(--status-warn)' },
+                  { key: 'p99Ms', label: 'p99', color: 'var(--status-danger)' }
                 ]}
                 unit="ms"
               />
             </div>
 
-            <div className="p-2 rounded-xl bg-[#FAF8F4] border border-slate-300">
+            <div className="p-2 rounded-xl bg-[#1A212D] border border-[#283140]">
               <MiniSparkline
                 height={48}
                 points={selectedSeries}
                 series={[
-                  { key: 'cpuPct', label: 'CPU %', color: '#4F46E5' },
+                  { key: 'cpuPct', label: 'CPU %', color: getCategoryToken(selectedMetrics.nodeType).color },
                   ...(selectedMetrics.nodeType === 'SERVER' || selectedMetrics.nodeType === 'LAMBDA'
-                    ? [{ key: 'poolPct', label: 'Pool %', color: '#DC2626' }]
+                    ? [{ key: 'poolPct', label: 'Pool %', color: 'var(--status-danger)' }]
                     : [])
                 ]}
                 unit="%"
@@ -316,6 +326,7 @@ export function MetricsPanel({
       ) : (
         <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
           {orderedNodes.map(nm => {
+            const cat = getCategoryToken(nm.nodeType);
             const errPct = Math.round((nm.errorRate || 0) * 100);
             const isZeroTraffic = (nm.rpsIn || 0) <= 0;
             const isCompute = nm.nodeType === 'SERVER' || nm.nodeType === 'LAMBDA';
@@ -330,39 +341,41 @@ export function MetricsPanel({
                 type="button"
                 data-metric-node={nm.nodeId}
                 onClick={() => onSelectNode && onSelectNode(nm.nodeId)}
-                className={`w-full text-left p-2.5 rounded-xl border transition-colors font-mono ${
+                style={!hasAlert && !isZeroTraffic ? { borderLeftColor: cat.color } : undefined}
+                className={`w-full text-left p-2.5 rounded-xl border border-l-[3px] transition-colors font-mono ${
                   hasAlert
-                    ? 'bg-rose-50/70 border-rose-300 hover:border-rose-500'
+                    ? 'bg-rose-950/40 border-rose-500/50 hover:border-rose-400'
                     : isZeroTraffic
-                      ? 'bg-amber-50/40 border-amber-300 hover:border-amber-500'
-                      : 'bg-[#FAF8F4] border-slate-300 hover:border-blue-500'
+                      ? 'bg-amber-950/35 border-amber-500/40 hover:border-amber-400'
+                      : 'bg-[#1A212D] border-[#283140] hover:border-[#39465A]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-bold text-slate-900 text-[11px] truncate">{nm.service}</span>
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                    <span className="font-bold text-slate-100 text-[11px] truncate">{nm.service}</span>
                     {isZeroTraffic && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[9px] font-bold shrink-0">
+                      <span className="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-500/50 text-amber-300 text-[9px] font-bold shrink-0">
                         0 req/s
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-600 shrink-0">
+                  <span className="text-[10px] text-slate-400 shrink-0">
                     {nm.rpsIn.toLocaleString()} in · {nm.rpsOut.toLocaleString()} out
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 mt-1 text-[10px]">
-                  <span className={errPct > 5 ? 'text-rose-700 font-bold' : 'text-slate-600'}>
+                  <span className={errPct > 5 ? 'text-rose-400 font-bold' : 'text-slate-400'}>
                     Err {errPct}%
                   </span>
-                  <span className="text-slate-600">p99 {nm.p99Ms}ms</span>
+                  <span className="text-slate-400">p99 {nm.p99Ms}ms</span>
                   <span
                     className={
                       nm.cpuPct > 100 || nm.poolPct > 95
-                        ? 'text-rose-700 font-bold'
+                        ? 'text-rose-400 font-bold'
                         : isZeroTraffic
-                          ? 'text-amber-800 font-semibold'
-                          : 'text-slate-700'
+                          ? 'text-amber-300 font-semibold'
+                          : 'text-slate-300'
                     }
                   >
                     {nm.nodeType === 'CACHE' || nm.nodeType === 'SEARCH_ENGINE'
@@ -375,7 +388,7 @@ export function MetricsPanel({
                   </span>
                 </div>
                 {isCompute && !isZeroTraffic && (sysRetryMult > 1.1 || sysTimeoutPct > 2 || nm.poolPct > 70) && (
-                  <div className="mt-1 pt-1 border-t border-slate-200/80 flex items-center justify-between text-[9.5px] text-rose-800 font-bold">
+                  <div className="mt-1 pt-1 border-t border-[#283140] flex items-center justify-between text-[9.5px] text-rose-300 font-bold">
                     <span>Timeout {metrics?.timeoutMs ?? 2000}ms · 504 {sysTimeoutPct}%</span>
                     <span>Retry {sysRetryMult.toFixed(1)}x</span>
                   </div>
