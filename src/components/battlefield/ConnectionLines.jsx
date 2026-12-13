@@ -1,5 +1,23 @@
 import React from 'react';
 import { getCategoryToken, getComponentCategoryKey } from '../../constants/themeTokens';
+import { USER_NODE_ID } from '../../engine/graph';
+
+const PORT_VECTORS = {
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+  top: { x: 0, y: -1 },
+  bottom: { x: 0, y: 1 }
+};
+
+function getPortCoords(box, port = 'right', tipOffset = 0) {
+  const vec = PORT_VECTORS[port] || PORT_VECTORS.right;
+  const w = box.width ?? 192;
+  const h = box.height ?? 116;
+  if (port === 'left') return { x: box.x - tipOffset, y: box.y + h / 2 };
+  if (port === 'top') return { x: box.x + w / 2, y: box.y - tipOffset };
+  if (port === 'bottom') return { x: box.x + w / 2, y: box.y + h + tipOffset };
+  return { x: box.x + w + vec.x * tipOffset, y: box.y + h / 2 };
+}
 
 function formatCompactRps(val) {
   if (!val || val <= 0) return '0/s';
@@ -79,17 +97,19 @@ function buildBezierWire(
     return { d: fallback.d, midX: fallback.midX, midY: fallback.midY };
   }
 
-  // Smooth curve supporting any handle pair (right->right, left->left, left->right, backward wires)
+  // Smooth curve supporting any 4-sided handle pair (left, right, top, bottom)
   const horiz = Math.min(180, Math.max(68, dist * 0.35 + 40));
-  const fromDir = fromSide === 'left' ? -1 : 1;
-  const toDir = toSide === 'right' ? 1 : -1;
+  const fromVec = PORT_VECTORS[fromSide] || PORT_VECTORS.right;
+  const toVec = PORT_VECTORS[toSide] || PORT_VECTORS.left;
   const vertDiff = y2 - y1;
-  const sameVerticalLoop = Math.abs(vertDiff) < 90 && (fromSide === toSide || dxRaw * fromDir < 20);
+  const isHorizPair = (fromSide === 'left' || fromSide === 'right') && (toSide === 'left' || toSide === 'right');
+  const sameVerticalLoop =
+    isHorizPair && Math.abs(vertDiff) < 90 && (fromSide === toSide || dxRaw * fromVec.x < 20);
   const arcOffset = sameVerticalLoop ? (vertDiff >= 0 ? -90 : 90) : 0;
-  const c1x = x1 + fromDir * horiz;
-  const c1y = y1 + arcOffset;
-  const c2x = x2 + toDir * horiz;
-  const c2y = y2 + arcOffset;
+  const c1x = x1 + fromVec.x * horiz;
+  const c1y = y1 + fromVec.y * horiz + arcOffset;
+  const c2x = x2 + toVec.x * horiz;
+  const c2y = y2 + toVec.y * horiz + arcOffset;
   const mid = sampleCubicPoint(x1, y1, c1x, c1y, c2x, c2y, x2, y2, 0.5);
   return {
     d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
@@ -116,19 +136,44 @@ export function ConnectionLines({
     nodeMap[n.id] = n;
   });
 
+  const NODE_WIDTH = 192;
+  const NODE_HEIGHT = 116;
+  const INGRESS_WIDTH = 136;
+  const INGRESS_HEIGHT = 112;
+  const PORT_CENTER_Y = 58;
+
+  const getEntityBox = id => {
+    if (id === USER_NODE_ID) {
+      return {
+        id: USER_NODE_ID,
+        type: 'USER',
+        isIngress: true,
+        x: ingressPos.x,
+        y: ingressPos.y,
+        width: INGRESS_WIDTH,
+        height: INGRESS_HEIGHT
+      };
+    }
+    const n = nodeMap[id];
+    return n ? { ...n, width: NODE_WIDTH, height: NODE_HEIGHT } : null;
+  };
+
+  const hasExplicitUserWires = connections.some(
+    c => c && (c.from === USER_NODE_ID || c.to === USER_NODE_ID)
+  );
   const nodesWithIncoming = new Set(connections.map(c => c.to));
-  let entryNodes = Array.isArray(metrics?.ingressRoots)
+  let entryNodes = hasExplicitUserWires
+    ? []
+    : Array.isArray(metrics?.ingressRoots)
     ? metrics.ingressRoots.map(id => nodeMap[id]).filter(Boolean)
     : nodes.filter(n => !nodesWithIncoming.has(n.id));
-  if (entryNodes.length === 0 && nodes.length > 0 && !metrics?.ingressRoots) {
+  if (!hasExplicitUserWires && entryNodes.length === 0 && nodes.length > 0 && !metrics?.ingressRoots) {
     entryNodes = [nodes[0]];
   }
 
   // Exact outer port coordinates for Users card (136x112) & TurretNode (192x116)
-  const ingressX = ingressPos.x + 136;
-  const ingressY = ingressPos.y + 56;
-  const NODE_WIDTH = 192;
-  const PORT_CENTER_Y = 58;
+  const ingressX = ingressPos.x + INGRESS_WIDTH;
+  const ingressY = ingressPos.y + INGRESS_HEIGHT / 2;
 
   const getLinkTelemetry = (source, target) => {
     const edgeData = metrics?.edgeTraffic?.[`${source.id}->${target.id}`];
@@ -136,6 +181,43 @@ export function ConnectionLines({
     const netRps = metrics?.netIncomingRps || 1200;
     const hitRate = metrics?.cacheHitRate || 0;
     const profile = trafficProfile || { read: 0.7, write: 0.3, static: 0, bot: 0 };
+
+    if (target.id === USER_NODE_ID) {
+      return {
+        label: '0/s idle',
+        color: '#E11D48',
+        markerId: 'arrow-rose',
+        rps: 0,
+        failedRps: 0,
+        retryRps: 0,
+        attemptMultiplier: 1,
+        shedRps: 0,
+        circuitBreakerBlocked: false
+      };
+    }
+
+    if (source.id === USER_NODE_ID) {
+      const hasBots = (profile?.bot || 0) > 0;
+      const targetCatKey = getComponentCategoryKey(target.type);
+      const strokeColor = hasBots ? 'var(--status-danger)' : getCategoryToken(targetCatKey).color;
+      const markerId = hasBots ? 'arrow-rose' : `arrow-${targetCatKey}`;
+      const entryIngress =
+        edgeData?.rps ?? metrics?.nodeStatus?.[target.id]?.userIngressRps ?? metrics?.netIncomingRps ?? 0;
+      return {
+        rps: entryIngress,
+        failedRps: metrics?.failedRps || 0,
+        retryRps: 0,
+        attemptMultiplier: 1,
+        shedRps: target.type === 'SERVER' || target.type === 'LAMBDA' ? metrics?.shedRps || 0 : 0,
+        rejectedByBreakerRps: edgeData?.rejectedByBreakerRps || 0,
+        circuitBreakerBlocked:
+          (target.type === 'SERVER' || target.type === 'LAMBDA') &&
+          metrics?.circuitBreakerState === 'OPEN',
+        label: `${formatCompactRps(Math.round(entryIngress))}`,
+        color: entryIngress <= 0 ? '#E11D48' : strokeColor,
+        markerId: entryIngress <= 0 ? 'arrow-rose' : markerId
+      };
+    }
 
     if (hasGraphMetrics && (!edgeData || edgeData.rps <= 0)) {
       if (edgeData?.circuitBreakerBlocked || metrics?.circuitBreakerState === 'OPEN') {
@@ -501,18 +583,16 @@ export function ConnectionLines({
           );
         })}
 
-        {/* 2. Component Data Pipelines (Zero-Reset CSS Flow + Exact Port Lock) */}
+        {/* 2. Component Data Pipelines (including explicit Users <-> card wires) */}
         {connections.map((conn, idx) => {
-          const source = nodeMap[conn.from];
-          const target = nodeMap[conn.to];
+          const source = getEntityBox(conn.from);
+          const target = getEntityBox(conn.to);
           if (!source || !target) return null;
 
           const fromPort = conn.fromPort || 'right';
-          const toPort = conn.toPort || (target.x + NODE_WIDTH < source.x ? 'right' : 'left');
-          const x1 = fromPort === 'left' ? source.x : source.x + NODE_WIDTH;
-          const y1 = source.y + PORT_CENTER_Y;
-          const x2 = toPort === 'right' ? target.x + NODE_WIDTH + 5 : target.x - 5;
-          const y2 = target.y + PORT_CENTER_Y;
+          const toPort = conn.toPort || (target.x + target.width < source.x ? 'right' : 'left');
+          const { x: x1, y: y1 } = getPortCoords(source, fromPort, 0);
+          const { x: x2, y: y2 } = getPortCoords(target, toPort, 5);
 
           const obstacleBoxes =
             allObstacleBoxes.length <= 24
@@ -608,28 +688,34 @@ export function ConnectionLines({
           );
         })}
 
-        {/* 3. Active Wire Dragging */}
-        {showWires && activeWire && nodeMap[activeWire.fromId] && (
-          <path
-            d={
-              buildBezierWire(
-                nodeMap[activeWire.fromId].x + (activeWire.fromPort === 'left' ? 0 : NODE_WIDTH),
-                nodeMap[activeWire.fromId].y + PORT_CENTER_Y,
-                activeWire.toX,
-                activeWire.toY,
-                [],
-                activeWire.fromPort || 'right',
-                activeWire.toX < nodeMap[activeWire.fromId].x ? 'right' : 'left'
-              ).d
-            }
-            fill="none"
-            stroke="var(--cat-network)"
-            strokeWidth="2.5"
-            strokeDasharray="6 6"
-            markerEnd="url(#arrow-network)"
-            className="animate-flow-fast"
-          />
-        )}
+        {/* 3. Active Wire Dragging (works identically from Users and every component card) */}
+        {showWires && activeWire && getEntityBox(activeWire.fromId) && (() => {
+          const fromBox = getEntityBox(activeWire.fromId);
+          const fromPort = activeWire.fromPort || 'right';
+          const startPt = getPortCoords(fromBox, fromPort, 0);
+          const hoverSide = activeWire.toX < fromBox.x ? 'right' : 'left';
+          return (
+            <path
+              d={
+                buildBezierWire(
+                  startPt.x,
+                  startPt.y,
+                  activeWire.toX,
+                  activeWire.toY,
+                  [],
+                  fromPort,
+                  hoverSide
+                ).d
+              }
+              fill="none"
+              stroke="var(--cat-network)"
+              strokeWidth="2.5"
+              strokeDasharray="6 6"
+              markerEnd="url(#arrow-network)"
+              className="animate-flow-fast"
+            />
+          );
+        })()}
       </g>
     </svg>
   );

@@ -13,6 +13,7 @@ import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta, STAGE_MAP } from '../../constants/architectureSymbols';
 import { getNodeCapacity } from '../../engine/simulation';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
+import { NodePortHandles } from './NodePortHandles';
 
 export function TurretNode({
   node,
@@ -265,58 +266,15 @@ export function TurretNode({
         </div>
       )}
 
-      {/* Left Handle — bidirectional port (drag to start OR drop to connect) */}
-      <button
-        type="button"
-        data-port="left"
-        data-node-port={`${node.id}:left`}
-        title="Port — Drag to connect or drop wire here"
-        onMouseDown={(e) => {
-          if (isSpacePanning || e.button === 1) return;
-          e.stopPropagation();
-          onStartWire && onStartWire(node.id, e, 'left');
-        }}
-        onMouseUp={(e) => {
-          if (canAcceptWire) {
-            e.stopPropagation();
-            onCompleteWire && onCompleteWire(node.id, 'left');
-          }
-        }}
-        className={`absolute -left-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 flex items-center justify-center transition-transform ${
-          canAcceptWire
-            ? 'bg-emerald-500 border-[#0D1117] scale-125 cursor-pointer'
-            : 'bg-[#1A212D] border-[#94A3B8] hover:border-white hover:scale-125 cursor-crosshair'
-        }`}
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-slate-200 pointer-events-none" />
-      </button>
-
-      {/* Right Handle — bidirectional port (drag to start OR drop to connect) */}
-      <button
-        type="button"
-        data-port="right"
-        data-node-port={`${node.id}:right`}
-        title="Port — Drag to connect or drop wire here"
-        onMouseDown={(e) => {
-          if (isSpacePanning || e.button === 1) return;
-          e.stopPropagation();
-          onStartWire && onStartWire(node.id, e, 'right');
-        }}
-        onMouseUp={(e) => {
-          if (canAcceptWire) {
-            e.stopPropagation();
-            onCompleteWire && onCompleteWire(node.id, 'right');
-          }
-        }}
-        style={{ backgroundColor: canAcceptWire ? undefined : meta.accent }}
-        className={`absolute -right-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-[#0D1117] flex items-center justify-center transition-transform ${
-          canAcceptWire
-            ? 'bg-emerald-500 scale-125 cursor-pointer'
-            : 'hover:scale-125 cursor-crosshair'
-        }`}
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-[#0D1117] pointer-events-none" />
-      </button>
+      {/* 4-sided Bidirectional Port Handles */}
+      <NodePortHandles
+        nodeId={node.id}
+        isSpacePanning={isSpacePanning}
+        canAcceptWire={canAcceptWire}
+        accentColor={meta.accent}
+        onStartWire={onStartWire}
+        onCompleteWire={onCompleteWire}
+      />
 
       {/* Top Row */}
       <div className="flex items-start justify-between gap-2 relative z-[1]">

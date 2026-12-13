@@ -1,5 +1,6 @@
 import { WEAPON_REGISTRY } from '../constants/weapons';
 import {
+  USER_NODE_ID,
   ROUTING_TYPES,
   COMPUTE_TYPES,
   WORKER_TYPES,
@@ -90,6 +91,8 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
     isolatedNodes,
     wiredGroups,
     ingressRoots,
+    userConnectedIn,
+    userConnectedOut,
     reachableIds,
     cycleNodeIds,
     cycleEdgeKeys,
@@ -254,6 +257,14 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
       nodeFlow[id].edgeStaticRead += readAdd;
       nodeFlow[id].uncomputedIn += staticAdd + readAdd;
       userIngressByNode[id] = (userIngressByNode[id] || 0) + staticAdd + readAdd;
+      edgeTraffic[`${USER_NODE_ID}->${id}`] = {
+        rps: staticAdd + readAdd,
+        readRps: readAdd,
+        writeRps: 0,
+        staticRps: staticAdd,
+        botRps: 0,
+        kind: 'INGRESS'
+      };
     });
     fwRoots.forEach(id => {
       const readAdd = dynamicReadPortion / fwRoots.length;
@@ -264,6 +275,14 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
       nodeFlow[id].bot += botAdd;
       nodeFlow[id].uncomputedIn += readAdd + writeAdd + botAdd;
       userIngressByNode[id] = (userIngressByNode[id] || 0) + readAdd + writeAdd + botAdd;
+      edgeTraffic[`${USER_NODE_ID}->${id}`] = {
+        rps: readAdd + writeAdd + botAdd,
+        readRps: readAdd,
+        writeRps: writeAdd,
+        staticRps: 0,
+        botRps: botAdd,
+        kind: 'INGRESS'
+      };
     });
   } else if (ingressRoots.length > 0) {
     const allComputeRoots =
@@ -282,6 +301,14 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
       nodeFlow[id].bot += totalBot * share;
       nodeFlow[id].uncomputedIn += addTot;
       userIngressByNode[id] = (userIngressByNode[id] || 0) + addTot;
+      edgeTraffic[`${USER_NODE_ID}->${id}`] = {
+        rps: addTot,
+        readRps: totalRead * share,
+        writeRps: totalWrite * share,
+        staticRps: totalStatic * share,
+        botRps: totalBot * share,
+        kind: 'INGRESS'
+      };
     });
   }
 
@@ -1242,6 +1269,8 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
     reachableIds,
     inAdj: graph.inAdj,
     outAdj,
+    userConnectedIn,
+    userConnectedOut,
     perNodeLoadRatio,
     chaosVictimId,
     chaosSpofFailed,
@@ -1326,6 +1355,7 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
       botFiltered,
       staticOffloaded,
       writeBufferActive,
+      offeredRps: targetRps,
       netIncomingRps,
       nodeStatus,
       nodeMetrics,

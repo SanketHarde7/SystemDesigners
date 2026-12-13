@@ -9,6 +9,7 @@ import {
   findNonOverlappingPosition
 } from './layout';
 import { buildServiceNameMap } from './observability';
+import { USER_NODE_ID } from './graph';
 
 export const MAX_GROUP_SIZE = Infinity;
 
@@ -128,8 +129,8 @@ export function expandNodesToCards(
   const expandedConns = [];
   const edgeSeen = new Set();
   (rawConnections || []).forEach(c => {
-    const fromIds = idMap[c.from] || [];
-    const toIds = idMap[c.to] || [];
+    const fromIds = c.from === USER_NODE_ID ? [USER_NODE_ID] : idMap[c.from] || [];
+    const toIds = c.to === USER_NODE_ID ? [USER_NODE_ID] : idMap[c.to] || [];
     fromIds.forEach(fId => {
       toIds.forEach(tId => {
         if (fId === tId) return;
@@ -289,6 +290,14 @@ export function collapseGroupedNodes(nodes = [], connections = []) {
     outAdj[n.id] = [];
   });
   (connections || []).forEach(c => {
+    if (c.from === USER_NODE_ID && uiNodeMap[c.to]) {
+      inAdj[c.to].push(USER_NODE_ID);
+      return;
+    }
+    if (c.to === USER_NODE_ID && uiNodeMap[c.from]) {
+      outAdj[c.from].push(USER_NODE_ID);
+      return;
+    }
     if (uiNodeMap[c.from] && uiNodeMap[c.to]) {
       outAdj[c.from].push(c.to);
       inAdj[c.to].push(c.from);
@@ -332,8 +341,8 @@ export function collapseGroupedNodes(nodes = [], connections = []) {
   const edgeGroups = {};
 
   (connections || []).forEach(c => {
-    const lFrom = uiToLogicalId[c.from];
-    const lTo = uiToLogicalId[c.to];
+    const lFrom = c.from === USER_NODE_ID ? USER_NODE_ID : uiToLogicalId[c.from];
+    const lTo = c.to === USER_NODE_ID ? USER_NODE_ID : uiToLogicalId[c.to];
     if (!lFrom || !lTo || lFrom === lTo) return;
     const lKey = `${lFrom}->${lTo}`;
     if (!edgeGroups[lKey]) edgeGroups[lKey] = [];

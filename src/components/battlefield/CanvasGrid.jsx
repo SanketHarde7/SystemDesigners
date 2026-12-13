@@ -1,6 +1,8 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { ConnectionLines } from './ConnectionLines';
 import { TurretNode } from './TurretNode';
+import { NodePortHandles } from './NodePortHandles';
+import { USER_NODE_ID } from '../../engine/graph';
 import { getGroupId } from '../../engine/groups';
 import { TrafficMixBar } from '../shared/VisualSymbols';
 import {
@@ -322,9 +324,26 @@ export function CanvasGrid({
     if (currentWire && currentWire.fromId !== toId && onAddConnection) {
       let resolvedToPort = toPort;
       if (!resolvedToPort) {
-        const src = nodes.find(n => n.id === currentWire.fromId);
-        const dst = nodes.find(n => n.id === toId);
-        resolvedToPort = src && dst && src.x > dst.x ? 'right' : 'left';
+        const getCenter = id => {
+          if (id === USER_NODE_ID) {
+            return { x: ingressPos.x + 68, y: ingressPos.y + 56 };
+          }
+          const n = nodes.find(node => node.id === id);
+          return n ? { x: n.x + 96, y: n.y + 58 } : null;
+        };
+        const srcC = getCenter(currentWire.fromId);
+        const dstC = getCenter(toId);
+        if (srcC && dstC) {
+          const dx = dstC.x - srcC.x;
+          const dy = dstC.y - srcC.y;
+          if (Math.abs(dy) > Math.abs(dx) * 1.15) {
+            resolvedToPort = dy >= 0 ? 'top' : 'bottom';
+          } else {
+            resolvedToPort = dx >= 0 ? 'left' : 'right';
+          }
+        } else {
+          resolvedToPort = 'left';
+        }
       }
       onAddConnection(currentWire.fromId, toId, currentWire.fromPort || 'right', resolvedToPort);
     }
@@ -487,8 +506,9 @@ export function CanvasGrid({
         }}
         className="absolute top-0 left-0 w-0 h-0 overflow-visible pointer-events-none z-10"
       >
-        {/* Draggable Traffic Origin Card ("Users") — ZERO transition-all so wire stays locked! */}
+        {/* Draggable Traffic Origin Card ("Users") — 4-sided bidirectional handles + draggable body */}
         <div
+          data-node-id={USER_NODE_ID}
           style={{
             left: `${ingressPos.x}px`,
             top: `${ingressPos.y}px`,
@@ -498,14 +518,28 @@ export function CanvasGrid({
             boxShadow: 'var(--shadow-card)'
           }}
           onMouseDown={handleIngressMouseDown}
+          onMouseUp={(e) => {
+            if (activeWire && activeWire.fromId !== USER_NODE_ID) {
+              e.stopPropagation();
+              handleCompleteWire(USER_NODE_ID);
+            }
+          }}
           onClick={(e) => e.stopPropagation()}
           className={`absolute pointer-events-auto p-2 rounded-xl border-2 border-[#39465A] z-10 flex flex-col justify-between transition-colors ${
-            isSpacePanning ? 'cursor-grab' : 'cursor-grab active:cursor-grabbing'
+            isSpacePanning
+              ? 'cursor-grab'
+              : activeWire && activeWire.fromId !== USER_NODE_ID
+              ? 'cursor-pointer hover:ring-2 hover:ring-emerald-400'
+              : 'cursor-grab active:cursor-grabbing'
           }`}
         >
-          <span
-            aria-hidden="true"
-            className="absolute -right-[8px] top-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-[#2DD4BF] border-2 border-[#0D1117]"
+          <NodePortHandles
+            nodeId={USER_NODE_ID}
+            isSpacePanning={isSpacePanning}
+            canAcceptWire={Boolean(activeWire && activeWire.fromId !== USER_NODE_ID)}
+            accentColor="#2DD4BF"
+            onStartWire={handleStartWire}
+            onCompleteWire={handleCompleteWire}
           />
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-[#10141B] border border-[#283140] flex items-center justify-center shrink-0">
@@ -514,7 +548,7 @@ export function CanvasGrid({
             <div>
               <div className="text-[11px] font-bold text-slate-100 leading-none">Users</div>
               <div className="text-[10px] font-mono text-[#2DD4BF] font-bold mt-0.5">
-                {metrics.netIncomingRps ? Math.round(metrics.netIncomingRps).toLocaleString() : 0}/s
+                {Math.round(metrics.offeredRps ?? metrics.netIncomingRps ?? 0).toLocaleString()}/s
               </div>
             </div>
           </div>

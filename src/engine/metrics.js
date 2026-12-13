@@ -137,6 +137,8 @@ export function buildNodeStatusMap({
   reachableIds,
   inAdj = {},
   outAdj = {},
+  userConnectedIn = new Set(),
+  userConnectedOut = new Set(),
   perNodeLoadRatio,
   chaosVictimId,
   chaosSpofFailed,
@@ -151,8 +153,8 @@ export function buildNodeStatusMap({
   const nodeStatus = {};
   nodes.forEach(node => {
     const isReachable = reachableIds.has(node.id);
-    const hasIncomingWire = (inAdj[node.id]?.length || 0) > 0;
-    const hasOutgoingWire = (outAdj[node.id]?.length || 0) > 0;
+    const hasIncomingWire = (inAdj[node.id]?.length || 0) > 0 || userConnectedOut.has(node.id);
+    const hasOutgoingWire = (outAdj[node.id]?.length || 0) > 0 || userConnectedIn.has(node.id);
     const hasWire = hasIncomingWire || hasOutgoingWire;
     const nm = nodeMetrics[node.id];
     if (!isReachable) {

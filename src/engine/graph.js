@@ -1,5 +1,7 @@
 import { WEAPON_REGISTRY } from '../constants/weapons';
 
+export const USER_NODE_ID = '__USERS__';
+
 export const EDGE_TYPES = new Set(['CDN', 'FIREWALL']);
 export const ROUTING_TYPES = new Set(['LOAD_BALANCER', 'API_GATEWAY', 'REVERSE_PROXY']);
 export const COMPUTE_TYPES = new Set(['SERVER', 'LAMBDA']);
@@ -112,8 +114,33 @@ export function buildGraphTopology(nodes, connections) {
 
   const edgeSet = new Set();
   const validEdges = [];
+  const userOutEdges = [];
+  const userInEdges = [];
+  const userEdgeSet = new Set();
+  const userConnectedOut = new Set();
+  const userConnectedIn = new Set();
+
   (connections || []).forEach(c => {
-    if (!c || c.from === c.to || !nodeMap[c.from] || !nodeMap[c.to]) return;
+    if (!c || c.from === c.to) return;
+    if (c.from === USER_NODE_ID && nodeMap[c.to]) {
+      const uKey = `${USER_NODE_ID}->${c.to}`;
+      if (!userEdgeSet.has(uKey)) {
+        userEdgeSet.add(uKey);
+        userOutEdges.push({ from: USER_NODE_ID, to: c.to, key: uKey });
+        userConnectedOut.add(c.to);
+      }
+      return;
+    }
+    if (c.to === USER_NODE_ID && nodeMap[c.from]) {
+      const uKey = `${c.from}->${USER_NODE_ID}`;
+      if (!userEdgeSet.has(uKey)) {
+        userEdgeSet.add(uKey);
+        userInEdges.push({ from: c.from, to: USER_NODE_ID, key: uKey });
+        userConnectedIn.add(c.from);
+      }
+      return;
+    }
+    if (!nodeMap[c.from] || !nodeMap[c.to]) return;
     const key = `${c.from}->${c.to}`;
     if (edgeSet.has(key)) return;
     edgeSet.add(key);
@@ -123,6 +150,16 @@ export function buildGraphTopology(nodes, connections) {
     undirAdj[c.from].add(c.to);
     undirAdj[c.to].add(c.from);
   });
+
+  const hasExplicitUserWires = userOutEdges.length > 0 || userInEdges.length > 0;
+  // Treat nodes wired directly to/from Users as connected via the shared ingress origin
+  if (hasExplicitUserWires) {
+    const userNeighbors = Array.from(new Set([...userConnectedOut, ...userConnectedIn]));
+    for (let i = 1; i < userNeighbors.length; i++) {
+      undirAdj[userNeighbors[0]].add(userNeighbors[i]);
+      undirAdj[userNeighbors[i]].add(userNeighbors[0]);
+    }
+  }
 
   const visited = new Set();
   const components = [];
@@ -144,15 +181,21 @@ export function buildGraphTopology(nodes, connections) {
     components.push(comp);
   });
 
+  const hasAnyWire = id =>
+    outAdj[id].length > 0 ||
+    inAdj[id].length > 0 ||
+    userConnectedOut.has(id) ||
+    userConnectedIn.has(id);
+
   const isolatedNodes =
     nodes.length <= 1
       ? []
-      : nodes.filter(n => outAdj[n.id].length === 0 && inAdj[n.id].length === 0);
+      : nodes.filter(n => !hasAnyWire(n.id));
 
   const wiredGroups =
     nodes.length <= 1
       ? components.filter(c => c.length === 1)
-      : components.filter(c => c.length >= 2);
+      : components.filter(c => c.length >= 2 || (c.length === 1 && (userConnectedOut.has(c[0]) || userConnectedIn.has(c[0]))));
 
   const getEntryPriority = type => {
     if (EDGE_TYPES.has(type)) return 1;
@@ -165,7 +208,9 @@ export function buildGraphTopology(nodes, connections) {
   let bestScore = [99, 99, ''];
 
   (wiredGroups.length > 0 ? wiredGroups : components).forEach(comp => {
-    const roots = comp.filter(id => inAdj[id].length === 0 && PUBLIC_ENTRY_TYPES.has(nodeMap[id].type));
+    const roots = hasExplicitUserWires
+      ? comp.filter(id => userConnectedOut.has(id))
+      : comp.filter(id => inAdj[id].length === 0 && PUBLIC_ENTRY_TYPES.has(nodeMap[id].type));
     const minPrio =
       roots.length > 0
         ? Math.min(...roots.map(id => getEntryPriority(nodeMap[id].type)))
@@ -186,7 +231,9 @@ export function buildGraphTopology(nodes, connections) {
   const entryCandidates = compZeroIn.filter(id => PUBLIC_ENTRY_TYPES.has(nodeMap[id].type));
   let ingressRoots = [];
 
-  if (entryCandidates.length > 0) {
+  if (hasExplicitUserWires) {
+    ingressRoots = Array.from(userConnectedOut).filter(id => primarySet.has(id));
+  } else if (entryCandidates.length > 0) {
     ingressRoots = entryCandidates;
   } else if (compZeroIn.length > 0) {
     const anyPublic = primaryComp.filter(id => PUBLIC_ENTRY_TYPES.has(nodeMap[id].type));
@@ -214,6 +261,14 @@ export function buildGraphTopology(nodes, connections) {
   }
 
   const { cycleNodeIds, cycleEdgeKeys } = computeCycleData(reachableIds, outAdj);
+  if (hasExplicitUserWires) {
+    userConnectedIn.forEach(u => {
+      if (reachableIds.has(u)) {
+        cycleNodeIds.add(u);
+        cycleEdgeKeys.add(`${u}->${USER_NODE_ID}`);
+      }
+    });
+  }
   const hasCycle = cycleNodeIds.size > 0;
 
   const dagOutAdj = {};
@@ -339,6 +394,9 @@ export function buildGraphTopology(nodes, connections) {
     wiredGroups,
     primarySet,
     ingressRoots,
+    hasExplicitUserWires,
+    userConnectedIn,
+    userConnectedOut,
     reachableIds,
     cycleNodeIds,
     cycleEdgeKeys,

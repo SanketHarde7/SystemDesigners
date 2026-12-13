@@ -13,7 +13,7 @@ import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
 import { inheritServiceRetryConfig } from './engine/retries';
-import { buildAutoConnections } from './engine/graph';
+import { USER_NODE_ID, buildAutoConnections, buildGraphTopology } from './engine/graph';
 import { findNonOverlappingPosition, computeTidyPositions } from './engine/layout';
 import {
   expandNodesToCards,
@@ -763,7 +763,15 @@ export default function App() {
     if (noAutoConnect) return;
     if (!tryRecordIncidentAction('Auto-wired topology')) return;
     sfx.playTurretUpgrade();
-    setConnections(buildAutoConnections(nodes));
+    const autoEdges = buildAutoConnections(nodes);
+    const { ingressRoots } = buildGraphTopology(nodes, autoEdges);
+    const userEdges = ingressRoots.map(id => ({
+      from: USER_NODE_ID,
+      to: id,
+      fromPort: 'right',
+      toPort: 'left'
+    }));
+    setConnections([...userEdges, ...autoEdges]);
   };
 
   // Auto-arranges nodes cleanly Left-to-Right across active stages on the open whiteboard
