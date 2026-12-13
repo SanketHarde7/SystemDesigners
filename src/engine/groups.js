@@ -10,7 +10,7 @@ import {
 } from './layout';
 import { buildServiceNameMap } from './observability';
 
-export const MAX_GROUP_SIZE = 8;
+export const MAX_GROUP_SIZE = Infinity;
 
 export function getGroupId(node) {
   return node?.groupId || node?.id || '';
@@ -56,7 +56,7 @@ export function expandNodesToCards(
   // Preserve original X/Y on single-copy nodes first when no count>1 expansion shifts columns,
   // otherwise arrange group copies vertically cleanly without overlapping existing cards or HUD.
   rawNodes.forEach(raw => {
-    const copies = Math.min(MAX_GROUP_SIZE, Math.max(1, Math.round(raw.count || 1)));
+    const copies = Math.max(1, Math.round(raw.count || 1));
     const groupId = raw.groupId || raw.id;
     const copyIds = [];
 
@@ -81,14 +81,18 @@ export function expandNodesToCards(
       return;
     }
 
-    const totalH = (copies - 1) * Y_STEP;
+    const rowsPerCol = 5;
+    const visibleRows = Math.min(copies, rowsPerCol);
+    const totalH = (visibleRows - 1) * Y_STEP;
     const baseCenterY = raw.y ?? 185;
     const startY = Math.max(95, Math.round(baseCenterY - totalH / 2));
 
     for (let i = 0; i < copies; i++) {
       const copyId = i === 0 ? raw.id : `${raw.id}__c${i + 1}`;
-      let x = raw.x ?? 245;
-      let y = startY + i * Y_STEP;
+      const subColIdx = Math.floor(i / rowsPerCol);
+      const rowIdx = i % rowsPerCol;
+      let x = (raw.x ?? 245) + subColIdx * (CARD_WIDTH + 96);
+      let y = startY + rowIdx * Y_STEP;
 
       const candidateBox = { x1: x, y1: y, x2: x + CARD_WIDTH, y2: y + CARD_HEIGHT };
       const hitsExisting = occupied.some(b =>
@@ -132,7 +136,7 @@ export function expandNodesToCards(
         const key = `${fId}->${tId}`;
         if (!edgeSeen.has(key)) {
           edgeSeen.add(key);
-          expandedConns.push({ from: fId, to: tId });
+          expandedConns.push({ ...c, from: fId, to: tId });
         }
       });
     });
@@ -142,22 +146,21 @@ export function expandNodesToCards(
 }
 
 /**
- * Adds a sibling card in the same `groupId` cleanly without card overlap,
- * cloning incoming and outgoing wires from `targetNodeId`.
- * Enforces a hard limit of `MAX_GROUP_SIZE` (8) cards per group.
+ * Adds an unwired sibling card in the same `groupId` cleanly without card overlap
+ * or automatic wire cloning. Budget is the only scaling limit.
  */
 export function addGroupSibling({
   nodes = [],
   connections = [],
   targetNodeId,
   ingressPos = { x: 16, y: 185 },
-  maxGroupSize = MAX_GROUP_SIZE
+  maxGroupSize = Infinity
 }) {
   const { target, groupId, siblings } = getGroupSiblings(nodes, targetNodeId);
   if (!target) {
     return { ok: false, reason: 'NOT_FOUND', nodes, connections };
   }
-  if (siblings.length >= maxGroupSize) {
+  if (Number.isFinite(maxGroupSize) && siblings.length >= maxGroupSize) {
     return { ok: false, reason: 'MAX_GROUP_SIZE', nodes, connections };
   }
 
@@ -169,13 +172,10 @@ export function addGroupSibling({
     siblingId = `${groupId}__c${idx}`;
   }
 
-  const anchor = siblings.reduce(
-    (best, cur) => (cur.y >= best.y ? cur : best),
-    target
-  );
+  const anchor = siblings[siblings.length - 1] || target;
   const preferredPos = {
     x: anchor.x + CARD_WIDTH / 2,
-    y: anchor.y + CARD_HEIGHT + 64 + CARD_HEIGHT / 2
+    y: anchor.y + CARD_HEIGHT + 56 + CARD_HEIGHT / 2
   };
   const { x, y } = findNonOverlappingPosition({
     weaponType: target.type,
@@ -193,30 +193,11 @@ export function addGroupSibling({
     y
   };
 
-  const nextConns = [...connections];
-  const seenEdges = new Set(connections.map(c => `${c.from}->${c.to}`));
-  connections.forEach(c => {
-    if (c.to === target.id && c.from !== siblingId) {
-      const k = `${c.from}->${siblingId}`;
-      if (!seenEdges.has(k)) {
-        seenEdges.add(k);
-        nextConns.push({ from: c.from, to: siblingId });
-      }
-    }
-    if (c.from === target.id && c.to !== siblingId) {
-      const k = `${siblingId}->${c.to}`;
-      if (!seenEdges.has(k)) {
-        seenEdges.add(k);
-        nextConns.push({ from: siblingId, to: c.to });
-      }
-    }
-  });
-
   return {
     ok: true,
     siblingNode,
     nodes: [...nodes, siblingNode],
-    connections: nextConns
+    connections: [...connections]
   };
 }
 

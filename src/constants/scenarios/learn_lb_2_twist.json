@@ -5,12 +5,10 @@
   "chapter": "load-balancer",
   "chapterOrder": 1,
   "levelInChapter": 2,
-  "levelKind": "twist",
   "noAutoConnect": true,
-  "name": "Level 2: Mixed Hardware Skew",
-  "story": "Your fleet pairs one small VM with one large VM behind a balancer, yet timeouts still appear.",
+  "name": "Level 2",
   "objective": "Serve 2,700 req/s with >= 98% availability and <= 260ms p99 latency within budget.",
-  "industryContext": "Your fleet pairs one small VM with one large VM behind a balancer, yet timeouts still appear.",
+  "industryContext": "Serve 2,700 req/s with >= 98% availability and <= 260ms p99 latency within budget.",
   "budget": 1450,
   "maxPower": 190,
   "hintCost": 1,
@@ -77,7 +75,7 @@
   "stages": [
     {
       "stage": 1,
-      "label": "Warmup",
+      "label": "Stage 1",
       "durationSec": 4,
       "rps": 1400,
       "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
@@ -85,7 +83,7 @@
     },
     {
       "stage": 2,
-      "label": "Afternoon Rush",
+      "label": "Stage 2",
       "durationSec": 6,
       "rps": 2700,
       "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
@@ -93,7 +91,7 @@
     }
   ],
   "hints": [
-    "Compare incoming req/s and CPU saturation across both app servers in Metrics.",
-    "Inspect each component's active scheduling and capacity settings before spending budget."
+    "Compare request rate and saturation across active nodes in Metrics.",
+    "Check component routing and capacity settings before spending budget."
   ]
 }

@@ -135,6 +135,8 @@ export function computeErrorRate({
 export function buildNodeStatusMap({
   nodes,
   reachableIds,
+  inAdj = {},
+  outAdj = {},
   perNodeLoadRatio,
   chaosVictimId,
   chaosSpofFailed,
@@ -149,6 +151,9 @@ export function buildNodeStatusMap({
   const nodeStatus = {};
   nodes.forEach(node => {
     const isReachable = reachableIds.has(node.id);
+    const hasIncomingWire = (inAdj[node.id]?.length || 0) > 0;
+    const hasOutgoingWire = (outAdj[node.id]?.length || 0) > 0;
+    const hasWire = hasIncomingWire || hasOutgoingWire;
     const nm = nodeMetrics[node.id];
     if (!isReachable) {
       nodeStatus[node.id] = {
@@ -156,6 +161,9 @@ export function buildNodeStatusMap({
         isOverloaded: false,
         isDead: false,
         isUnconnected: true,
+        hasWire,
+        hasIncomingWire,
+        hasOutgoingWire,
         incomingRps: 0,
         rpsIn: 0,
         rpsOut: 0,
@@ -198,6 +206,9 @@ export function buildNodeStatusMap({
         incomingRps > 0 && (loadRatio > 1.05 || (qMeta ? qMeta.droppedWrites > 0 : false)),
       isDead: isAffectedByChaos && (loadRatio > 1.1 || chaosSpofFailed),
       isUnconnected: false,
+      hasWire: true,
+      hasIncomingWire,
+      hasOutgoingWire,
       incomingRps,
       rpsIn: incomingRps,
       rpsOut: nm?.rpsOut ?? incomingRps,

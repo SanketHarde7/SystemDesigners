@@ -21,6 +21,9 @@ import { WeaponTray } from '../../components/arsenal/WeaponTray';
 import { Header } from '../../components/layout/Header';
 import { UnlockCelebrationModal } from '../../components/modals/UnlockCelebrationModal';
 import { ComponentTutorialModal } from '../../components/modals/ComponentTutorialModal';
+import { TurretNode } from '../../components/battlefield/TurretNode';
+import { ConnectionLines } from '../../components/battlefield/ConnectionLines';
+import { CanvasGrid } from '../../components/battlefield/CanvasGrid';
 
 describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapter', () => {
   it('enforces sequential monotonic unlocks on Learn track and full unlocks on Action track', () => {
@@ -199,23 +202,39 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
     expect(lc.find(s => s.id === 'strong').share).toBeCloseTo(2500 / 3500, 3);
   });
 
-  it('validates all 3 Load Balancer chapter scenario files cleanly and checks curriculum links', () => {
+  it('validates all 3 Load Balancer chapter scenario files cleanly with neutral names, no story, and no spoilers', () => {
     const ch = LEARN_CHAPTERS[0];
     expect(ch.id).toBe('load-balancer');
-    ch.levelIds.forEach(id => {
+    ch.levelIds.forEach((id, idx) => {
       const s = SCENARIOS.find(item => item.id === id);
       expect(s).toBeDefined();
       const validation = validateScenarioDefinition(s);
       expect(validation.valid).toBe(true);
       expect(s.track).toBe('LEARN');
       expect(s.noAutoConnect).toBe(true);
+      expect(s.title).toBe(`Level ${idx + 1}`);
+      expect(s.story).toBeUndefined();
+      expect(s.objective).toBeTruthy();
+      expect(s.objective).not.toMatch(/skew|trap|outage|load balancer|least/i);
+      const canvasHtml = renderToStaticMarkup(
+        <CanvasGrid
+          mission={s}
+          nodes={s.initialNodes}
+          connections={s.initialConnections}
+          metrics={{ errorRate: 0, nodeStatus: {} }}
+          onSelectNode={() => {}}
+          onMoveNode={() => {}}
+        />
+      );
+      expect(canvasHtml).toContain(`Learn · Ch. 1 · Level ${idx + 1}`);
+      expect(canvasHtml).not.toMatch(/Mixed Hardware|Quiet Trap|Melting Checkout|\btrap\b|\btwist\b/i);
     });
   });
 
-  it('LB Level 1 (basic): starter fails, wrong choice fails, and 2 distinct valid designs pass', () => {
+  it('LB Level 1: starter fails, wired LB status matches real connections (never Not Wired), and 2 valid designs pass', () => {
     const level1 = SCENARIOS.find(s => s.id === 'learn-lb-1-basic');
 
-    // Baseline fails (1x T1 Server melts under 1,500 req/s sale)
+    // Baseline fails (1x T1 Server melts under 1,500 req/s traffic)
     const baseEval = evaluateScenario({
       scenario: level1,
       nodes: level1.initialNodes,
@@ -223,7 +242,54 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
     });
     expect(baseEval.success).toBe(false);
 
-    // Wrong choice: adding an extra Database spends budget cleanly without fixing CPU overload
+    // Deploying an unwired LB shows "Not Wired"; wiring it clears "Not Wired" cleanly
+    const lbCard = { id: 'lb-1', groupId: 'lb-1', type: 'LOAD_BALANCER', tier: 1, count: 1, routingAlgo: 'ROUND_ROBIN', x: 180, y: 185 };
+    const unwiredRes = solveNetworkTopology({
+      nodes: [lbCard, ...level1.initialNodes],
+      connections: level1.initialConnections,
+      targetRps: 1500,
+      trafficProfile: level1.stages[1].trafficProfile
+    });
+    expect(unwiredRes.nodeStatus['lb-1'].isUnconnected).toBe(true);
+    expect(unwiredRes.nodeStatus['lb-1'].hasWire).toBe(false);
+    const unwiredCardHtml = renderToStaticMarkup(
+      <TurretNode node={lbCard} status={unwiredRes.nodeStatus['lb-1']} />
+    );
+    expect(unwiredCardHtml).toContain('Not Wired');
+
+    // Even if LB is wired in a partial/secondary connection (dual root lb-1 -> db-1 alongside srv-1 -> db-1,
+    // or a disconnected lb-1 -> srv-1 vs srv-2 -> db-2 island), LB card with wires NEVER says "Not Wired"!
+    const dualRootRes = solveNetworkTopology({
+      nodes: [lbCard, ...level1.initialNodes],
+      connections: [...level1.initialConnections, { from: 'lb-1', to: 'db-1' }],
+      targetRps: 1500,
+      trafficProfile: level1.stages[1].trafficProfile
+    });
+    expect(dualRootRes.nodeStatus['lb-1'].isUnconnected).toBe(false);
+    expect(dualRootRes.nodeStatus['lb-1'].hasWire).toBe(true);
+    const dualCardHtml = renderToStaticMarkup(
+      <TurretNode node={lbCard} status={dualRootRes.nodeStatus['lb-1']} />
+    );
+    expect(dualCardHtml).not.toContain('Not Wired');
+
+    const secondaryIslandRes = solveNetworkTopology({
+      nodes: [
+        lbCard,
+        ...level1.initialNodes,
+        { id: 'srv-2', groupId: 'srv-2', type: 'SERVER', tier: 1, count: 1, x: 400, y: 340 }
+      ],
+      connections: [...level1.initialConnections, { from: 'srv-2', to: 'lb-1' }],
+      targetRps: 1500,
+      trafficProfile: level1.stages[1].trafficProfile
+    });
+    expect(secondaryIslandRes.nodeStatus['lb-1'].hasWire).toBe(true);
+    const secondaryHtml = renderToStaticMarkup(
+      <TurretNode node={lbCard} status={secondaryIslandRes.nodeStatus['lb-1']} />
+    );
+    expect(secondaryHtml).not.toContain('Not Wired');
+    expect(secondaryHtml).toContain('Off Route 0%');
+
+    // Wrong choice: adding an extra Database spends budget cleanly without fixing overload
     const wrongNodes = [
       ...level1.initialNodes,
       { id: 'db-2', groupId: 'db-2', type: 'DATABASE', tier: 1, count: 1, x: 565, y: 340 }
@@ -232,18 +298,31 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
     const wrongEval = evaluateScenario({ scenario: level1, nodes: wrongNodes, connections: wrongConns });
     expect(wrongEval.success).toBe(false);
 
-    // Design A: Add Load Balancer + 2nd Server copy wired manually
+    // Design A: Add Load Balancer + 2nd Server copy wired manually (with arbitrary port combinations)
     const designANodes = [
-      { id: 'lb-1', groupId: 'lb-1', type: 'LOAD_BALANCER', tier: 1, count: 1, routingAlgo: 'ROUND_ROBIN', x: 180, y: 185 },
+      lbCard,
       ...level1.initialNodes.map(n => (n.id === 'srv-1' ? { ...n, x: 380, y: 120 } : n)),
       { ...level1.initialNodes[0], id: 'srv-1__c2', groupId: 'srv-1', x: 380, y: 260 }
     ];
     const designAConns = [
-      { from: 'lb-1', to: 'srv-1' },
-      { from: 'lb-1', to: 'srv-1__c2' },
-      { from: 'srv-1', to: 'db-1' },
-      { from: 'srv-1__c2', to: 'db-1' }
+      { from: 'lb-1', to: 'srv-1', fromPort: 'right', toPort: 'right' },
+      { from: 'lb-1', to: 'srv-1__c2', fromPort: 'left', toPort: 'left' },
+      { from: 'srv-1', to: 'db-1', fromPort: 'right', toPort: 'left' },
+      { from: 'srv-1__c2', to: 'db-1', fromPort: 'right', toPort: 'left' }
     ];
+    const wiredLiveA = solveNetworkTopology({
+      nodes: designANodes,
+      connections: designAConns,
+      targetRps: 1500,
+      trafficProfile: level1.stages[1].trafficProfile
+    });
+    expect(wiredLiveA.nodeStatus['lb-1'].isUnconnected).toBe(false);
+    expect(renderToStaticMarkup(<TurretNode node={lbCard} status={wiredLiveA.nodeStatus['lb-1']} />)).not.toContain('Not Wired');
+    const wiresSvg = renderToStaticMarkup(
+      <ConnectionLines nodes={designANodes} connections={designAConns} metrics={wiredLiveA} renderLayer="wires" />
+    );
+    expect(wiresSvg).toContain('<path');
+
     const evalA = evaluateScenario({ scenario: level1, nodes: designANodes, connections: designAConns });
     expect(evalA.success).toBe(true);
     expect(evalA.stars).toBeGreaterThanOrEqual(1);
@@ -261,10 +340,10 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
     expect(evalB.stars).toBeGreaterThanOrEqual(1);
   });
 
-  it('LB Level 2 (twist): Round Robin overloads weak server while Least-Conn ($0) AND hardware upgrade both pass', () => {
+  it('LB Level 2: Round Robin overloads small server; Least-Conn ($0) AND manually wired extra copy both pass', () => {
     const level2 = SCENARIOS.find(s => s.id === 'learn-lb-2-twist');
 
-    // Starter with ROUND_ROBIN melts weak T1 server during 2,700 RPS Afternoon Rush
+    // Starter with ROUND_ROBIN saturates smaller VM during Stage 2
     const starterLive = solveNetworkTopology({
       nodes: level2.initialNodes,
       connections: level2.initialConnections,
@@ -292,25 +371,37 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
     });
     expect(evalA.success).toBe(true);
 
-    // Design B: Keep ROUND_ROBIN, add a copy of srv-weak within budget
+    // Design B: Add copy of srv-weak -> unwired copy fails until manually wired, then passes
     const scaled = addGroupSibling({
       nodes: level2.initialNodes,
       connections: level2.initialConnections,
       targetNodeId: 'srv-weak'
     });
     expect(scaled.ok).toBe(true);
-    const evalB = evaluateScenario({
+    const unwiredFail = evaluateScenario({
       scenario: level2,
       nodes: scaled.nodes,
       connections: scaled.connections
     });
+    expect(unwiredFail.success).toBe(false);
+
+    const wiredConnsB = [
+      ...scaled.connections,
+      { from: 'lb-1', to: scaled.siblingNode.id },
+      { from: scaled.siblingNode.id, to: 'db-1' }
+    ];
+    const evalB = evaluateScenario({
+      scenario: level2,
+      nodes: scaled.nodes,
+      connections: wiredConnsB
+    });
     expect(evalB.success).toBe(true);
   });
 
-  it('LB Level 3 (trap): Single LB fails zone outage with health_check_failed log; 2 valid HA designs pass', () => {
+  it('LB Level 3: Single LB fails fault event with health_check_failed log; 2 valid manually wired HA designs pass', () => {
     const level3 = SCENARIOS.find(s => s.id === 'learn-lb-3-trap');
 
-    // Baseline fails Stage 2 Zone Outage due to single LB SPOF
+    // Baseline fails Stage 2 due to single LB SPOF
     const baseEval = evaluateScenario({
       scenario: level3,
       nodes: level3.initialNodes,
@@ -337,17 +428,22 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
     expect(allLogMsgs).not.toMatch(/add another|single point|load balancer copy/i);
     expect(obs.lastMetrics.errorRate).toBeGreaterThan(0.5);
 
-    // Design A: Add redundant copy of Load Balancer via group sibling
+    // Design A: Add redundant copy of Load Balancer -> unwired fails, manual wiring passes
     const haCopy = addGroupSibling({
       nodes: level3.initialNodes,
       connections: level3.initialConnections,
       targetNodeId: 'lb-1'
     });
     expect(haCopy.ok).toBe(true);
+    const srvIds = level3.initialNodes.filter(n => n.type === 'SERVER').map(n => n.id);
+    const haConns = [
+      ...haCopy.connections,
+      ...srvIds.map(sid => ({ from: haCopy.siblingNode.id, to: sid }))
+    ];
     const evalA = evaluateScenario({
       scenario: level3,
       nodes: haCopy.nodes,
-      connections: haCopy.connections
+      connections: haConns
     });
     expect(evalA.success).toBe(true);
 
@@ -365,7 +461,6 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
         y: 340
       }
     ];
-    const srvIds = level3.initialNodes.filter(n => n.type === 'SERVER').map(n => n.id);
     const designBConns = [
       ...level3.initialConnections,
       ...srvIds.map(sid => ({ from: 'lb-2', to: sid }))

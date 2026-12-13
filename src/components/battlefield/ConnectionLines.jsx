@@ -26,9 +26,18 @@ function pointHitsAnyBox(x, y, boxes = [], padX = 10, padY = 14) {
  * Computes a clean cubic Bezier curve between two ports,
  * including adaptive arching if the target is dragged to the left or another node card lies in between.
  */
-function buildBezierWire(x1, y1, x2, y2, obstacleBoxes = []) {
+function buildBezierWire(
+  x1,
+  y1,
+  x2,
+  y2,
+  obstacleBoxes = [],
+  fromSide = 'right',
+  toSide = 'left'
+) {
   const dxRaw = x2 - x1;
-  if (dxRaw >= 20) {
+  const dist = Math.hypot(dxRaw, y2 - y1);
+  if (fromSide === 'right' && toSide === 'left' && dxRaw >= 20) {
     const dx = Math.min(200, Math.max(45, dxRaw * 0.45));
     const c1x = x1 + dx;
     const c2x = x2 - dx;
@@ -70,13 +79,16 @@ function buildBezierWire(x1, y1, x2, y2, obstacleBoxes = []) {
     return { d: fallback.d, midX: fallback.midX, midY: fallback.midY };
   }
 
-  // Adaptive loop-around when target is placed to the left or vertically aligned
-  const horiz = Math.min(180, Math.max(70, Math.abs(dxRaw) * 0.45 + 60));
+  // Smooth curve supporting any handle pair (right->right, left->left, left->right, backward wires)
+  const horiz = Math.min(180, Math.max(68, dist * 0.35 + 40));
+  const fromDir = fromSide === 'left' ? -1 : 1;
+  const toDir = toSide === 'right' ? 1 : -1;
   const vertDiff = y2 - y1;
-  const arcOffset = Math.abs(vertDiff) < 90 ? (vertDiff >= 0 ? -95 : 95) : 0;
-  const c1x = x1 + horiz;
+  const sameVerticalLoop = Math.abs(vertDiff) < 90 && (fromSide === toSide || dxRaw * fromDir < 20);
+  const arcOffset = sameVerticalLoop ? (vertDiff >= 0 ? -90 : 90) : 0;
+  const c1x = x1 + fromDir * horiz;
   const c1y = y1 + arcOffset;
-  const c2x = x2 - horiz;
+  const c2x = x2 + toDir * horiz;
   const c2y = y2 + arcOffset;
   const mid = sampleCubicPoint(x1, y1, c1x, c1y, c2x, c2y, x2, y2, 0.5);
   return {
@@ -273,7 +285,7 @@ export function ConnectionLines({
 
     if (rps <= 0 && shedRps <= 0) return null;
 
-    const baseDotsCount = failFraction >= 0.85 ? 2 : 3;
+    const baseDotsCount = connections.length > 24 ? 1 : failFraction >= 0.85 ? 2 : 3;
     const failDotsCount =
       failedRps > 0 ? Math.min(baseDotsCount, Math.max(1, Math.round(failFraction * baseDotsCount))) : 0;
     const okDotsCount = Math.max(0, baseDotsCount - failDotsCount);
@@ -359,6 +371,14 @@ export function ConnectionLines({
       </g>
     );
   };
+
+  const allObstacleBoxes = nodes.map(n => ({
+    id: n.id,
+    x1: n.x,
+    y1: n.y,
+    x2: n.x + NODE_WIDTH,
+    y2: n.y + 116
+  }));
 
   const cardBoxes = [
     { x1: ingressPos.x - 4, y1: ingressPos.y - 4, x2: ingressPos.x + 140, y2: ingressPos.y + 116 },
@@ -487,15 +507,18 @@ export function ConnectionLines({
           const target = nodeMap[conn.to];
           if (!source || !target) return null;
 
-          const x1 = source.x + NODE_WIDTH;
+          const fromPort = conn.fromPort || 'right';
+          const toPort = conn.toPort || (target.x + NODE_WIDTH < source.x ? 'right' : 'left');
+          const x1 = fromPort === 'left' ? source.x : source.x + NODE_WIDTH;
           const y1 = source.y + PORT_CENTER_Y;
-          const x2 = target.x - 5;
+          const x2 = toPort === 'right' ? target.x + NODE_WIDTH + 5 : target.x - 5;
           const y2 = target.y + PORT_CENTER_Y;
 
-          const obstacleBoxes = nodes
-            .filter(n => n.id !== source.id && n.id !== target.id)
-            .map(n => ({ x1: n.x, y1: n.y, x2: n.x + NODE_WIDTH, y2: n.y + 116 }));
-          const { d, midX, midY } = buildBezierWire(x1, y1, x2, y2, obstacleBoxes);
+          const obstacleBoxes =
+            allObstacleBoxes.length <= 24
+              ? allObstacleBoxes.filter(b => b.id !== source.id && b.id !== target.id)
+              : [];
+          const { d, midX, midY } = buildBezierWire(x1, y1, x2, y2, obstacleBoxes, fromPort, toPort);
           const telemetry = getLinkTelemetry(source, target);
           const pillWidth = Math.max(52, telemetry.label.length * 5.8 + 12);
           const { labelX, labelY } = showLabels ? pickLabelPos(midX, midY, pillWidth) : { labelX: midX, labelY: midY - 21 };
@@ -590,10 +613,13 @@ export function ConnectionLines({
           <path
             d={
               buildBezierWire(
-                nodeMap[activeWire.fromId].x + NODE_WIDTH,
+                nodeMap[activeWire.fromId].x + (activeWire.fromPort === 'left' ? 0 : NODE_WIDTH),
                 nodeMap[activeWire.fromId].y + PORT_CENTER_Y,
                 activeWire.toX,
-                activeWire.toY
+                activeWire.toY,
+                [],
+                activeWire.fromPort || 'right',
+                activeWire.toX < nodeMap[activeWire.fromId].x ? 'right' : 'left'
               ).d
             }
             fill="none"

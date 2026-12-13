@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta, STAGE_MAP } from '../../constants/architectureSymbols';
 import { getNodeCapacity } from '../../engine/simulation';
-import { getGroupSiblings, MAX_GROUP_SIZE } from '../../engine/groups';
+import { getGroupSiblings } from '../../engine/groups';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
 import { sfx } from '../../engine/audioManager';
 import {
@@ -57,17 +57,13 @@ export function TurretInspector({
   const count = selectedNode.count || 1;
   const { siblings: groupSiblings } = getGroupSiblings(nodes, selectedNode.id);
   const groupCount = Math.max(1, groupSiblings.length || 1);
-  const maxGroupSize = MAX_GROUP_SIZE;
-  const atMaxClusterSize = groupCount >= maxGroupSize;
 
   const singleInstanceCost = Math.round(reg.cost * (currentTierData.costMult || 1));
   const singleInstancePower = Math.round(reg.power * (currentTierData.powerMult || 1));
   const selectedCap = getNodeCapacity(selectedNode.type, currentTier, count, {
     consistencyMode: selectedNode.consistencyMode || 'STRONG'
   });
-  const canAffordReplica =
-    currentCost + singleInstanceCost <= budget &&
-    (maxPower === undefined || currentPower + singleInstancePower <= maxPower);
+  const canAffordReplica = currentCost + singleInstanceCost <= budget;
 
   const isStateful =
     selectedNode.stateful !== undefined ? selectedNode.stateful : reg.stateType === 'STATEFUL';
@@ -242,8 +238,7 @@ export function TurretInspector({
 
                   const canSelectTier =
                     tNum < currentTier ||
-                    (diffCost <= budget - currentCost &&
-                      (maxPower === undefined || diffPower <= maxPower - currentPower));
+                    diffCost <= budget - currentCost;
 
                   return (
                     <button
@@ -315,13 +310,9 @@ export function TurretInspector({
                 </span>
                 <span
                   data-testid="inspector-cluster-count"
-                  className={`px-2 py-0.5 rounded-md border font-mono text-xs font-bold ${
-                    atMaxClusterSize
-                      ? 'bg-amber-950/60 border-amber-500/50 text-amber-300'
-                      : meta.badgeClass
-                  }`}
+                  className={`px-2 py-0.5 rounded-md border font-mono text-xs font-bold ${meta.badgeClass}`}
                 >
-                  {groupCount}/{maxGroupSize}
+                  {groupCount}x
                 </span>
               </div>
 
@@ -345,18 +336,14 @@ export function TurretInspector({
                     {groupCount} {groupCount === 1 ? 'Card' : 'Cards'}
                   </div>
                   <div className="text-[10px] text-slate-400">
-                    {atMaxClusterSize
-                      ? 'Cluster limit reached'
-                      : groupCount >= 2
-                      ? 'Redundant (N+1)'
-                      : 'Single Copy'}
+                    {groupCount >= 2 ? 'New copies start unwired' : 'Single Copy'}
                   </div>
                 </div>
 
                 <button
                   type="button"
                   data-testid="inspector-add-copy"
-                  disabled={!canAffordReplica || atMaxClusterSize}
+                  disabled={!canAffordReplica}
                   onClick={() => {
                     sfx.playTurretUpgrade();
                     onUpdateCount(selectedNode.id, groupCount + 1);
@@ -367,15 +354,6 @@ export function TurretInspector({
                   <span className="font-mono text-[11px]">-${singleInstanceCost}</span>
                 </button>
               </div>
-
-              {atMaxClusterSize && (
-                <div
-                  data-testid="inspector-cluster-limit-note"
-                  className="p-2 rounded-lg bg-amber-950/50 border border-amber-500/40 text-[10px] font-medium text-amber-300"
-                >
-                  Limit {maxGroupSize}/{maxGroupSize} reached — upgrade Hardware Tier to scale up.
-                </div>
-              )}
             </div>
           </>
         )}

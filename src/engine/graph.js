@@ -187,8 +187,7 @@ export function buildGraphTopology(nodes, connections) {
   let ingressRoots = [];
 
   if (entryCandidates.length > 0) {
-    const bestPrio = Math.min(...entryCandidates.map(id => getEntryPriority(nodeMap[id].type)));
-    ingressRoots = entryCandidates.filter(id => getEntryPriority(nodeMap[id].type) === bestPrio);
+    ingressRoots = entryCandidates;
   } else if (compZeroIn.length > 0) {
     const anyPublic = primaryComp.filter(id => PUBLIC_ENTRY_TYPES.has(nodeMap[id].type));
     ingressRoots = anyPublic.length > 0 ? [anyPublic[0]] : [compZeroIn[0]];

@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { ConnectionLines } from './ConnectionLines';
 import { TurretNode } from './TurretNode';
-import { getGroupId, MAX_GROUP_SIZE } from '../../engine/groups';
+import { getGroupId } from '../../engine/groups';
 import { TrafficMixBar } from '../shared/VisualSymbols';
 import {
   Users,
@@ -17,7 +17,7 @@ import {
   Pause
 } from 'lucide-react';
 
-const MIN_ZOOM = 0.2;
+const MIN_ZOOM = 0.12;
 const MAX_ZOOM = 2.5;
 
 export function CanvasGrid({
@@ -170,7 +170,7 @@ export function CanvasGrid({
 
     const nextZoom = Math.min(
       1.05,
-      Math.max(0.25, Number(Math.min(availW / contentWidth, availH / contentHeight).toFixed(2)))
+      Math.max(0.15, Number(Math.min(availW / contentWidth, availH / contentHeight).toFixed(2)))
     );
 
     const centerX = (minX + maxX) / 2;
@@ -304,11 +304,12 @@ export function CanvasGrid({
     }
   };
 
-  const handleStartWire = (fromId, e) => {
+  const handleStartWire = (fromId, e, fromPort = 'right') => {
     if (!containerRef.current) return;
     const pt = toCanvasCoords(e.clientX, e.clientY);
     const wire = {
       fromId,
+      fromPort,
       toX: pt.x,
       toY: pt.y
     };
@@ -316,10 +317,16 @@ export function CanvasGrid({
     setActiveWire(wire);
   };
 
-  const handleCompleteWire = (toId) => {
+  const handleCompleteWire = (toId, toPort = null) => {
     const currentWire = activeWireRef.current;
     if (currentWire && currentWire.fromId !== toId && onAddConnection) {
-      onAddConnection(currentWire.fromId, toId);
+      let resolvedToPort = toPort;
+      if (!resolvedToPort) {
+        const src = nodes.find(n => n.id === currentWire.fromId);
+        const dst = nodes.find(n => n.id === toId);
+        resolvedToPort = src && dst && src.x > dst.x ? 'right' : 'left';
+      }
+      onAddConnection(currentWire.fromId, toId, currentWire.fromPort || 'right', resolvedToPort);
     }
     activeWireRef.current = null;
     setActiveWire(null);
@@ -532,7 +539,6 @@ export function CanvasGrid({
                   node={node}
                   groupCount={counts[gid] || 1}
                   groupIndex={seen[gid]}
-                  maxGroupSize={MAX_GROUP_SIZE}
                   isSelected={selectedNodeId === node.id}
                   isSpacePanning={isSpacePanning}
                   flipQuickBar={node.y * zoom + pan.y < 95}
@@ -617,16 +623,16 @@ export function CanvasGrid({
                   }`}
                 >
                   {mission?.track === 'LEARN'
-                    ? `Learn · Ch. ${mission.chapterOrder || 1} (${mission.levelKind || 'lab'})`
+                    ? `Learn · Ch. ${mission.chapterOrder || 1} · Level ${mission.levelInChapter || 1}`
                     : mission?.mode === 'SANDBOX_SCENARIO'
                     ? 'Build From Scratch'
                     : mission?.concept}
                 </span>
-                <span className="text-xs text-slate-200 font-semibold truncate max-w-[340px]">
+                <span className="text-xs text-slate-200 font-semibold truncate max-w-[460px]">
                   {mission?.mode === 'INCIDENT'
                     ? (mission?.symptomTitle || mission?.objective)
                     : mission?.track === 'LEARN'
-                    ? `${mission?.story ? `${mission.story} ` : ''}${mission?.objective || ''}`.trim()
+                    ? (mission?.objective || '')
                     : mission?.mode === 'SANDBOX_SCENARIO'
                     ? `SLOs: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% Avail · <=${mission?.slos?.p99Ms ?? 360}ms p99 · $${(mission?.budget ?? 3800).toLocaleString()}`
                     : mission?.objective}

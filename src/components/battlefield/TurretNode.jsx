@@ -21,7 +21,6 @@ export function TurretNode({
   flipQuickBar = false,
   groupCount = 1,
   groupIndex = 1,
-  maxGroupSize = 8,
   onSelect,
   onDoubleClick,
   status,
@@ -44,12 +43,12 @@ export function TurretNode({
   const maxTier = reg.tiers.length;
   const tierData = reg.tiers[currentTier - 1] || reg.tiers[0];
   const count = node.count || 1;
-  const canAddCopy = groupCount < maxGroupSize;
 
   const loadRatio = status ? status.loadRatio : 0;
   const isOverloaded = status ? status.isOverloaded : false;
   const isDead = status ? status.isDead : false;
   const isUnconnected = status ? status.isUnconnected : false;
+  const hasWire = status ? Boolean(status.hasWire) : false;
   const isStateful = node.stateful !== undefined ? node.stateful : reg.stateType === 'STATEFUL';
 
   const loadPct = Math.round(loadRatio * 100);
@@ -62,7 +61,7 @@ export function TurretNode({
     : 'bg-emerald-400';
 
   const statusText = isUnconnected
-    ? 'Not Wired'
+    ? (hasWire ? 'Off Route 0%' : 'Not Wired')
     : isOverloaded
     ? `Overload ${loadPct}%`
     : loadRatio > 0.78
@@ -152,8 +151,14 @@ export function TurretNode({
         height: '116px',
         background: cardBackground,
         boxShadow: cardShadow,
-        borderColor: isSelected ? meta.accent : undefined,
-        borderLeftColor: !isOverloaded && !isUnconnected ? meta.accent : undefined
+        borderTopColor: isSelected ? meta.accent : undefined,
+        borderRightColor: isSelected ? meta.accent : undefined,
+        borderBottomColor: isSelected ? meta.accent : undefined,
+        borderLeftColor: isSelected
+          ? meta.accent
+          : !isOverloaded && !isUnconnected
+          ? meta.accent
+          : undefined
       }}
       // IMPORTANT: Never use transition-all on positionable nodes; animating left/top causes wire lag during drag!
       className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between transition-colors transition-shadow z-10 ${
@@ -225,20 +230,15 @@ export function TurretNode({
             data-group-count-badge="true"
             style={{ color: meta.accent }}
             className="text-[10px] font-mono font-bold px-0.5"
-            title={`${groupCount} of ${maxGroupSize} max cards in this group`}
+            title={`${groupCount} cards in this group (budget-limited)`}
           >
-            {groupCount}/{maxGroupSize}
+            {groupCount}x
           </span>
           <button
             type="button"
-            disabled={!canAddCopy}
             onClick={() => onUpdateCount && onUpdateCount(node.id, groupCount + 1)}
-            title={
-              canAddCopy
-                ? 'Add another copy (separate card with cloned wires)'
-                : `Max ${maxGroupSize} cards per group — upgrade Tier to scale up`
-            }
-            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-slate-100"
+            title="Add another unwired copy (separate card)"
+            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] text-slate-100"
           >
             <Plus className="w-2.5 h-2.5" />
           </button>
@@ -265,35 +265,55 @@ export function TurretNode({
         </div>
       )}
 
-      {/* Left Input Port — centered precisely on outer left border (node.x, node.y + 58) */}
+      {/* Left Handle — bidirectional port (drag to start OR drop to connect) */}
       <button
         type="button"
-        title="Input Port — Drop wire here (or anywhere on card)"
-        onMouseUp={(e) => {
+        data-port="left"
+        data-node-port={`${node.id}:left`}
+        title="Port — Drag to connect or drop wire here"
+        onMouseDown={(e) => {
+          if (isSpacePanning || e.button === 1) return;
           e.stopPropagation();
-          onCompleteWire(node.id);
+          onStartWire && onStartWire(node.id, e, 'left');
         }}
-        onMouseDown={(e) => e.stopPropagation()}
+        onMouseUp={(e) => {
+          if (canAcceptWire) {
+            e.stopPropagation();
+            onCompleteWire && onCompleteWire(node.id, 'left');
+          }
+        }}
         className={`absolute -left-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 flex items-center justify-center transition-transform ${
           canAcceptWire
             ? 'bg-emerald-500 border-[#0D1117] scale-125 cursor-pointer'
-            : 'bg-[#1A212D] border-[#94A3B8] hover:border-white hover:scale-110'
+            : 'bg-[#1A212D] border-[#94A3B8] hover:border-white hover:scale-125 cursor-crosshair'
         }`}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-slate-200 pointer-events-none" />
       </button>
 
-      {/* Right Output Port — centered precisely on outer right border (node.x + 192, node.y + 58) */}
+      {/* Right Handle — bidirectional port (drag to start OR drop to connect) */}
       <button
         type="button"
-        title="Output Port — Drag to connect"
+        data-port="right"
+        data-node-port={`${node.id}:right`}
+        title="Port — Drag to connect or drop wire here"
         onMouseDown={(e) => {
           if (isSpacePanning || e.button === 1) return;
           e.stopPropagation();
-          onStartWire(node.id, e);
+          onStartWire && onStartWire(node.id, e, 'right');
         }}
-        style={{ backgroundColor: meta.accent }}
-        className="absolute -right-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-[#0D1117] hover:scale-125 flex items-center justify-center cursor-crosshair transition-transform"
+        onMouseUp={(e) => {
+          if (canAcceptWire) {
+            e.stopPropagation();
+            onCompleteWire && onCompleteWire(node.id, 'right');
+          }
+        }}
+        style={{ backgroundColor: canAcceptWire ? undefined : meta.accent }}
+        className={`absolute -right-[10px] top-1/2 -translate-y-1/2 w-4 h-4 rounded-full border-2 border-[#0D1117] flex items-center justify-center transition-transform ${
+          canAcceptWire
+            ? 'bg-emerald-500 scale-125 cursor-pointer'
+            : 'hover:scale-125 cursor-crosshair'
+        }`}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-[#0D1117] pointer-events-none" />
       </button>

@@ -93,9 +93,7 @@ export function WeaponTray({
         {filteredWeapons.map(weapon => {
           const isUnlocked = unlockedWeapons.includes(weapon.id);
           const meta = getComponentMeta(weapon.id);
-          const canAfford =
-            currentCredits + weapon.cost <= budget &&
-            currentPower + weapon.power <= maxPower;
+          const canAfford = currentCredits + weapon.cost <= budget;
 
           return (
             <div

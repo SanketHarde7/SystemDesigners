@@ -5,12 +5,10 @@
   "chapter": "load-balancer",
   "chapterOrder": 1,
   "levelInChapter": 1,
-  "levelKind": "basic",
   "noAutoConnect": true,
-  "name": "Level 1: The Melting Checkout Server",
-  "story": "A small shop runs one app server; weekend sale traffic pushes it past breaking point.",
-  "objective": "Keep availability >= 98% and p99 latency <= 260ms under a 1,500 req/s sale.",
-  "industryContext": "A small shop runs one app server; weekend sale traffic pushes it past breaking point.",
+  "name": "Level 1",
+  "objective": "Keep availability >= 98% and p99 latency <= 260ms under 1,500 req/s traffic.",
+  "industryContext": "Keep availability >= 98% and p99 latency <= 260ms under 1,500 req/s traffic.",
   "budget": 1300,
   "maxPower": 180,
   "hintCost": 1,
@@ -51,7 +49,7 @@
   "stages": [
     {
       "stage": 1,
-      "label": "Normal Hours",
+      "label": "Stage 1",
       "durationSec": 4,
       "rps": 700,
       "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
@@ -59,7 +57,7 @@
     },
     {
       "stage": 2,
-      "label": "Weekend Sale",
+      "label": "Stage 2",
       "durationSec": 6,
       "rps": 1500,
       "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
@@ -67,7 +65,7 @@
     }
   ],
   "hints": [
-    "Check per-node CPU saturation and p99 latency in the Metrics panel during Weekend Sale.",
-    "Compare compute saturation against database load before spending budget."
+    "Check per-node CPU saturation and p99 latency in Metrics during Stage 2.",
+    "Compare saturation across components before spending budget."
   ]
 }

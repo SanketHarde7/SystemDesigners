@@ -1240,6 +1240,8 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
   const nodeStatus = buildNodeStatusMap({
     nodes,
     reachableIds,
+    inAdj: graph.inAdj,
+    outAdj,
     perNodeLoadRatio,
     chaosVictimId,
     chaosSpofFailed,

@@ -53,7 +53,7 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
     });
   });
 
-  it('addGroupSibling creates a separate sibling card, clones wires, avoids overlap, and caps at 8 cards max', () => {
+  it('addGroupSibling creates an unwired sibling card, avoids overlap, and scales to 35+ cards with fast Tidy and zero cap', () => {
     let nodes = [
       { id: 'lb-1', groupId: 'lb-1', type: 'LOAD_BALANCER', tier: 1, count: 1, x: 245, y: 185 },
       { id: 'srv-1', groupId: 'srv-1', type: 'SERVER', tier: 1, count: 1, x: 565, y: 185 },
@@ -64,41 +64,48 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
       { from: 'srv-1', to: 'db-1' }
     ];
 
-    for (let copy = 2; copy <= MAX_GROUP_SIZE; copy += 1) {
+    const startMs = Date.now();
+    for (let copy = 2; copy <= 35; copy += 1) {
       const res = addGroupSibling({ nodes, connections, targetNodeId: 'srv-1' });
       expect(res.ok).toBe(true);
       nodes = res.nodes;
       connections = res.connections;
       expect(nodes.filter(n => n.groupId === 'srv-1').length).toBe(copy);
-      // Newly added card has cloned incoming & outgoing wires
-      expect(connections.some(c => c.from === 'lb-1' && c.to === res.siblingNode.id)).toBe(true);
-      expect(connections.some(c => c.from === res.siblingNode.id && c.to === 'db-1')).toBe(true);
-      assertZeroCardOverlaps(nodes);
+      // Newly added copy starts completely unwired (zero cloned wires)
+      expect(connections.some(c => c.from === res.siblingNode.id || c.to === res.siblingNode.id)).toBe(false);
     }
+    assertZeroCardOverlaps(nodes);
 
-    // 9th copy is blocked by MAX_GROUP_SIZE (8)
-    const ninth = addGroupSibling({ nodes, connections, targetNodeId: 'srv-1' });
-    expect(ninth.ok).toBe(false);
-    expect(ninth.reason).toBe('MAX_GROUP_SIZE');
-    expect(ninth.nodes.filter(n => n.groupId === 'srv-1').length).toBe(8);
+    // Unwired copies receive 0 traffic until student wires them
+    const preWireMetrics = solveNetworkTopology({
+      nodes,
+      connections,
+      targetRps: 1000,
+      trafficProfile: { read: 0.8, write: 0.2, static: 0, bot: 0 }
+    });
+    expect(preWireMetrics.nodeStatus[nodes[3].id].isUnconnected).toBe(true);
+    expect(preWireMetrics.nodeMetrics[nodes[3].id].rpsIn).toBe(0);
 
-    // Tidy layout on dense 10-card topology keeps zero overlaps & clean order
+    // Tidy layout compacts 37 cards (35 servers + LB + DB) cleanly with zero overlaps in <200ms
     const tidiedPositions = computeTidyPositions(nodes, { x: 16, y: 185 });
     const tidiedNodes = nodes.map(n => ({ ...n, ...tidiedPositions[n.id] }));
     assertZeroCardOverlaps(tidiedNodes);
 
-    // Auto-wire connects expanded cluster cleanly
+    // Simulation runs smoothly on 37 cards & wires
     const autoConns = buildAutoConnections(tidiedNodes);
-    const serverCards = tidiedNodes.filter(n => n.type === 'SERVER');
-    serverCards.forEach(s => {
-      expect(autoConns.some(c => c.from === 'lb-1' && c.to === s.id)).toBe(true);
-      expect(autoConns.some(c => c.from === s.id && c.to === 'db-1')).toBe(true);
+    const wiredRes = solveNetworkTopology({
+      nodes: tidiedNodes,
+      connections: autoConns,
+      targetRps: 5000,
+      trafficProfile: { read: 0.8, write: 0.2, static: 0, bot: 0 }
     });
+    expect(Date.now() - startMs).toBeLessThan(1500);
+    expect(wiredRes.nodeStatus[tidiedNodes[3].id].isUnconnected).toBe(false);
 
     // removeGroupSibling trims down cleanly
     const trimmed = removeGroupSibling({ nodes, connections, targetNodeId: 'srv-1' });
     expect(trimmed.ok).toBe(true);
-    expect(trimmed.nodes.filter(n => n.groupId === 'srv-1').length).toBe(7);
+    expect(trimmed.nodes.filter(n => n.groupId === 'srv-1').length).toBe(34);
   });
 
   it('engine collapses sibling cards for simulation, spreads metrics across siblings, and separates individually rewired or differently tiered siblings', () => {
@@ -179,7 +186,7 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
     const expanded = expandNodesToCards(incident.initialNodes, incident.initialConnections);
     expect(expanded.nodes.length).toBe(6); // 2 LB + 3 Servers + 1 DB
 
-    // Scale out to 4 Server cards via addGroupSibling and harden timeout + backoff
+    // Scale out to 4 Server cards via addGroupSibling, manually wire the new copy, and harden timeout + backoff
     const scaled = addGroupSibling({
       nodes: expanded.nodes,
       connections: expanded.connections,
@@ -187,6 +194,11 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
     });
     expect(scaled.ok).toBe(true);
     expect(scaled.nodes.filter(n => n.type === 'SERVER').length).toBe(4);
+    const manuallyWiredConns = [
+      ...scaled.connections,
+      ...scaled.nodes.filter(n => n.type === 'LOAD_BALANCER').map(lb => ({ from: lb.id, to: scaled.siblingNode.id })),
+      ...scaled.nodes.filter(n => n.type === 'DATABASE').map(db => ({ from: scaled.siblingNode.id, to: db.id }))
+    ];
 
     const patchedNodes = scaled.nodes.map(n =>
       n.type === 'SERVER'
@@ -201,7 +213,7 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
     const evalRes = await runSiegeEvaluation({
       mission: incident,
       nodes: patchedNodes,
-      connections: scaled.connections,
+      connections: manuallyWiredConns,
       stepDelayMs: 0,
       hintsUsed: 0
     });
@@ -217,25 +229,24 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
     expect(baseMetrics.totalCost).toBeGreaterThan(0);
   });
 
-  it('TurretNode shows distinct tier styling & animation, instance badges, 8-card cap, and zero stacked 3D copy layers', () => {
+  it('TurretNode shows distinct tier styling & animation, unlimited copy badge, and bidirectional ports', () => {
     const cardT1 = renderToStaticMarkup(
       <TurretNode
         node={{ id: 'srv-1', groupId: 'srv-1', type: 'SERVER', tier: 1, count: 1, x: 100, y: 100 }}
-        groupCount={8}
+        groupCount={12}
         groupIndex={2}
-        maxGroupSize={8}
         isSelected={true}
         status={{ loadRatio: 0.5 }}
       />
     );
     expect(cardT1).toContain('data-tier-level="1"');
     expect(cardT1).toContain('#2');
-    expect(cardT1).toContain('8/8');
-    // No stacked card phantom shadow divs (z-[-1] / z-[-2]) or 8× badge
-    expect(cardT1).not.toContain('8×');
+    expect(cardT1).toContain('12x');
+    expect(cardT1).toContain('data-port="left"');
+    expect(cardT1).toContain('data-port="right"');
+    // No stacked card phantom shadow divs or cap disable
     expect(cardT1).not.toContain('translate(7px, 7px)');
-    // Add copy button disabled when at 8/8
-    expect(cardT1).toMatch(/disabled=""[^>]*title="Max 8 cards per group/);
+    expect(cardT1).not.toContain('Max 8 cards per group');
 
     const cardT2 = renderToStaticMarkup(
       <TurretNode
@@ -263,8 +274,8 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
     expect(cardT3).toContain('T3');
     expect(cardT3).toContain('animate-tier-ultra');
 
-    // TurretInspector shows 8/8 cluster cap notice
-    const eightNodes = Array.from({ length: 8 }, (_, idx) => ({
+    // TurretInspector allows scaling past 8 cards when within budget
+    const twelveNodes = Array.from({ length: 12 }, (_, idx) => ({
       id: idx === 0 ? 'srv-1' : `srv-1__c${idx + 1}`,
       groupId: 'srv-1',
       type: 'SERVER',
@@ -275,15 +286,15 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
     }));
     const inspHtml = renderToStaticMarkup(
       <TurretInspector
-        selectedNode={eightNodes[0]}
-        nodes={eightNodes}
+        selectedNode={twelveNodes[0]}
+        nodes={twelveNodes}
         budget={5000}
         currentCost={1200}
         maxPower={500}
         currentPower={200}
       />
     );
-    expect(inspHtml).toContain('8/8');
-    expect(inspHtml).toContain('Limit 8/8 reached');
+    expect(inspHtml).toContain('12x');
+    expect(inspHtml).not.toContain('Limit 8/8');
   });
 });

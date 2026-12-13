@@ -16,7 +16,6 @@ import { inheritServiceRetryConfig } from './engine/retries';
 import { buildAutoConnections } from './engine/graph';
 import { findNonOverlappingPosition, computeTidyPositions } from './engine/layout';
 import {
-  MAX_GROUP_SIZE,
   expandNodesToCards,
   addGroupSibling,
   removeGroupSibling,
@@ -347,6 +346,12 @@ export default function App() {
     metrics
   ]);
 
+  useEffect(() => {
+    if (!liveSession.isRunning && liveSession.lastMetrics) {
+      setLiveSession(prev => ({ ...prev, lastMetrics: null }));
+    }
+  }, [nodes, connections, activeStageIdx]);
+
   const observabilityWindow = useMemo(
     () =>
       simulateObservabilityWindow({
@@ -483,7 +488,7 @@ export default function App() {
     const extraCost = Math.round(reg.cost * (nextTierData.costMult - currentTierData.costMult) * count);
     const extraPower = Math.round(reg.power * (nextTierData.powerMult - currentTierData.powerMult) * count);
 
-    if (metrics.totalCost + extraCost > mission.budget || metrics.totalPower + extraPower > mission.maxPower) {
+    if (metrics.totalCost + extraCost > mission.budget) {
       return;
     }
     if (!tryRecordIncidentAction(`Upgraded ${reg.name || target.type} to T${currentTier + 1}`)) return;
@@ -515,7 +520,7 @@ export default function App() {
   };
 
   const handleUpdateCount = (id, newCount) => {
-    if (newCount < 1 || newCount > MAX_GROUP_SIZE) return;
+    if (newCount < 1) return;
     const { target, siblings } = getGroupSiblings(nodes, id);
     if (!target) return;
     const currentCount = siblings.length || 1;
@@ -526,25 +531,17 @@ export default function App() {
       const tierData = reg?.tiers[(target.tier || 1) - 1] || reg?.tiers[0];
       const singleCost = Math.round((reg?.cost || 100) * (tierData?.costMult || 1));
       const singlePower = Math.round((reg?.power || 10) * (tierData?.powerMult || 1));
-      if (
-        metrics.totalCost + singleCost > mission.budget ||
-        metrics.totalPower + singlePower > mission.maxPower
-      ) {
+      if (metrics.totalCost + singleCost > mission.budget) {
         return;
       }
       const added = addGroupSibling({
         nodes,
         connections,
         targetNodeId: id,
-        ingressPos,
-        maxGroupSize: MAX_GROUP_SIZE
+        ingressPos
       });
       if (!added.ok) return;
-      if (
-        !tryRecordIncidentAction(
-          `Added ${reg?.name || target.type} copy (${newCount}/${MAX_GROUP_SIZE})`
-        )
-      ) {
+      if (!tryRecordIncidentAction(`Added ${reg?.name || target.type} copy (${newCount})`)) {
         return;
       }
       sfx.playTurretUpgrade();
@@ -559,11 +556,7 @@ export default function App() {
       targetNodeId: id
     });
     if (!removed.ok) return;
-    if (
-      !tryRecordIncidentAction(
-        `Removed ${reg?.name || target.type} copy (${newCount}/${MAX_GROUP_SIZE})`
-      )
-    ) {
+    if (!tryRecordIncidentAction(`Removed ${reg?.name || target.type} copy (${newCount})`)) {
       return;
     }
     sfx.playLaserShot();
@@ -699,14 +692,23 @@ export default function App() {
     setLiveSession(createLiveSession(mission));
   };
 
-  const handleAddConnection = (fromId, toId) => {
+  const handleAddConnection = (fromId, toId, fromPort = 'right', toPort = 'left') => {
     if (!fromId || !toId || fromId === toId) return;
-    const exists = connections.some(c => c.from === fromId && c.to === toId);
-    if (exists) return;
+    const existingIdx = connections.findIndex(c => c.from === fromId && c.to === toId);
+    if (existingIdx >= 0) {
+      const existing = connections[existingIdx];
+      if ((existing.fromPort || 'right') === fromPort && (existing.toPort || 'left') === toPort) {
+        return;
+      }
+      setConnections(prev =>
+        prev.map((c, i) => (i === existingIdx ? { ...c, fromPort, toPort } : c))
+      );
+      return;
+    }
     if (!tryRecordIncidentAction(`Wired ${fromId} -> ${toId}`)) return;
 
     sfx.playTurretUpgrade();
-    setConnections(prev => [...prev, { from: fromId, to: toId }]);
+    setConnections(prev => [...prev, { from: fromId, to: toId, fromPort, toPort }]);
   };
 
   const handleRemoveConnection = (fromId, toId) => {

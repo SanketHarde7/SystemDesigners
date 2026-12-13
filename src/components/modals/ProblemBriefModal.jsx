@@ -6,7 +6,7 @@ export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose
   if (!mission) return null;
   const isScenario = mission.mode === 'SANDBOX_SCENARIO';
   const brief = mission.problemBrief || {
-    scenario: mission.industryContext || mission.story || mission.objective,
+    scenario: mission.industryContext || mission.objective,
     bottleneck: isScenario
       ? 'Watch how latency, error rate, and node saturation evolve as traffic stages progress from steady launch to flash burst and storage slowdown.'
       : mission.eli5Summary,

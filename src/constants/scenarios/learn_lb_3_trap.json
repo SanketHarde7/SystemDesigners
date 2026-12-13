@@ -5,13 +5,11 @@
   "chapter": "load-balancer",
   "chapterOrder": 1,
   "levelInChapter": 3,
-  "levelKind": "trap",
   "noAutoConnect": true,
   "unlockReward": "CACHE",
-  "name": "Level 3: The Quiet Trap",
-  "story": "Your balanced fleet runs cleanly under normal load until one availability zone goes dark.",
-  "objective": "Stay >= 98% available with <= 260ms p99 through a full availability-zone outage.",
-  "industryContext": "Your balanced fleet runs cleanly under normal load until one availability zone goes dark.",
+  "name": "Level 3",
+  "objective": "Maintain >= 98% availability and <= 260ms p99 latency within budget across all stages.",
+  "industryContext": "Maintain >= 98% availability and <= 260ms p99 latency within budget across all stages.",
   "budget": 2500,
   "maxPower": 280,
   "hintCost": 1,
@@ -63,7 +61,7 @@
   "stages": [
     {
       "stage": 1,
-      "label": "Steady State",
+      "label": "Stage 1",
       "durationSec": 4,
       "rps": 1400,
       "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
@@ -71,7 +69,7 @@
     },
     {
       "stage": 2,
-      "label": "Zone Outage",
+      "label": "Stage 2",
       "durationSec": 6,
       "rps": 1400,
       "trafficProfile": { "read": 0.85, "write": 0.15, "static": 0, "bot": 0 },
@@ -85,7 +83,7 @@
     }
   ],
   "hints": [
-    "Look at health_check_failed and 5xx errors in Logs during the Zone Outage stage.",
-    "Check every tier in your request path to see what happens when any single zone disappears."
+    "Inspect Logs and node health during Stage 2.",
+    "Verify whether traffic still succeeds if any single active component fails."
   ]
 }

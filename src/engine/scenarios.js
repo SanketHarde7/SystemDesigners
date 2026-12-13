@@ -41,7 +41,7 @@ export function validateScenarioDefinition(raw) {
 
   const desc = mode === 'INCIDENT'
     ? (raw.symptomOnly || raw.industryContext || raw.objective)
-    : (raw.industryContext || raw.objective || raw.story);
+    : (raw.industryContext || raw.objective);
   if (!desc || typeof desc !== 'string' || !desc.trim()) {
     errors.push(
       `Scenario "${labelId}" must define a non-empty description (${mode === 'INCIDENT' ? '"symptomOnly" or "objective"' : '"industryContext"'}).`
@@ -355,9 +355,7 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
     chapter: raw.chapter || null,
     chapterOrder: raw.chapterOrder ?? null,
     levelInChapter: raw.levelInChapter ?? null,
-    levelKind: raw.levelKind || null,
     title: raw.name || raw.title || 'Build Scenario',
-    story: raw.story || raw.industryContext || '',
     objective: raw.objective || raw.industryContext || '',
     noAutoConnect: Boolean(raw.noAutoConnect || raw.track === 'LEARN'),
     newWeaponReward: raw.unlockReward || raw.newWeaponReward || null,

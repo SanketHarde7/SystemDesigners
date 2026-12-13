@@ -70,8 +70,8 @@ export function findNonOverlappingPosition({
         ? Math.max(115, Math.round(preferredCenter.y - CARD_HEIGHT / 2))
         : 185;
 
-  const colStep = CARD_WIDTH + 128;
-  const rowStep = CARD_HEIGHT + 64;
+  const colStep = CARD_WIDTH + 96;
+  const rowStep = CARD_HEIGHT + 56;
 
   const isFree = (x, y) => {
     const candidate = { x1: x, y1: y, x2: x + CARD_WIDTH, y2: y + CARD_HEIGHT };
@@ -82,19 +82,26 @@ export function findNonOverlappingPosition({
     return { x: Math.round(baseX), y: Math.round(baseY) };
   }
 
-  // Search concentric column/row offsets alternating below, above, right, left
-  const rowOffsets = [0, 1, -1, 2, -2, 3, -3, 4];
-  const colOffsets = [0, 1, -1, 2, -2, 3];
-  for (let radius = 1; radius <= 6; radius++) {
-    for (const cOff of colOffsets) {
-      for (const rOff of rowOffsets) {
-        if (Math.max(Math.abs(cOff), Math.abs(rOff)) > radius) continue;
-        const candX = Math.round(baseX + cOff * colStep);
-        const candY = Math.round(baseY + rOff * rowStep);
-        if (candX < ingressPos.x + INGRESS_WIDTH + MIN_GAP_X) continue;
-        if (candY < 90) continue;
-        if (isFree(candX, candY)) {
-          return { x: candX, y: candY };
+  // Scalable multi-column spiral supporting 30+ cards with zero overlap
+  const maxRows = Math.max(8, Math.ceil(existingNodes.length / 4) + 4);
+  const maxCols = Math.max(8, Math.ceil(existingNodes.length / 5) + 4);
+  for (let radius = 1; radius <= Math.max(maxRows, maxCols); radius++) {
+    for (let dc = 0; dc <= radius; dc++) {
+      for (const cSign of dc === 0 ? [1] : [1, -1]) {
+        const cOff = dc * cSign;
+        for (let dr = 0; dr <= radius; dr++) {
+          for (const rSign of dr === 0 ? [1] : [1, -1]) {
+            const rOff = dr * rSign;
+            if (Math.max(dc, dr) !== radius) continue;
+            const candX = Math.round(baseX + cOff * colStep);
+            const candY = Math.round(baseY + rOff * rowStep);
+            if (candX < ingressPos.x + INGRESS_WIDTH + MIN_GAP_X) continue;
+            if (candY < 90) continue;
+            if (radius <= 2 && candY > 480) continue;
+            if (isFree(candX, candY)) {
+              return { x: candX, y: candY };
+            }
+          }
         }
       }
     }
@@ -105,7 +112,8 @@ export function findNonOverlappingPosition({
 }
 
 /**
- * Computes clean Left-to-Right stage layout with guaranteed wire & quick-bar clearance.
+ * Computes clean Left-to-Right stage layout wrapping large clusters into sub-columns
+ * so 30+ cards tidy cleanly with zero overlap and compact bounding-box aspect ratio.
  */
 export function computeTidyPositions(nodes = [], ingressPos = { x: 16, y: 185 }) {
   const activeStages = ARCHITECTURE_STAGES.filter((st) =>
@@ -114,27 +122,38 @@ export function computeTidyPositions(nodes = [], ingressPos = { x: 16, y: 185 })
   const positions = {};
   const CENTER_Y = Math.max(185, ingressPos.y);
   const X_START = ingressPos.x + INGRESS_WIDTH + 96;
-  const X_STEP = CARD_WIDTH + 128;
-  const Y_GAP = CARD_HEIGHT + 64;
+  const SUB_COL_STEP = CARD_WIDTH + 64;
+  const STAGE_GAP_X = 96;
+  const Y_GAP = CARD_HEIGHT + 56;
+  const MAX_ROWS_PER_COL = 5;
 
-  activeStages.forEach((st, colIdx) => {
+  let cursorX = X_START;
+
+  activeStages.forEach((st) => {
     const stageNodes = nodes
       .filter((n) => getComponentMeta(n.type).stage === st.id)
       .sort(
         (a, b) =>
-          (a.groupId || a.id).localeCompare(b.groupId || b.id) ||
-          (a.id || '').localeCompare(b.id || '')
+          (a.groupId || a.id).localeCompare(b.groupId || b.id, undefined, { numeric: true }) ||
+          (a.id || '').localeCompare(b.id || '', undefined, { numeric: true })
       );
-    const colX = X_START + colIdx * X_STEP;
-    const totalHeight = (stageNodes.length - 1) * Y_GAP;
+
+    const rowsPerCol = Math.max(1, MAX_ROWS_PER_COL);
+    const subCols = Math.max(1, Math.ceil(stageNodes.length / rowsPerCol));
+    const visibleRows = Math.min(stageNodes.length, rowsPerCol);
+    const totalHeight = (visibleRows - 1) * Y_GAP;
     const startY = Math.max(95, CENTER_Y - totalHeight / 2);
 
-    stageNodes.forEach((n, rowIdx) => {
+    stageNodes.forEach((n, idx) => {
+      const subColIdx = Math.floor(idx / rowsPerCol);
+      const rowIdx = idx % rowsPerCol;
       positions[n.id] = {
-        x: Math.round(colX),
+        x: Math.round(cursorX + subColIdx * SUB_COL_STEP),
         y: Math.round(startY + rowIdx * Y_GAP)
       };
     });
+
+    cursorX += (subCols - 1) * SUB_COL_STEP + CARD_WIDTH + STAGE_GAP_X;
   });
 
   return positions;

@@ -321,12 +321,12 @@ export function Header({
                               <div className="min-w-0">
                                 <div className="font-bold flex items-center gap-1.5">
                                   <span className="px-1.5 py-0.5 rounded bg-teal-950/70 text-teal-300 border border-teal-500/40 font-mono text-[9px] uppercase">
-                                    {m.levelKind || `L${m.levelInChapter || 1}`}
+                                    L{m.levelInChapter || 1}
                                   </span>
                                   <span className="truncate">{m.title}</span>
                                 </div>
                                 <div className="text-[10px] text-slate-400 truncate mt-0.5">
-                                  {m.story || m.objective}
+                                  {m.objective}
                                 </div>
                               </div>
                               <div className="flex items-center gap-0.5 shrink-0">
