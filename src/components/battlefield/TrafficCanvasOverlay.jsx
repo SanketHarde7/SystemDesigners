@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { buildRenderedEdgeSpecs } from './wireGeometry';
-import { allocateEdgeParticleBudgets, renderParticleFrame } from './trafficParticleEngine';
+import {
+  allocateEdgeParticleBudgets,
+  renderParticleFrame,
+  renderSpikePulseFrame
+} from './trafficParticleEngine';
 import { normalizeAnimationMode } from '../../constants/motionTokens';
 
 /**
- * Renders all continuous wire traffic dots on ONE HTML5 `<canvas>` layer
+ * Renders all continuous wire traffic dots and single-shot spike pulses on ONE HTML5 `<canvas>` layer
  * driven by a single `requestAnimationFrame` loop. Pauses automatically when
  * `document.hidden` is true or when `animationMode === 'off'`.
  */
@@ -17,6 +21,7 @@ export function TrafficCanvasOverlay({
   metrics = null,
   trafficProfile = null,
   isSiegeRunning = false,
+  spikePulseTrigger = 0,
   animationMode = 'full',
   containerSize = { width: 1200, height: 700 }
 }) {
@@ -40,8 +45,15 @@ export function TrafficCanvasOverlay({
     [edgeSpecs.allEdges, mode, isSiegeRunning]
   );
 
-  const latestRef = useRef({ budgets, pan, zoom, mode, containerSize });
-  latestRef.current = { budgets, pan, zoom, mode, containerSize };
+  const latestRef = useRef({ budgets, allEdges: edgeSpecs.allEdges, pan, zoom, mode, containerSize });
+  latestRef.current = { budgets, allEdges: edgeSpecs.allEdges, pan, zoom, mode, containerSize };
+  const pulseStartRef = useRef(0);
+
+  useEffect(() => {
+    if (spikePulseTrigger > 0 && mode !== 'off') {
+      pulseStartRef.current = performance.now();
+    }
+  }, [spikePulseTrigger, mode]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -65,18 +77,27 @@ export function TrafficCanvasOverlay({
 
     let rafId = null;
     const startMs = performance.now();
+    const SPIKE_PULSE_DURATION_MS = 650;
 
     const frame = nowMs => {
       if (typeof document !== 'undefined' && document.hidden) {
         rafId = null;
         return;
       }
-      const { budgets: curBudgets, pan: curPan, zoom: curZoom, containerSize: curSize } = latestRef.current;
+      const { budgets: curBudgets, allEdges, pan: curPan, zoom: curZoom, containerSize: curSize } = latestRef.current;
       const cw = Math.max(1, Math.round(curSize.width));
       const ch = Math.max(1, Math.round(curSize.height));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cw, ch);
       renderParticleFrame(ctx, curBudgets, (nowMs - startMs) / 1000, curPan, curZoom);
+      if (pulseStartRef.current > 0) {
+        const pulseProgress = (nowMs - pulseStartRef.current) / SPIKE_PULSE_DURATION_MS;
+        if (pulseProgress >= 1) {
+          pulseStartRef.current = 0;
+        } else if (pulseProgress > 0) {
+          renderSpikePulseFrame(ctx, allEdges, pulseProgress, curPan, curZoom);
+        }
+      }
       rafId = window.requestAnimationFrame(frame);
     };
 

@@ -30,6 +30,7 @@ export function TurretNode({
   isSpacePanning,
   isDragging = false,
   isJustDropped = false,
+  isDimmedByAlert = false,
   animationMode = 'full',
   tierUpgradeDeltaPreview = null,
   flipQuickBar = false,
@@ -235,7 +236,7 @@ export function TurretNode({
         height: '116px',
         background: cardBackground,
         boxShadow: cardShadow,
-        opacity: isDead ? 0.45 : isFailing ? 0.65 : 1,
+        opacity: isDead ? 0.45 : isDimmedByAlert ? 0.48 : isFailing ? 0.65 : 1,
         borderTopColor: isSelected ? meta.accent : undefined,
         borderRightColor: isSelected ? meta.accent : undefined,
         borderBottomColor: isSelected ? meta.accent : undefined,
@@ -247,6 +248,7 @@ export function TurretNode({
       }}
       data-recovering={isRecovering ? 'true' : 'false'}
       data-failing={isFailing ? 'true' : 'false'}
+      data-alert-dimmed={isDimmedByAlert ? 'true' : 'false'}
       // IMPORTANT: Never use transition-all on positionable nodes; animating left/top causes wire lag during drag!
       className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between ${
         isDragging ? 'card-dragging z-40' : isJustDropped || isRecovering ? 'card-settle z-20' : 'card-interactive z-10'

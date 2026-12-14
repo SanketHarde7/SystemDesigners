@@ -216,3 +216,32 @@ export function renderParticleFrame(ctx, budgets, elapsedSec, pan = { x: 0, y: 0
   ctx.restore();
   return drawn;
 }
+
+/**
+ * Renders ONE single-shot spike pulse along active edges when Traffic Spike is triggered.
+ */
+export function renderSpikePulseFrame(ctx, edges = [], progress = 0, pan = { x: 0, y: 0 }, zoom = 1) {
+  let drawn = 0;
+  if (!ctx || !edges || edges.length === 0 || progress <= 0 || progress >= 1) return drawn;
+
+  ctx.save();
+  ctx.translate(pan.x, pan.y);
+  ctx.scale(zoom, zoom);
+
+  const alpha = Math.max(0, Math.min(0.95, Math.sin(progress * Math.PI) * 1.1));
+  for (let i = 0; i < edges.length; i++) {
+    const edge = edges[i];
+    if (!edge?.telemetry || (edge.telemetry.rps || 0) <= 0) continue;
+    const c = edge.curve;
+    const pt = sampleCubicPoint(c.x1, c.y1, c.c1x, c.c1y, c.c2x, c.c2y, c.x2, c.y2, progress);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#FBBF24';
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+    drawn++;
+  }
+
+  ctx.restore();
+  return drawn;
+}

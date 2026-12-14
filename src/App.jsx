@@ -144,6 +144,7 @@ export default function App() {
       Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     return getDefaultAnimationMode(prefersReduced);
   });
+  const [spikePulseTrigger, setSpikePulseTrigger] = useState(0);
 
   const [isSiegeRunning, setIsSiegeRunning] = useState(false);
   const [siegeProgress, setSiegeProgress] = useState(null);
@@ -759,6 +760,7 @@ export default function App() {
   };
 
   const handleTriggerLiveSpike = () => {
+    setSpikePulseTrigger(c => c + 1);
     setLiveSession(prev => triggerLiveSpike(prev, mission));
   };
 
@@ -1109,6 +1111,7 @@ export default function App() {
             setRevealedHintsCount(c => Math.min(total, c + 1));
           }}
           animationMode={animationMode}
+          spikePulseTrigger={spikePulseTrigger}
         />
 
         {showInspectorDrawer && (

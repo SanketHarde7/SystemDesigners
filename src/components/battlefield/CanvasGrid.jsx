@@ -25,6 +25,24 @@ import {
 const MIN_ZOOM = 0.12;
 const MAX_ZOOM = 2.5;
 
+/**
+ * Classifies overall edge vignette health tint cleanly ('calm' | 'pressure' | 'outage').
+ */
+export function deriveCanvasHealthTint(metrics = {}, activeAlerts = []) {
+  const err = metrics?.errorRate || 0;
+  const dbLoad = metrics?.dbLoad || 0;
+  const srvLoad = metrics?.serverLoad || 0;
+  const lat = metrics?.latencyMs || 0;
+
+  if (metrics?.hasBrokenPath || metrics?.hasCycle || err >= 0.15) {
+    return 'outage';
+  }
+  if (err > 0.01 || dbLoad > 0.8 || srvLoad > 0.8 || lat > 150 || (activeAlerts?.length || 0) > 0) {
+    return 'pressure';
+  }
+  return 'calm';
+}
+
 export function CanvasGrid({
   mission,
   nodes,
@@ -66,6 +84,7 @@ export function CanvasGrid({
   scenarioRevealedHintsCount = 0,
   onRevealScenarioHint = null,
   animationMode = 'full',
+  spikePulseTrigger = 0,
 }) {
   const containerRef = useRef(null);
   const draggingNodeRef = useRef(null);
@@ -88,7 +107,9 @@ export function CanvasGrid({
   const [draggingIngress, setDraggingIngress] = useState(false);
   const [justDroppedId, setJustDroppedId] = useState(null);
   const [hoveredEdgeKey, setHoveredEdgeKey] = useState(null);
+  const [alertFocusNodeId, setAlertFocusNodeId] = useState(null);
   const dropSettleTimerRef = useRef(null);
+  const prevAlertedNodesRef = useRef(new Set());
   const nearTargetPortRef = useRef(null);
   const [showHints, setShowHints] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
@@ -496,6 +517,31 @@ export function CanvasGrid({
   nearTargetPortRef.current = nearTargetPort;
 
   const gridSpacing = Math.max(8, 24 * zoom);
+  const deepGridSpacing = Math.max(24, 96 * zoom);
+  const healthTint = deriveCanvasHealthTint(metrics, activeAlerts);
+  const showDepthGrid = animationMode === 'full';
+
+  // Softly focus on newly alerted node by temporarily dimming sibling cards (zero camera pan/zoom)
+  useEffect(() => {
+    const statusMap = metrics?.nodeStatus || {};
+    const currentAlerted = new Set(
+      nodes
+        .filter(n => {
+          const st = statusMap[n.id];
+          return st && (st.isOverloaded || st.isDead || (st.errorRate || 0) >= 0.15);
+        })
+        .map(n => n.id)
+    );
+    const newlyAlerted = Array.from(currentAlerted).find(id => !prevAlertedNodesRef.current.has(id));
+    prevAlertedNodesRef.current = currentAlerted;
+
+    if (newlyAlerted && animationMode !== 'off') {
+      setAlertFocusNodeId(newlyAlerted);
+      const timer = setTimeout(() => setAlertFocusNodeId(null), MOTION_DURATIONS.xlong + 150);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [metrics?.nodeStatus, nodes, animationMode]);
 
   return (
     <div
@@ -519,9 +565,26 @@ export function CanvasGrid({
         isPanDragging ? 'cursor-grabbing' : isSpacePanning ? 'cursor-grab' : 'cursor-default'
       }`}
     >
-      {/* 0. Infinite Eraser.io Dot-Grid SVG Pattern synchronized with Pan & Zoom */}
+      {/* 0. Infinite Eraser.io Dot-Grid SVG Pattern + optional subtle pan-only depth layer (Full mode) */}
       <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
         <defs>
+          {showDepthGrid && (
+            <pattern
+              id="deep-dot-grid"
+              x={pan.x * 0.42}
+              y={pan.y * 0.42}
+              width={deepGridSpacing}
+              height={deepGridSpacing}
+              patternUnits="userSpaceOnUse"
+            >
+              <circle
+                cx={deepGridSpacing / 2}
+                cy={deepGridSpacing / 2}
+                r={Math.max(1, Math.min(2.4, 1.5 * zoom))}
+                fill="rgba(148, 163, 184, 0.08)"
+              />
+            </pattern>
+          )}
           <pattern
             id="infinite-dot-grid"
             x={pan.x}
@@ -538,8 +601,48 @@ export function CanvasGrid({
             />
           </pattern>
         </defs>
+        {showDepthGrid && (
+          <rect
+            width="100%"
+            height="100%"
+            fill="url(#deep-dot-grid)"
+            data-grid-depth="true"
+          />
+        )}
         <rect width="100%" height="100%" fill="url(#infinite-dot-grid)" />
       </svg>
+
+      {/* 0b. Background Health Edge Tint (screen edges only; static gradients changing slowly by opacity, zero loops) */}
+      <div
+        aria-hidden="true"
+        data-health-edge-tint={healthTint}
+        className="absolute inset-0 pointer-events-none z-[1]"
+      >
+        <div
+          style={{
+            opacity: healthTint === 'outage' ? 0.42 : 0,
+            transition: 'opacity var(--motion-xlong) var(--ease-productive)',
+            background: 'radial-gradient(circle at center, transparent 62%, rgba(244, 63, 94, 0.24) 100%)'
+          }}
+          className="absolute inset-0"
+        />
+        <div
+          style={{
+            opacity: healthTint === 'pressure' ? 0.36 : 0,
+            transition: 'opacity var(--motion-xlong) var(--ease-productive)',
+            background: 'radial-gradient(circle at center, transparent 64%, rgba(245, 158, 11, 0.20) 100%)'
+          }}
+          className="absolute inset-0"
+        />
+        <div
+          style={{
+            opacity: healthTint === 'calm' ? 0.28 : 0,
+            transition: 'opacity var(--motion-xlong) var(--ease-productive)',
+            background: 'radial-gradient(circle at center, transparent 66%, rgba(16, 185, 129, 0.14) 100%)'
+          }}
+          className="absolute inset-0"
+        />
+      </div>
 
       {/* 1. Full-Viewport Infinite Connections Layer (Wires underneath cards) */}
       <ConnectionLines
@@ -568,6 +671,7 @@ export function CanvasGrid({
         metrics={metrics}
         trafficProfile={trafficProfile}
         isSiegeRunning={isSiegeRunning}
+        spikePulseTrigger={spikePulseTrigger}
         animationMode={animationMode}
         containerSize={containerSize}
       />
@@ -658,6 +762,7 @@ export function CanvasGrid({
                   isSpacePanning={isSpacePanning}
                   isDragging={draggingNodeId === node.id}
                   isJustDropped={justDroppedId === node.id}
+                  isDimmedByAlert={Boolean(alertFocusNodeId && alertFocusNodeId !== node.id)}
                   animationMode={animationMode}
                   flipQuickBar={node.y * zoom + pan.y < 95}
                   onSelect={(e) => {
