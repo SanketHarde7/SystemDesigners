@@ -226,3 +226,65 @@
 .animate-unlock-rise {
   animation: unlockRise var(--motion-medium) var(--ease-expressive) both;
 }
+
+@keyframes subtleShimmer {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.09;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+
+.card-overload-shimmer {
+  animation: subtleShimmer calc(var(--motion-xlong) * 3) var(--ease-productive) infinite;
+}
+
+@keyframes rotorSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-lb-rotor {
+  transform-origin: center;
+  animation: rotorSpin calc(var(--motion-xlong) * 2.5) linear infinite;
+}
+
+@keyframes tierRingOut {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.05);
+    opacity: 0;
+  }
+}
+
+.tier-up-ring {
+  animation: tierRingOut var(--motion-long) var(--ease-expressive) both;
+}
+
+@keyframes tierFloatUp {
+  0% {
+    transform: translateY(4px);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-16px);
+    opacity: 0;
+  }
+}
+
+.tier-up-float {
+  animation: tierFloatUp var(--motion-long) var(--ease-expressive) both;
+}

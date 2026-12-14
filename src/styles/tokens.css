@@ -116,7 +116,9 @@
 :root[data-animation='calm'] .animate-tier-pro,
 :root[data-animation='calm'] .animate-tier-ultra,
 :root[data-animation='calm'] .animate-flow-line,
-:root[data-animation='calm'] .animate-flow-fast {
+:root[data-animation='calm'] .animate-flow-fast,
+:root[data-animation='calm'] .animate-lb-rotor,
+:root[data-animation='calm'] .card-overload-shimmer {
   animation: none !important;
 }
 

@@ -658,6 +658,7 @@ export function CanvasGrid({
                   isSpacePanning={isSpacePanning}
                   isDragging={draggingNodeId === node.id}
                   isJustDropped={justDroppedId === node.id}
+                  animationMode={animationMode}
                   flipQuickBar={node.y * zoom + pan.y < 95}
                   onSelect={(e) => {
                     e.stopPropagation();

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Unplug,
@@ -12,6 +12,15 @@ import {
 import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta, STAGE_MAP } from '../../constants/architectureSymbols';
 import { getNodeCapacity } from '../../engine/simulation';
+import { MOTION_DURATIONS } from '../../constants/motionTokens';
+import {
+  formatCompactCapValue,
+  getCoreCountForTier,
+  getLitCoreCount,
+  computeQueueBlockFill,
+  interpolateCapacityValues,
+  computeCapacityDeltaLabel
+} from './cardVisuals';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
 import { NodePortHandles } from './NodePortHandles';
 
@@ -21,6 +30,8 @@ export function TurretNode({
   isSpacePanning,
   isDragging = false,
   isJustDropped = false,
+  animationMode = 'full',
+  tierUpgradeDeltaPreview = null,
   flipQuickBar = false,
   groupCount = 1,
   groupIndex = 1,
@@ -54,6 +65,74 @@ export function TurretNode({
   const isUnconnected = status ? status.isUnconnected : false;
   const hasWire = status ? Boolean(status.hasWire) : false;
   const isStateful = node.stateful !== undefined ? node.stateful : reg.stateType === 'STATEFUL';
+  const errorRate = status?.errorRate ?? 0;
+  const isFailing = isDead || (!isUnconnected && errorRate >= 0.45);
+  const consistencyMode = node.consistencyMode || 'STRONG';
+
+  const nodeCap = getNodeCapacity(node.type, currentTier, count, { consistencyMode });
+  const prevTierRef = useRef(currentTier);
+  const wasDegradedRef = useRef(isOverloaded || isFailing);
+
+  const [displayCap, setDisplayCap] = useState(nodeCap);
+  const [tierDeltaLabel, setTierDeltaLabel] = useState(tierUpgradeDeltaPreview || '');
+  const [isTierUpActive, setIsTierUpActive] = useState(Boolean(tierUpgradeDeltaPreview));
+  const [isRecovering, setIsRecovering] = useState(false);
+
+  useEffect(() => {
+    const prevTier = prevTierRef.current;
+    prevTierRef.current = currentTier;
+
+    if (currentTier <= prevTier) {
+      setDisplayCap(nodeCap);
+      return undefined;
+    }
+
+    const prevCap = getNodeCapacity(node.type, prevTier, count, { consistencyMode });
+    const deltaText = computeCapacityDeltaLabel(node.type, prevTier, currentTier, count, consistencyMode);
+    setTierDeltaLabel(deltaText);
+    setIsTierUpActive(true);
+
+    const clearTimer = setTimeout(() => {
+      setIsTierUpActive(false);
+    }, MOTION_DURATIONS.long);
+
+    if (animationMode === 'off' || typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      setDisplayCap(nodeCap);
+      return () => clearTimeout(clearTimer);
+    }
+
+    const startMs = performance.now();
+    const countDur = Math.min(380, MOTION_DURATIONS.long);
+    let rafId = null;
+
+    const tickCount = nowMs => {
+      const elapsed = nowMs - startMs;
+      const p = Math.min(1, elapsed / countDur);
+      const easedP = 1 - Math.pow(1 - p, 2);
+      setDisplayCap(interpolateCapacityValues(prevCap, nodeCap, easedP));
+      if (p < 1) {
+        rafId = window.requestAnimationFrame(tickCount);
+      }
+    };
+    rafId = window.requestAnimationFrame(tickCount);
+
+    return () => {
+      clearTimeout(clearTimer);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [currentTier, node.type, count, consistencyMode, animationMode]);
+
+  useEffect(() => {
+    const currentlyDegraded = isOverloaded || isFailing;
+    const wasDegraded = wasDegradedRef.current;
+    wasDegradedRef.current = currentlyDegraded;
+    if (wasDegraded && !currentlyDegraded && !isUnconnected) {
+      setIsRecovering(true);
+      const timer = setTimeout(() => setIsRecovering(false), MOTION_DURATIONS.short);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [isOverloaded, isFailing, isUnconnected]);
 
   const loadPct = Math.round(loadRatio * 100);
   const statusDot = isUnconnected
@@ -88,17 +167,14 @@ export function TurretNode({
     ? 'bg-amber-400'
     : 'bg-emerald-400';
 
-  const formatCompactCap = v =>
-    v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, '')}k` : `${v}`;
-  const nodeCap = getNodeCapacity(node.type, currentTier, count, {
-    consistencyMode: node.consistencyMode || 'STRONG'
-  });
+  const formatCompactCap = formatCompactCapValue;
+  const activeCap = isTierUpActive ? displayCap : nodeCap;
   const totalRps = tierData.writeRps
-    ? `${formatCompactCap(nodeCap.readRps)} R · ${formatCompactCap(nodeCap.writeRps)} W`
+    ? `${formatCompactCap(activeCap.readRps)} R · ${formatCompactCap(activeCap.writeRps)} W`
     : tierData.ramGb
-    ? `${formatCompactCap(nodeCap.rps)}/s · ${tierData.ramGb}GB`
-    : nodeCap.rps
-    ? `${formatCompactCap(nodeCap.rps)}/s`
+    ? `${formatCompactCap(activeCap.rps)}/s · ${tierData.ramGb}GB`
+    : activeCap.rps
+    ? `${formatCompactCap(activeCap.rps)}/s`
     : '';
 
   const showQuickBarBelow = flipQuickBar;
@@ -159,6 +235,7 @@ export function TurretNode({
         height: '116px',
         background: cardBackground,
         boxShadow: cardShadow,
+        opacity: isDead ? 0.45 : isFailing ? 0.65 : 1,
         borderTopColor: isSelected ? meta.accent : undefined,
         borderRightColor: isSelected ? meta.accent : undefined,
         borderBottomColor: isSelected ? meta.accent : undefined,
@@ -168,9 +245,11 @@ export function TurretNode({
           ? meta.accent
           : undefined
       }}
+      data-recovering={isRecovering ? 'true' : 'false'}
+      data-failing={isFailing ? 'true' : 'false'}
       // IMPORTANT: Never use transition-all on positionable nodes; animating left/top causes wire lag during drag!
       className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between ${
-        isDragging ? 'card-dragging z-40' : isJustDropped ? 'card-settle z-20' : 'card-interactive z-10'
+        isDragging ? 'card-dragging z-40' : isJustDropped || isRecovering ? 'card-settle z-20' : 'card-interactive z-10'
       } ${
         isSpacePanning
           ? 'cursor-grab'
@@ -179,8 +258,42 @@ export function TurretNode({
           : 'cursor-grab active:cursor-grabbing'
       } ${cardStyleClass} ${
         currentTier === 3 ? 'border-l-[5px] border-[2px]' : 'border-l-[4px]'
-      } ${isDead ? 'opacity-45 grayscale border-dashed border-rose-500' : ''}`}
+      } ${isDead ? 'grayscale border-dashed border-rose-500' : ''}`}
     >
+      {/* Overload subtle slow shimmer (no flash; paused cleanly in Calm/Off via ambient-motion) */}
+      {isOverloaded && !isDead && !isUnconnected && animationMode !== 'off' && (
+        <div
+          aria-hidden="true"
+          data-overload-shimmer="true"
+          className="absolute inset-0 rounded-[10px] overflow-hidden pointer-events-none z-0"
+        >
+          <div
+            className="w-1/2 h-full card-overload-shimmer ambient-motion"
+            style={{ background: 'linear-gradient(90deg, transparent, rgba(251, 113, 133, 0.25), transparent)' }}
+          />
+        </div>
+      )}
+
+      {/* Tier Upgrade: Category Ring & Floating +Capacity within long token (400ms) */}
+      {isTierUpActive && animationMode !== 'off' && (
+        <>
+          <div
+            aria-hidden="true"
+            data-tier-up-ring="true"
+            style={{ borderColor: meta.accent }}
+            className="absolute -inset-1 rounded-[14px] border-2 pointer-events-none z-30 tier-up-ring"
+          />
+          {tierDeltaLabel && (
+            <div
+              data-tier-up-float="true"
+              style={{ color: meta.accent, backgroundColor: '#10141B', borderColor: meta.accent }}
+              className="absolute -top-3 right-2 px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-extrabold pointer-events-none z-30 tier-up-float"
+            >
+              {tierDeltaLabel}
+            </div>
+          )}
+        </>
+      )}
       {currentTier >= 2 && (
         <div
           aria-hidden="true"
@@ -344,7 +457,7 @@ export function TurretNode({
       {node.type === 'DATABASE' || node.type === 'SHARD_DB' ? (
         <div className="flex items-stretch justify-between gap-2 pt-1 border-t border-[#283140] flex-1 min-h-0">
           <div className="flex flex-col justify-between min-w-0 flex-1 py-0.5">
-            <div className="text-[10px] font-mono text-slate-200 font-bold truncate">{totalRps}</div>
+            <div data-cap-readout="true" className="text-[10px] font-mono text-slate-200 font-bold truncate">{totalRps}</div>
             <div className="flex items-center gap-1">
               {node.consistencyMode === 'EVENTUAL' ? (
                 <span className="px-1.5 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-500/40 text-[9px] font-bold">
@@ -389,6 +502,7 @@ export function TurretNode({
                   viewBox="0 0 64 54"
                   data-db-tank="true"
                   data-db-overflow={isOverflow ? 'true' : 'false'}
+                  data-db-fill-pct={Math.round(rawFill * 100)}
                   aria-label="Database Tank"
                 >
                   {/* Tank cylinder */}
@@ -402,16 +516,22 @@ export function TurretNode({
                     stroke={isOverflow ? '#FB7185' : '#475569'}
                     strokeWidth="1.8"
                   />
-                  {/* Liquid fill */}
-                  {fillH > 0 && (
+                  {/* Liquid fill strictly scaled via transform scaleY */}
+                  {rawFill > 0 && (
                     <rect
                       x="12"
-                      y={48 - fillH}
+                      y="10"
                       width="40"
-                      height={fillH}
+                      height="38"
                       rx="4"
                       fill={liquidColor}
                       opacity="0.92"
+                      style={{
+                        transformBox: 'fill-box',
+                        transformOrigin: 'center bottom',
+                        transform: `scaleY(${Math.max(0.08, rawFill).toFixed(3)})`,
+                        transition: 'transform var(--motion-medium) var(--ease-productive)'
+                      }}
                     />
                   )}
                   {/* Top wave & rim */}
@@ -437,10 +557,74 @@ export function TurretNode({
         </div>
       ) : (
         <>
-          {/* Middle Row */}
-          <div className="flex items-center justify-between gap-1 text-[10px] font-mono">
-            <span className="text-slate-200 font-bold truncate">{totalRps}</span>
+          {/* Middle Row: Capacity + Core / Rotor / State Indicators */}
+          <div className="flex items-center justify-between gap-1 text-[10px] font-mono relative z-[1]">
+            <span data-cap-readout="true" className="text-slate-200 font-bold truncate">{totalRps}</span>
             <div className="flex items-center gap-1">
+              {(node.type === 'SERVER' || node.type === 'LAMBDA' || node.type === 'WORKER') && (() => {
+                const totalCores = getCoreCountForTier(currentTier);
+                const litCores = isUnconnected ? 0 : getLitCoreCount(loadRatio, totalCores);
+                const activeColor = isOverloaded ? '#FB7185' : meta.accent;
+                return (
+                  <div
+                    data-server-cores="true"
+                    data-total-cores={totalCores}
+                    data-lit-cores={litCores}
+                    className="flex items-center gap-[2px] px-1 py-0.5 rounded bg-[#10141B] border border-[#283140]"
+                    title={`${litCores}/${totalCores} compute cores active`}
+                  >
+                    {Array.from({ length: totalCores }).map((_, idx) => {
+                      const lit = idx < litCores;
+                      return (
+                        <span
+                          key={idx}
+                          style={{
+                            backgroundColor: lit ? activeColor : '#334155',
+                            opacity: lit ? 1 : 0.25,
+                            transition: 'opacity var(--motion-short) var(--ease-productive)'
+                          }}
+                          className="w-1.5 h-2.5 rounded-[1px]"
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+              {(node.type === 'LOAD_BALANCER' || node.type === 'API_GATEWAY' || node.type === 'REVERSE_PROXY') && (() => {
+                const blades = currentTier + 1;
+                const spinning = !isUnconnected && loadRatio > 0 && animationMode === 'full';
+                return (
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 18 18"
+                    data-lb-rotor="true"
+                    data-rotor-spinning={spinning ? 'true' : 'false'}
+                    data-rotor-blades={blades}
+                    className={`shrink-0 ${spinning ? 'animate-lb-rotor ambient-motion' : ''}`}
+                    aria-label="Load Balancer Distributor"
+                  >
+                    <circle cx="9" cy="9" r="7" fill="#10141B" stroke={meta.accent} strokeWidth="1.2" opacity="0.85" />
+                    {Array.from({ length: blades }).map((_, idx) => {
+                      const deg = (idx * 360) / blades;
+                      return (
+                        <line
+                          key={idx}
+                          x1="9"
+                          y1="9"
+                          x2="9"
+                          y2="3"
+                          stroke={isOverloaded ? '#FB7185' : meta.accent}
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          transform={`rotate(${deg} 9 9)`}
+                        />
+                      );
+                    })}
+                    <circle cx="9" cy="9" r="2" fill={meta.accent} />
+                  </svg>
+                );
+              })()}
               {(node.circuitBreaker || status?.circuitBreakerEnabled) && (
                 <span
                   data-breaker-switch={status?.circuitBreakerState || 'CLOSED'}
@@ -561,6 +745,67 @@ export function TurretNode({
                         />
                       );
                     })}
+                  </div>
+                );
+              })()
+            ) : node.type === 'MESSAGE_QUEUE' ? (
+              (() => {
+                const totalBlocks = 6;
+                const filledBlocks = isUnconnected
+                  ? 0
+                  : computeQueueBlockFill(
+                      status?.queueBacklog ?? 0,
+                      status?.bufferCapacity ?? nodeCap.bufferCapacity ?? 0,
+                      loadRatio,
+                      totalBlocks
+                    );
+                return (
+                  <div
+                    data-queue-blocks="true"
+                    data-queue-filled={filledBlocks}
+                    className="flex items-center gap-1 w-full h-2"
+                    title="Queued message blocks"
+                  >
+                    {Array.from({ length: totalBlocks }).map((_, idx) => {
+                      const active = idx < filledBlocks;
+                      return (
+                        <span
+                          key={idx}
+                          style={{
+                            backgroundColor: active
+                              ? isOverloaded
+                                ? '#FB7185'
+                                : meta.accent
+                              : '#1E293B',
+                            opacity: active ? 1 : 0.28,
+                            transform: active ? 'scaleY(1)' : 'scaleY(0.65)',
+                            transition:
+                              'transform var(--motion-short) var(--ease-productive), opacity var(--motion-short) var(--ease-productive)'
+                          }}
+                          className="h-full flex-1 rounded-[2px]"
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })()
+            ) : (node.type === 'CACHE' || node.type === 'SEARCH_ENGINE') && !isUnconnected ? (
+              (() => {
+                const hitRatio = Math.max(0, Math.min(1, status?.cacheHitRate ?? 0));
+                return (
+                  <div
+                    data-cache-meter="true"
+                    data-cache-hit-pct={Math.round(hitRatio * 100)}
+                    className="w-full h-1.5 bg-rose-500/45 border border-[#283140] rounded-full overflow-hidden"
+                    title={`Hit ${Math.round(hitRatio * 100)}% vs Miss ${100 - Math.round(hitRatio * 100)}%`}
+                  >
+                    <div
+                      className="w-full h-full rounded-full scale-bar-fill"
+                      style={{
+                        backgroundColor: hitRatio >= 0.6 ? '#34D399' : meta.accent,
+                        transform: `scaleX(${hitRatio.toFixed(3)})`
+                      }}
+                    />
                   </div>
                 );
               })()
