@@ -19,6 +19,8 @@ export function TurretNode({
   node,
   isSelected,
   isSpacePanning,
+  isDragging = false,
+  isJustDropped = false,
   flipQuickBar = false,
   groupCount = 1,
   groupIndex = 1,
@@ -56,7 +58,7 @@ export function TurretNode({
   const statusDot = isUnconnected
     ? 'bg-amber-400'
     : isOverloaded
-    ? 'bg-rose-400 animate-pulse'
+    ? 'bg-rose-400'
     : loadRatio > 0.78
     ? 'bg-amber-400'
     : 'bg-emerald-400';
@@ -101,7 +103,9 @@ export function TurretNode({
   const showQuickBarBelow = flipQuickBar;
   const canAcceptWire = isWiring && !isWireSource;
 
-  const cardShadow = isSelected
+  const cardShadow = isDragging
+    ? 'var(--shadow-card-drag)'
+    : isSelected
     ? `0 4px 0 ${meta.shadowColor}, 0 8px 20px rgba(3, 6, 12, 0.52)`
     : isUnconnected
     ? '0 3px 0 #78350F'
@@ -164,7 +168,9 @@ export function TurretNode({
           : undefined
       }}
       // IMPORTANT: Never use transition-all on positionable nodes; animating left/top causes wire lag during drag!
-      className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between transition-colors transition-shadow z-10 ${
+      className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between ${
+        isDragging ? 'card-dragging z-40' : isJustDropped ? 'card-settle z-20' : 'card-interactive z-10'
+      } ${
         isSpacePanning
           ? 'cursor-grab'
           : canAcceptWire
@@ -542,7 +548,7 @@ export function TurretNode({
                       const slotColor = !active
                         ? 'bg-[#10141B] border-[#283140]'
                         : isFull
-                          ? 'bg-rose-500 border-rose-400 animate-pulse'
+                          ? 'bg-rose-500 border-rose-400'
                           : poolRatio >= 0.75
                             ? 'bg-amber-400 border-amber-300'
                             : 'bg-emerald-400 border-emerald-300';
@@ -559,8 +565,10 @@ export function TurretNode({
             ) : (
               <div className="w-full h-1.5 bg-[#10141B] border border-[#283140] rounded-full overflow-hidden">
                 <div
-                  className={`h-full rounded-full ${barColor}`}
-                  style={{ width: `${isUnconnected ? 100 : Math.min(100, loadPct)}%` }}
+                  className={`w-full h-full rounded-full scale-bar-fill ${barColor}`}
+                  style={{
+                    transform: `scaleX(${isUnconnected ? 1 : Math.max(0, Math.min(1, loadPct / 100))})`
+                  }}
                 />
               </div>
             )}
@@ -568,10 +576,10 @@ export function TurretNode({
         </>
       )}
 
-      {/* Overload Badge */}
+      {/* Overload Badge (immediate visibility, no bounce/stretch) */}
       {isOverloaded && !isDead && !isUnconnected && (
         <div
-          className="absolute -top-2 -right-2 bg-rose-600 border-2 border-[#0D1117] text-white rounded-full p-0.5 animate-bounce"
+          className="absolute -top-2 -right-2 bg-rose-600 border-2 border-[#0D1117] text-white rounded-full p-0.5"
           title="Overloaded — Upgrade Size or Add Replicas"
         >
           <AlertCircle className="w-3.5 h-3.5" />

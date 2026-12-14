@@ -41,8 +41,25 @@
 
   --shadow-card: 0 3px 0 #080b10, 0 8px 18px rgba(3, 6, 12, 0.42);
   --shadow-card-active: 0 4px 0 #080b10, 0 10px 22px rgba(3, 6, 12, 0.56);
+  --shadow-card-drag: 0 12px 26px rgba(3, 6, 12, 0.65), 0 4px 0 #080b10;
   --shadow-panel: 0 8px 24px rgba(3, 6, 12, 0.55);
   --shadow-btn: 0 2px 0 #080b10;
+
+  /* 3b. Motion Durations & Easing Families */
+  --motion-fast: 70ms;
+  --motion-quick: 110ms;
+  --motion-short: 150ms;
+  --motion-medium: 240ms;
+  --motion-long: 400ms;
+  --motion-xlong: 700ms;
+
+  --ease-productive: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --ease-expressive: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --motion-enter-panel: var(--motion-medium);
+  --motion-exit-panel: var(--motion-short);
+  --motion-enter-overlay: var(--motion-short);
+  --motion-exit-overlay: var(--motion-fast);
 
   /* 4. Meaningful Category Hues (Muted-Vibrant, Balanced Across Hues) */
   --cat-network: #2dd4bf;
@@ -92,4 +109,33 @@
   --accent-primary-border: #1e40af;
   --accent-xp: #34d399;
   --accent-star: #fbbf24;
+}
+
+/* Animation Modes: Calm keeps essential state feedback only; Off is strictly static */
+:root[data-animation='calm'] .ambient-motion,
+:root[data-animation='calm'] .animate-tier-pro,
+:root[data-animation='calm'] .animate-tier-ultra,
+:root[data-animation='calm'] .animate-flow-line,
+:root[data-animation='calm'] .animate-flow-fast {
+  animation: none !important;
+}
+
+:root[data-animation='off'] {
+  --motion-fast: 0ms;
+  --motion-quick: 0ms;
+  --motion-short: 0ms;
+  --motion-medium: 0ms;
+  --motion-long: 0ms;
+  --motion-xlong: 0ms;
+  --motion-enter-panel: 0ms;
+  --motion-exit-panel: 0ms;
+  --motion-enter-overlay: 0ms;
+  --motion-exit-overlay: 0ms;
+}
+
+:root[data-animation='off'] *,
+:root[data-animation='off'] *::before,
+:root[data-animation='off'] *::after {
+  animation: none !important;
+  transition-duration: 0ms !important;
 }

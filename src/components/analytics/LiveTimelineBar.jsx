@@ -240,9 +240,9 @@ export function LiveTimelineBar({
             type="button"
             onClick={onTriggerSpike}
             title={`Inject ${spikeMult.toFixed(2)}x traffic spike`}
-            className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
+            className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 ${
               spikeActive
-                ? 'bg-rose-600 border-rose-500 text-white animate-pulse'
+                ? 'bg-rose-600 border-rose-500 text-white'
                 : 'bg-rose-950/60 hover:bg-rose-900/60 border-rose-500/40 text-rose-300'
             }`}
           >
@@ -259,9 +259,9 @@ export function LiveTimelineBar({
               type="button"
               onClick={onTriggerSlowdown}
               title="Inject a temporary 3s database slowdown (350ms) to test timeouts and retries"
-              className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
+              className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 ${
                 slowdownActive
-                  ? 'bg-amber-600 border-amber-500 text-white animate-pulse'
+                  ? 'bg-amber-600 border-amber-500 text-white'
                   : 'bg-amber-950/60 hover:bg-amber-900/60 border-amber-500/40 text-amber-300'
               }`}
             >

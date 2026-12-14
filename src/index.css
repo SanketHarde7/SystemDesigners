@@ -81,7 +81,7 @@
   color: var(--text-primary);
   border: 1.5px solid var(--border-strong);
   box-shadow: var(--shadow-btn);
-  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+  transition: transform var(--motion-quick) var(--ease-productive), opacity var(--motion-fast) var(--ease-productive);
 }
 
 .tactile-btn:hover:not(:disabled) {
@@ -92,6 +92,7 @@
 
 .tactile-btn:active:not(:disabled) {
   transform: translateY(1px);
+  transition-duration: var(--motion-fast);
 }
 
 .tactile-btn-blue {
@@ -99,7 +100,7 @@
   color: #f8fafc;
   border: 1.5px solid var(--accent-primary-border);
   box-shadow: var(--shadow-btn);
-  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+  transition: transform var(--motion-quick) var(--ease-productive), opacity var(--motion-fast) var(--ease-productive);
 }
 
 .tactile-btn-blue:hover:not(:disabled) {
@@ -109,6 +110,31 @@
 
 .tactile-btn-blue:active:not(:disabled) {
   transform: translateY(1px);
+  transition-duration: var(--motion-fast);
+}
+
+/* Micro-feel for interactive cards & progress bars (transform + opacity only) */
+.card-interactive {
+  transition: transform var(--motion-quick) var(--ease-productive), opacity var(--motion-quick) var(--ease-productive);
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+}
+
+.card-dragging {
+  transform: translate3d(0, -3px, 0) scale(1.015);
+  transition: none !important;
+}
+
+.card-settle {
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: transform var(--motion-short) var(--ease-productive), opacity var(--motion-short) var(--ease-productive);
+}
+
+.scale-bar-fill {
+  transform-origin: left center;
+  transition: transform var(--motion-medium) var(--ease-productive);
 }
 
 /* Category Badge Utilities Driven by Tokens */
@@ -145,35 +171,35 @@
 }
 
 .animate-flow-line {
-  animation: flowDash 0.9s linear infinite;
+  animation: flowDash var(--motion-xlong) linear infinite;
 }
 
 .animate-flow-fast {
-  animation: flowDash 0.35s linear infinite;
+  animation: flowDash var(--motion-long) linear infinite;
 }
 
 @keyframes tierPulse {
   0%, 100% {
     transform: scale(1);
-    opacity: 0.92;
+    opacity: 0.94;
   }
   50% {
-    transform: scale(1.06);
+    transform: scale(1.02);
     opacity: 1;
   }
 }
 
 .animate-tier-pro {
-  animation: tierPulse 2.4s ease-in-out infinite;
+  animation: tierPulse calc(var(--motion-xlong) * 3) var(--ease-productive) infinite;
 }
 
 .animate-tier-ultra {
-  animation: tierPulse 1.5s ease-in-out infinite;
+  animation: tierPulse calc(var(--motion-xlong) * 2) var(--ease-productive) infinite;
 }
 
 @keyframes deltaPop {
   0% {
-    transform: translateY(3px) scale(0.97);
+    transform: translateY(3px) scale(0.98);
     opacity: 0.45;
   }
   100% {
@@ -183,12 +209,12 @@
 }
 
 .animate-delta-pop {
-  animation: deltaPop 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: deltaPop var(--motion-medium) var(--ease-productive) both;
 }
 
 @keyframes unlockRise {
   0% {
-    transform: translateY(10px) scale(0.96);
+    transform: translateY(8px) scale(0.97);
     opacity: 0;
   }
   100% {
@@ -198,5 +224,5 @@
 }
 
 .animate-unlock-rise {
-  animation: unlockRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: unlockRise var(--motion-medium) var(--ease-expressive) both;
 }

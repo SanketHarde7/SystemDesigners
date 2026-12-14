@@ -1,9 +1,11 @@
 import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { ConnectionLines } from './ConnectionLines';
+import { TrafficCanvasOverlay } from './TrafficCanvasOverlay';
 import { TurretNode } from './TurretNode';
 import { NodePortHandles } from './NodePortHandles';
 import { USER_NODE_ID } from '../../engine/graph';
 import { getGroupId } from '../../engine/groups';
+import { MOTION_DURATIONS } from '../../constants/motionTokens';
 import { TrafficMixBar } from '../shared/VisualSymbols';
 import {
   Users,
@@ -62,6 +64,7 @@ export function CanvasGrid({
   onSelectScenarioStage = null,
   scenarioRevealedHintsCount = 0,
   onRevealScenarioHint = null,
+  animationMode = 'full',
 }) {
   const containerRef = useRef(null);
   const draggingNodeRef = useRef(null);
@@ -80,6 +83,10 @@ export function CanvasGrid({
   const [isSpacePanning, setIsSpacePanning] = useState(false);
   const [isPanDragging, setIsPanDragging] = useState(false);
   const [containerSize, setContainerSize] = useState({ width: 1200, height: 700 });
+  const [draggingNodeId, setDraggingNodeId] = useState(null);
+  const [draggingIngress, setDraggingIngress] = useState(false);
+  const [justDroppedId, setJustDroppedId] = useState(null);
+  const dropSettleTimerRef = useRef(null);
   const [showHints, setShowHints] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
 
@@ -274,6 +281,7 @@ export function CanvasGrid({
 
     const pt = toCanvasCoords(e.clientX, e.clientY);
     draggingNodeRef.current = node.id;
+    setDraggingNodeId(node.id);
     dragOffsetRef.current = {
       x: pt.x - node.x,
       y: pt.y - node.y
@@ -287,6 +295,7 @@ export function CanvasGrid({
 
     const pt = toCanvasCoords(e.clientX, e.clientY);
     draggingIngressRef.current = true;
+    setDraggingIngress(true);
     dragOffsetRef.current = {
       x: pt.x - ingressPos.x,
       y: pt.y - ingressPos.y
@@ -398,8 +407,18 @@ export function CanvasGrid({
     };
 
     const handleMouseUp = () => {
+      const droppedId = draggingNodeRef.current || (draggingIngressRef.current ? USER_NODE_ID : null);
       draggingNodeRef.current = null;
       draggingIngressRef.current = false;
+      setDraggingNodeId(null);
+      setDraggingIngress(false);
+      if (droppedId) {
+        setJustDroppedId(droppedId);
+        if (dropSettleTimerRef.current) clearTimeout(dropSettleTimerRef.current);
+        dropSettleTimerRef.current = setTimeout(() => {
+          setJustDroppedId(null);
+        }, MOTION_DURATIONS.short);
+      }
       if (panningRef.current?.moved) {
         justPannedRef.current = true;
         setTimeout(() => {
@@ -498,6 +517,20 @@ export function CanvasGrid({
         renderLayer="wires"
       />
 
+      {/* 1b. Single Hardware-Accelerated `<canvas>` Traffic Dot Layer (zero SVG DOM circles) */}
+      <TrafficCanvasOverlay
+        nodes={nodes}
+        connections={connections}
+        ingressPos={ingressPos}
+        pan={pan}
+        zoom={zoom}
+        metrics={metrics}
+        trafficProfile={trafficProfile}
+        isSiegeRunning={isSiegeRunning}
+        animationMode={animationMode}
+        containerSize={containerSize}
+      />
+
       {/* 2. Origin-Anchored Infinite World Layer for Nodes & Users Card */}
       <div
         style={{
@@ -515,7 +548,7 @@ export function CanvasGrid({
             width: '136px',
             height: '112px',
             background: 'var(--surface-gradient-card)',
-            boxShadow: 'var(--shadow-card)'
+            boxShadow: draggingIngress ? 'var(--shadow-card-drag)' : 'var(--shadow-card)'
           }}
           onMouseDown={handleIngressMouseDown}
           onMouseUp={(e) => {
@@ -525,7 +558,13 @@ export function CanvasGrid({
             }
           }}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute pointer-events-auto p-2 rounded-xl border-2 border-[#39465A] z-10 flex flex-col justify-between transition-colors ${
+          className={`absolute pointer-events-auto p-2 rounded-xl border-2 border-[#39465A] flex flex-col justify-between ${
+            draggingIngress
+              ? 'card-dragging z-40'
+              : justDroppedId === USER_NODE_ID
+              ? 'card-settle z-20'
+              : 'card-interactive z-10'
+          } ${
             isSpacePanning
               ? 'cursor-grab'
               : activeWire && activeWire.fromId !== USER_NODE_ID
@@ -575,6 +614,8 @@ export function CanvasGrid({
                   groupIndex={seen[gid]}
                   isSelected={selectedNodeId === node.id}
                   isSpacePanning={isSpacePanning}
+                  isDragging={draggingNodeId === node.id}
+                  isJustDropped={justDroppedId === node.id}
                   flipQuickBar={node.y * zoom + pan.y < 95}
                   onSelect={(e) => {
                     e.stopPropagation();

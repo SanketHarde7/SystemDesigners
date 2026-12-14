@@ -31,6 +31,8 @@ import {
 import { createEngineLogSource } from './engine/observability';
 import { runSiegeEvaluation, simulateIncidentTimeline } from './engine/judge';
 import { sfx } from './engine/audioManager';
+import { emitUiEvent, setSoundEnabled } from './engine/uiEvents';
+import { getDefaultAnimationMode, normalizeAnimationMode } from './constants/motionTokens';
 import { Header } from './components/layout/Header';
 import { CanvasGrid } from './components/battlefield/CanvasGrid';
 import { WeaponTray } from './components/arsenal/WeaponTray';
@@ -56,7 +58,9 @@ const STORAGE_KEYS = {
   seenTutorials: 'arch_arsenal_seen_tutorials_v1',
   skipAllTutorials: 'arch_arsenal_skip_all_tutorials_v1',
   username: 'arch_arsenal_username_v1',
-  customMissions: 'arch_arsenal_custom_missions_v1'
+  customMissions: 'arch_arsenal_custom_missions_v1',
+  animationMode: 'arch_arsenal_animation_mode_v1',
+  soundMuted: 'arch_arsenal_sound_muted_v1'
 };
 
 function readStorageJson(key, fallback) {
@@ -119,7 +123,21 @@ export default function App() {
     const saved = readStorageJson(STORAGE_KEYS.username, '');
     return typeof saved === 'string' && saved.trim() ? saved.trim() : 'Guest_Architect';
   });
-  const [isMuted, setIsMuted] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => {
+    const saved = readStorageJson(STORAGE_KEYS.soundMuted, null);
+    const muted = typeof saved === 'boolean' ? saved : true; // Muted by default
+    sfx.setMuted(muted);
+    setSoundEnabled(!muted);
+    return muted;
+  });
+  const [animationMode, setAnimationMode] = useState(() => {
+    const saved = readStorageJson(STORAGE_KEYS.animationMode, null);
+    if (typeof saved === 'string') return normalizeAnimationMode(saved);
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    return getDefaultAnimationMode(prefersReduced);
+  });
 
   const [isSiegeRunning, setIsSiegeRunning] = useState(false);
   const [siegeProgress, setSiegeProgress] = useState(null);
@@ -197,6 +215,19 @@ export default function App() {
   useEffect(() => {
     writeStorageJson(STORAGE_KEYS.username, username);
   }, [username]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.animationMode, animationMode);
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.animation = animationMode;
+    }
+  }, [animationMode]);
+
+  useEffect(() => {
+    writeStorageJson(STORAGE_KEYS.soundMuted, isMuted);
+    sfx.setMuted(isMuted);
+    setSoundEnabled(!isMuted);
+  }, [isMuted]);
 
   useEffect(() => {
     const baseIds = new Set([...INITIAL_MISSIONS, ...SCENARIOS].map(m => String(m.id)));
@@ -495,6 +526,7 @@ export default function App() {
     if (!tryRecordIncidentAction(`Upgraded ${reg.name || target.type} to T${currentTier + 1}`)) return;
 
     sfx.playTurretUpgrade();
+    emitUiEvent('tier_up', { nodeId: id, tier: currentTier + 1, type: target.type });
     setNodes(prev => prev.map(n => (n.id === id ? { ...n, tier: currentTier + 1 } : n)));
   };
 
@@ -517,6 +549,9 @@ export default function App() {
     if (!reg || targetTier < 1 || targetTier > reg.tiers.length || (target.tier || 1) === targetTier) return;
     if (!tryRecordIncidentAction(`Changed ${reg.name || target.type} to T${targetTier}`)) return;
 
+    if (targetTier > (target.tier || 1)) {
+      emitUiEvent('tier_up', { nodeId: id, tier: targetTier, type: target.type });
+    }
     setNodes(prev => prev.map(n => (n.id === id ? { ...n, tier: targetTier } : n)));
   };
 
@@ -709,6 +744,7 @@ export default function App() {
     if (!tryRecordIncidentAction(`Wired ${fromId} -> ${toId}`)) return;
 
     sfx.playTurretUpgrade();
+    emitUiEvent('wire_connected', { fromId, toId, fromPort, toPort });
     setConnections(prev => [...prev, { from: fromId, to: toId, fromPort, toPort }]);
   };
 
@@ -820,6 +856,7 @@ export default function App() {
     setLiveSession(prev => (prev.isRunning ? { ...prev, isRunning: false } : prev));
     setIsSiegeRunning(true);
     sfx.playLaserShot();
+    emitUiEvent('test_started', { missionId: mission?.id });
 
     const report = await runSiegeEvaluation({
       mission,
@@ -835,6 +872,7 @@ export default function App() {
 
     if (report.success) {
       sfx.playVictory();
+      emitUiEvent('level_passed', { missionId: mission?.id, stars: report.stars });
       setBestStarsByMission(prev => ({
         ...prev,
         [mission.id]: Math.max(prev[mission.id] || 0, report.stars)
@@ -848,10 +886,12 @@ export default function App() {
           const alreadyHad = learnedUnlocks.includes(mission.newWeaponReward);
           setLearnedUnlocks(prev => mergeLearnUnlocksAfterPass(prev, mission));
           if (!alreadyHad) {
+            emitUiEvent('unlock', { componentId: mission.newWeaponReward });
             setUnlockedPopupWeapon(mission.newWeaponReward);
           }
         } else if (!unlockedWeapons.includes(mission.newWeaponReward)) {
           setUnlockedWeapons(prev => [...prev, mission.newWeaponReward]);
+          emitUiEvent('unlock', { componentId: mission.newWeaponReward });
           setUnlockedPopupWeapon(mission.newWeaponReward);
         }
       }
@@ -897,6 +937,14 @@ export default function App() {
     ...queueAlertMessages,
     ...(activeMetrics.spofWarnings || [])
   ];
+
+  const prevAlertCountRef = useRef(0);
+  useEffect(() => {
+    if (activeAlerts.length > prevAlertCountRef.current && activeAlerts.length > 0) {
+      emitUiEvent('alert', { count: activeAlerts.length, alert: activeAlerts[0] });
+    }
+    prevAlertCountRef.current = activeAlerts.length;
+  }, [activeAlerts.length]);
 
   const showInspectorDrawer = Boolean(selectedNodeId && isInspectorOpen);
   const showAnalyticsDrawer = Boolean(!showInspectorDrawer && isAnalyticsOpen);
@@ -946,7 +994,9 @@ export default function App() {
         onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
         onOpenCalculator={() => setIsCalculatorOpen(true)}
         isMuted={isMuted}
-        onToggleMute={() => setIsMuted(sfx.toggleMute())}
+        onToggleMute={() => setIsMuted(v => !v)}
+        animationMode={animationMode}
+        onChangeAnimationMode={(m) => setAnimationMode(normalizeAnimationMode(m))}
         onUnlockAll={() => setUnlockedWeapons(Object.keys(WEAPON_REGISTRY))}
       />
 
@@ -1010,6 +1060,7 @@ export default function App() {
             const total = mission?.hints?.length || mission?.progressiveHints?.length || 0;
             setRevealedHintsCount(c => Math.min(total, c + 1));
           }}
+          animationMode={animationMode}
         />
 
         {showInspectorDrawer && (

@@ -1,8 +1,13 @@
-// Web Audio Procedural Synthesizer for Tactical SFX
+// Web Audio Procedural Synthesizer for Tactical SFX (muted by default)
 class SoundFXManager {
   constructor() {
     this.ctx = null;
-    this.muted = false;
+    this.muted = true;
+  }
+
+  setMuted(val) {
+    this.muted = Boolean(val);
+    return this.muted;
   }
 
   init() {

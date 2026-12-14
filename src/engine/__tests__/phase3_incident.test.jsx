@@ -390,8 +390,9 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         trafficProfile={incidentMission.trafficProfile}
       />
     );
-    expect(healthyWireHtml).toContain('data-dot-kind="request"');
-    expect(healthyWireHtml).not.toContain('data-dot-kind="retry"');
+    expect(healthyWireHtml).toContain('data-dot-kinds="request"');
+    expect(healthyWireHtml).not.toContain('<animateMotion');
+    expect(healthyWireHtml).not.toContain('retry');
 
     // 2. Retry storm frame -> red failed dots, spawned retry dots, overflowing DB tank
     const stormMetrics = timeline.keyframes[2].frame.metrics;
@@ -403,8 +404,9 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         trafficProfile={incidentMission.trafficProfile}
       />
     );
-    expect(stormWireHtml).toContain('data-dot-kind="failed"');
-    expect(stormWireHtml).toContain('data-dot-kind="retry"');
+    expect(stormWireHtml).toContain('failed');
+    expect(stormWireHtml).toContain('retry');
+    expect(stormWireHtml).not.toContain('<animateMotion');
 
     const stormServerHtml = renderToStaticMarkup(
       <TurretNode
@@ -472,7 +474,8 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         trafficProfile={incidentMission.trafficProfile}
       />
     );
-    expect(shedWireHtml).toContain('data-dot-kind="shed"');
+    expect(shedWireHtml).toContain('shed');
+    expect(shedWireHtml).not.toContain('<animateMotion');
   });
 
   it('Canvas Layout: all missions start overlap-free, and deploy & tidy prevent card overlap', () => {
@@ -641,7 +644,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
     expect(incidentMission.initialNodes[1].x - (incidentMission.initialNodes[0].x + 192)).toBeGreaterThanOrEqual(120);
     expect(incidentMission.initialNodes[2].x - (incidentMission.initialNodes[1].x + 192)).toBeGreaterThanOrEqual(120);
 
-    // 2. Wire dots use negative begin offsets so dots are mid-wire immediately, and labels sit off wire Y
+    // 2. Retry storm wires advertise failed + retry dot kinds for canvas particle rendering, and labels sit off wire Y
     const wireHtml = renderToStaticMarkup(
       <ConnectionLines
         nodes={incidentMission.initialNodes}
@@ -650,7 +653,8 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         trafficProfile={incidentMission.trafficProfile}
       />
     );
-    expect(wireHtml).toContain('begin="-');
+    expect(wireHtml).toContain('data-dot-kinds="failed retry"');
+    expect(wireHtml).not.toContain('<animateMotion');
     const labelMatches = [...wireHtml.matchAll(/data-label-x="(-?\d+)" data-label-y="(-?\d+)" data-wire-mid-y="(-?\d+)"/g)];
     expect(labelMatches.length).toBeGreaterThanOrEqual(2);
     labelMatches.forEach((m) => {

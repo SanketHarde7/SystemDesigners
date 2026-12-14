@@ -68,7 +68,7 @@ describe('Part 1: Wire from & to the Users card via shared 4-sided handles', () 
     );
 
     expect(svgWires).not.toContain('ingress-wire-');
-    expect(svgWires).toContain('0/s idle');
+    expect(svgWires).toContain('>0/s</text>');
     expect(svgWires).toContain('1.2k/s');
   });
 

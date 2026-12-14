@@ -248,8 +248,11 @@ export function AnalyticsPanel({
                         />
                         {!isMissing && (
                           <div
-                            className="h-full transition-all duration-300"
-                            style={{ width: `${barWidth}%`, backgroundColor: barBgStyle }}
+                            className="w-full h-full scale-bar-fill"
+                            style={{
+                              transform: `scaleX(${Math.max(0, Math.min(1, barWidth / 100))})`,
+                              backgroundColor: barBgStyle
+                            }}
                           />
                         )}
                       </div>

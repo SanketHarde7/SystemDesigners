@@ -57,6 +57,8 @@ export function Header({
   onOpenCalculator,
   isMuted,
   onToggleMute,
+  animationMode = 'full',
+  onChangeAnimationMode = null,
   onUnlockAll
 }) {
   const [missionMenuOpen, setMissionMenuOpen] = useState(false);
@@ -131,8 +133,8 @@ export function Header({
                 >
                   <div className="w-12 h-1.5 rounded-full bg-[#10141B] border border-[#283140] overflow-hidden">
                     <div
-                      className="h-full bg-[#34D399] transition-all duration-300"
-                      style={{ width: `${userLevel.xpPct ?? 0}%` }}
+                      className="w-full h-full bg-[#34D399] scale-bar-fill"
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, (userLevel.xpPct ?? 0) / 100))})` }}
                     />
                   </div>
                   <span className="text-[9px] text-slate-400">{userLevel.xp} XP</span>
@@ -431,10 +433,10 @@ export function Header({
             </div>
             <div className="w-full h-1.5 bg-[#10141B] rounded-full overflow-hidden">
               <div
-                className={`h-full transition-all duration-300 ${
+                className={`w-full h-full scale-bar-fill ${
                   isOverBudget ? 'bg-rose-500' : 'bg-amber-400'
                 }`}
-                style={{ width: `${costPct}%` }}
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, costPct / 100))})` }}
               />
             </div>
           </div>
@@ -456,10 +458,10 @@ export function Header({
             </div>
             <div className="w-full h-1.5 bg-[#10141B] rounded-full overflow-hidden">
               <div
-                className={`h-full transition-all duration-300 ${
+                className={`w-full h-full scale-bar-fill ${
                   isOverPower ? 'bg-rose-500' : 'bg-[#2DD4BF]'
                 }`}
-                style={{ width: `${powerPct}%` }}
+                style={{ transform: `scaleX(${Math.max(0, Math.min(1, powerPct / 100))})` }}
               />
             </div>
           </div>
@@ -686,8 +688,42 @@ export function Header({
                 <Check className="w-3 h-3 opacity-60" />
               </button>
 
+              <div className="px-2.5 py-1.5 space-y-1.5">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                  Animation
+                </div>
+                <div
+                  data-testid="animation-mode-control"
+                  className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#10141B] border border-[#283140]"
+                >
+                  {[
+                    { id: 'full', label: 'Full' },
+                    { id: 'calm', label: 'Calm' },
+                    { id: 'off', label: 'Off' }
+                  ].map(opt => {
+                    const active = animationMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-animation-option={opt.id}
+                        onClick={() => onChangeAnimationMode && onChangeAnimationMode(opt.id)}
+                        className={`py-1 rounded-md text-[10px] font-bold ${
+                          active
+                            ? 'bg-blue-600 text-white'
+                            : 'text-slate-400 hover:text-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <button
                 type="button"
+                data-testid="sound-toggle-btn"
                 onClick={() => onToggleMute()}
                 className="w-full px-2.5 py-2 rounded-lg hover:bg-[#242D3B] text-slate-200 flex items-center justify-between text-left font-medium"
               >
@@ -697,10 +733,10 @@ export function Header({
                   ) : (
                     <Volume2 className="w-3.5 h-3.5 text-[#2DD4BF]" />
                   )}
-                  <span>Sound Effects</span>
+                  <span>Sound</span>
                 </span>
                 <span className="text-[10px] font-mono text-slate-400">
-                  {isMuted ? 'OFF' : 'ON'}
+                  {isMuted ? 'Muted' : 'On'}
                 </span>
               </button>
             </div>
