@@ -30,6 +30,12 @@ import {
 } from './engine/liveSession';
 import { createEngineLogSource } from './engine/observability';
 import { runSiegeEvaluation, simulateIncidentTimeline } from './engine/judge';
+import {
+  getReplaySnapshotAt,
+  getReplayLogsAt,
+  getReplayNodeHistoryAt
+} from './engine/replayRecorder';
+import { ReplayScrubberBar } from './components/analytics/ReplayScrubberBar';
 import { sfx } from './engine/audioManager';
 import { emitUiEvent, setSoundEnabled } from './engine/uiEvents';
 import { getDefaultAnimationMode, normalizeAnimationMode } from './constants/motionTokens';
@@ -142,6 +148,10 @@ export default function App() {
   const [isSiegeRunning, setIsSiegeRunning] = useState(false);
   const [siegeProgress, setSiegeProgress] = useState(null);
   const [siegeReport, setSiegeReport] = useState(null);
+  const [testReplay, setTestReplay] = useState(null);
+  const [isScrubReplayActive, setIsScrubReplayActive] = useState(false);
+  const [replayIdx, setReplayIdx] = useState(0);
+  const [isScrubPlaying, setIsScrubPlaying] = useState(false);
   const [unlockedPopupWeapon, setUnlockedPopupWeapon] = useState(null);
   const [learnedUnlocks, setLearnedUnlocks] = useState(() => {
     const saved = readStorageJson(STORAGE_KEYS.learnedUnlocks, null);
@@ -263,6 +273,10 @@ export default function App() {
     setSelectedNodeId(null);
     setIsInspectorOpen(false);
     setSiegeReport(null);
+    setTestReplay(null);
+    setIsScrubReplayActive(false);
+    setReplayIdx(0);
+    setIsScrubPlaying(false);
     setLiveSession(createLiveSession(mission));
     setSelectedPredictionIdx(null);
     setPredictionOrder(shufflePredictionOrder(mission?.predictionQuestion?.options?.length || 0));
@@ -352,7 +366,28 @@ export default function App() {
     [isIncidentMode, mission, nodes, connections]
   );
 
+  useEffect(() => {
+    if (!isScrubPlaying || !testReplay?.snapshots?.length) return undefined;
+    const total = testReplay.snapshots.length;
+    const timer = setInterval(() => {
+      setReplayIdx(prev => {
+        if (prev >= total - 1) {
+          setIsScrubPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, 550);
+    return () => clearInterval(timer);
+  }, [isScrubPlaying, testReplay]);
+
+  const scrubSnapshot =
+    isScrubReplayActive && testReplay ? getReplaySnapshotAt(testReplay, replayIdx) : null;
+
   const activeMetrics = useMemo(() => {
+    if (scrubSnapshot?.metrics) {
+      return scrubSnapshot.metrics;
+    }
     if ((liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.lastMetrics) {
       return {
         ...liveSession.lastMetrics,
@@ -369,6 +404,7 @@ export default function App() {
     }
     return metrics;
   }, [
+    scrubSnapshot,
     liveSession.isRunning,
     liveSession.simTimeSec,
     liveSession.lastMetrics,
@@ -381,6 +417,10 @@ export default function App() {
   useEffect(() => {
     if (!liveSession.isRunning && liveSession.lastMetrics) {
       setLiveSession(prev => ({ ...prev, lastMetrics: null }));
+    }
+    if (isScrubReplayActive) {
+      setIsScrubReplayActive(false);
+      setIsScrubPlaying(false);
     }
   }, [nodes, connections, activeStageIdx]);
 
@@ -396,13 +436,15 @@ export default function App() {
     [canvasMission, nodes, connections, isIncidentMode]
   );
 
-  const activeNodeHistory =
-    (liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.nodeHistory
+  const activeNodeHistory = scrubSnapshot
+    ? getReplayNodeHistoryAt(testReplay, replayIdx)
+    : (liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.nodeHistory
       ? liveSession.nodeHistory
       : observabilityWindow.nodeHistory;
 
-  const activeLogState =
-    (liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.logState
+  const activeLogState = scrubSnapshot
+    ? getReplayLogsAt(testReplay, replayIdx)
+    : (liveSession.isRunning || liveSession.simTimeSec > 0) && liveSession.logState
       ? liveSession.logState
       : observabilityWindow.logState;
 
@@ -869,6 +911,12 @@ export default function App() {
     setIsSiegeRunning(false);
     setSiegeProgress(null);
     setSiegeReport(report);
+    if (report?.replay?.snapshots?.length > 0) {
+      setTestReplay(report.replay);
+      setReplayIdx(report.replay.snapshots.length - 1);
+      setIsScrubReplayActive(false);
+      setIsScrubPlaying(false);
+    }
 
     if (report.success) {
       sfx.playVictory();
@@ -1110,6 +1158,36 @@ export default function App() {
         )}
       </div>
 
+      {testReplay?.snapshots?.length > 0 && (
+        <ReplayScrubberBar
+          replay={testReplay}
+          replayIdx={replayIdx}
+          isPlaying={isScrubPlaying}
+          isActive={isScrubReplayActive}
+          onSelectSecond={(idx) => {
+            setIsScrubPlaying(false);
+            setIsScrubReplayActive(true);
+            setReplayIdx(idx);
+          }}
+          onTogglePlay={() => {
+            if (!isScrubReplayActive) {
+              setIsScrubReplayActive(true);
+              setReplayIdx(0);
+              setIsScrubPlaying(true);
+              return;
+            }
+            if (!isScrubPlaying && replayIdx >= (testReplay.snapshots.length - 1)) {
+              setReplayIdx(0);
+            }
+            setIsScrubPlaying(v => !v);
+          }}
+          onExitReplay={() => {
+            setIsScrubPlaying(false);
+            setIsScrubReplayActive(false);
+          }}
+        />
+      )}
+
       <LiveTimelineBar
         liveSession={liveSession}
         mission={liveSession.isRunning ? mission : canvasMission}
@@ -1253,6 +1331,13 @@ export default function App() {
           setCurrentMissionIdx(prev => Math.min(missions.length - 1, prev + 1));
         }}
         onRetry={() => setSiegeReport(null)}
+        onScrubReplay={() => {
+          setSiegeReport(null);
+          setIsScrubReplayActive(true);
+          const firstMarker = testReplay?.markers?.[0]?.index ?? 0;
+          setReplayIdx(firstMarker);
+          setIsScrubPlaying(false);
+        }}
         isLastMission={currentMissionIdx === missions.length - 1}
       />
 

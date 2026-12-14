@@ -31,6 +31,7 @@ export function SiegeReportModal({
   mission,
   onNextMission,
   onRetry,
+  onScrubReplay = null,
   isLastMission,
   selectedPredictionIdx = null,
   actionsTaken = [],
@@ -1001,6 +1002,17 @@ export function SiegeReportModal({
         </div>
 
         <div className="p-3.5 border-t border-[#283140] bg-[#1A212D] flex items-center justify-end gap-2.5">
+          {onScrubReplay && report?.replay?.snapshots?.length > 0 && (
+            <button
+              type="button"
+              data-testid="report-scrub-replay-btn"
+              onClick={onScrubReplay}
+              className="tactile-btn h-9 px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 mr-auto"
+            >
+              <Activity className="w-3.5 h-3.5 text-[#60A5FA]" />
+              <span>Rewind Replay ({report.replay.totalSeconds}s)</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onRetry}

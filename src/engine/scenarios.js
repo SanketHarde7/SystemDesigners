@@ -1,6 +1,7 @@
 import { step, CHAOS_ELIGIBLE_TYPES } from './simulation';
 import { createInitialRetryState, extractRetryPolicy } from './retries';
 import { buildServiceNameMap } from './observability';
+import { createReplayRecorder } from './replayRecorder';
 import { expandNodesToCards, collapseGroupedNodes } from './groups';
 import { WEAPON_REGISTRY } from '../constants/weapons';
 
@@ -651,6 +652,8 @@ export function evaluateScenario({
   const allTickLatencies = [];
   const allErrors = new Set();
   const stageResults = [];
+  const recorder = createReplayRecorder(42);
+  let lastStageRps = null;
 
   for (let sIdx = 0; sIdx < stages.length; sIdx++) {
     const stage = stages[sIdx];
@@ -688,6 +691,18 @@ export function evaluateScenario({
       simState = nextState;
       totalCost = metrics.totalCost;
       totalPower = metrics.totalPower;
+
+      recorder.recordTick({
+        metrics,
+        nodes,
+        offeredRps: stageRps,
+        stageIdx: sIdx,
+        stageLabel: stage.label || `Stage ${sIdx + 1}`,
+        faults,
+        isBurstStart:
+          sec === 0 && lastStageRps !== null && lastStageRps > 0 && stageRps >= lastStageRps * 1.32
+      });
+      lastStageRps = stageRps;
 
       const tickLat = Math.round(metrics.latencyMs ?? 0);
       stageLatencies.push(tickLat);
@@ -858,6 +873,7 @@ export function evaluateScenario({
       `Complexity: ${tradeoffs.complexity.level} (${tradeoffs.complexity.detail})`
     ],
     waveResults: stageResults,
+    replay: recorder.buildReplayData(),
     diagnostics
   };
 }

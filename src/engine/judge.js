@@ -1,6 +1,7 @@
 import { step, CHAOS_ELIGIBLE_TYPES, getNodeCapacity } from './simulation';
 import { createInitialRetryState, extractRetryPolicy } from './retries';
 import { evaluateScenario } from './scenarios';
+import { createReplayRecorder } from './replayRecorder';
 
 function evaluateWaveTicks({
   nodes,
@@ -53,6 +54,7 @@ function evaluateWaveTicks({
   let hasQueue = false;
   const waveErrors = new Set();
   const queueStatsById = {};
+  const tickRecords = [];
 
   for (let sec = 0; sec < seconds; sec++) {
     const elapsed = simState.elapsedSec || 0;
@@ -77,6 +79,11 @@ function evaluateWaveTicks({
       1
     );
     const metrics = stepped.metrics;
+    tickRecords.push({
+      metrics,
+      offeredRps: testRps,
+      faults: faultForTick
+    });
 
     totalCost = metrics.totalCost;
     totalPower = metrics.totalPower;
@@ -165,6 +172,7 @@ function evaluateWaveTicks({
     totalCost,
     totalPower,
     unconnectedCount,
+    tickRecords,
     serverLoad: peakServerLoad,
     dbLoad: peakDbLoad,
     lbLoad: peakLbLoad,
@@ -546,6 +554,7 @@ export async function runSiegeEvaluation({
     elapsedSec: 0,
     retryState: createInitialRetryState()
   };
+  const recorder = createReplayRecorder(42);
 
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
@@ -676,6 +685,17 @@ export async function runSiegeEvaluation({
     }
 
     carriedSimState = outcome.endSimState;
+    (outcome.tickRecords || []).forEach((rec, tIdx) => {
+      recorder.recordTick({
+        metrics: rec.metrics,
+        nodes,
+        offeredRps: rec.offeredRps,
+        stageIdx: i,
+        stageLabel: step.name,
+        faults: rec.faults,
+        isBurstStart: tIdx === 0 && step.wave === 2
+      });
+    });
 
     if (outcome.totalCost > mission.budget) budgetFailed = true;
     if (outcome.totalPower > mission.maxPower) powerFailed = true;
@@ -943,6 +963,7 @@ export async function runSiegeEvaluation({
     rejectedByBreakerTotal: totalBreakerRejected,
     shedTotal: totalShed,
     waveResults,
+    replay: recorder.buildReplayData(),
     diagnostics
   };
 }
