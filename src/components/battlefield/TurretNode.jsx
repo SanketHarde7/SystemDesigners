@@ -92,6 +92,8 @@ export function TurretNode({
   });
   const totalRps = tierData.writeRps
     ? `${formatCompactCap(nodeCap.readRps)} R · ${formatCompactCap(nodeCap.writeRps)} W`
+    : tierData.ramGb
+    ? `${formatCompactCap(nodeCap.rps)}/s · ${tierData.ramGb}GB`
     : nodeCap.rps
     ? `${formatCompactCap(nodeCap.rps)}/s`
     : '';
@@ -505,6 +507,19 @@ export function TurretNode({
               {(node.type === 'SERVER' || node.type === 'LAMBDA') && status?.maxConnections > 0 && (
                 <span className="font-mono text-[9px] font-bold text-slate-400">
                   {status.inFlightConnections ?? 0}/{status.maxConnections}
+                </span>
+              )}
+              {(node.type === 'CACHE' || node.type === 'SEARCH_ENGINE') && !isUnconnected && (
+                <span
+                  data-cache-hit-badge="true"
+                  className={`font-mono text-[9px] font-bold ${
+                    (status?.cacheEvictionsRps || 0) >= 150 || (status?.cacheHitRate || 0) < 0.4
+                      ? 'text-amber-300'
+                      : 'text-emerald-300'
+                  }`}
+                >
+                  {Math.round((status?.cacheHitRate || 0) * 100)}% hit
+                  {(status?.cacheEvictionsRps || 0) >= 150 ? ' · evict' : ''}
                 </span>
               )}
             </div>

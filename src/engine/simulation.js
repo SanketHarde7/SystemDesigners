@@ -241,6 +241,8 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
   const writeBackRiskNodes = new Set();
   const cacheMissNoOrigin = new Set();
   const cacheHitByNode = {};
+  const cacheEvictionsByNode = {};
+  const cacheStampedeByNode = {};
   const uncomputedProxyByNode = {};
   const uncomputedStorageByNode = {};
   const cycleDropByNode = {};
@@ -325,6 +327,10 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
   let totalEffectiveComputeCapacity = 0;
   let effectiveCacheHitWeightedSum = 0;
   let totalReadIntoCacheOrCompute = 0;
+  let stampedeLockLatencyMs = 0;
+  const workingSetGb = Math.max(0, inputs.workingSetGb ?? inputs.faults?.workingSetGb ?? 0);
+  const stampedeActive = Boolean(inputs.faults?.cacheStampede);
+  const stampedeSpikeMult = Math.max(1, inputs.faults?.stampedeSpikeMult ?? 1.38);
   let queueBacklogPeak = 0;
   let totalDroppedWrites = 0;
   let anyQueueIngestOverload = false;
@@ -553,14 +559,28 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
 
       let localCacheHit = 0;
       let localWriteAmp = 1.0;
+      let localStampedeMissMult = 1.0;
       if (cacheTargets.length > 0) {
+        const cSplits = splitAcrossTargets(cacheTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
         cacheTargets.forEach(cid => {
           const cNode = nodeMap[cid];
           const cTier = getTierData(cNode);
           const eviction = cNode.evictionPolicy || 'LRU';
           const strategy = cNode.cacheStrategy || 'CACHE_ASIDE';
+          const protection = cNode.stampedeProtection || 'NONE';
           const countBonus = ((cNode.count || 1) - 1) * 0.05;
           let effectiveHit = Math.min(0.97, (cTier.hitRate || 0.65) + countBonus);
+
+          let evictionPressure = 0;
+          const cacheCap = getNodeCapacity(cNode.type, cNode.tier || 1, cNode.count || 1);
+          const clusterRamGb = cacheCap.ramGb || 0;
+          if (workingSetGb > 0 && clusterRamGb > 0 && clusterRamGb < workingSetGb) {
+            const ramCoverage = Math.min(1, clusterRamGb / workingSetGb);
+            const thrashExp = eviction === 'LFU' ? 0.72 : 0.85;
+            const sizeFactor = Math.max(0.18, Math.pow(ramCoverage, thrashExp));
+            effectiveHit *= sizeFactor;
+            evictionPressure = Math.max(0, 1 - ramCoverage);
+          }
 
           if (eviction === 'NO_EVICTION' && incomingRps >= 3000) {
             effectiveHit = 0.25;
@@ -579,11 +599,31 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
             effectiveHit = Math.min(0.98, effectiveHit + 0.04);
           }
 
+          if (stampedeActive && flow.read > 0) {
+            if (protection === 'NONE') {
+              effectiveHit *= 0.12;
+              localStampedeMissMult = Math.max(localStampedeMissMult, stampedeSpikeMult);
+              cacheStampedeByNode[cid] = { spikeMult: stampedeSpikeMult, protection };
+            } else if (protection === 'JITTER_TTL') {
+              effectiveHit *= 0.9;
+            } else if (protection === 'SINGLEFLIGHT') {
+              effectiveHit *= 0.94;
+              stampedeLockLatencyMs = Math.max(stampedeLockLatencyMs, 6);
+            }
+          }
+
+          const shareEntry = cSplits.find(s => s.id === cid);
+          const readsToThisCache = flow.read * (shareEntry?.share ?? 1 / cacheTargets.length);
+          if (evictionPressure > 0 && readsToThisCache > 0 && eviction !== 'NO_EVICTION') {
+            cacheEvictionsByNode[cid] =
+              (cacheEvictionsByNode[cid] || 0) +
+              Math.round(readsToThisCache * (1 - effectiveHit) * evictionPressure);
+          }
+
           cacheHitByNode[cid] = Math.max(cacheHitByNode[cid] || 0, effectiveHit);
           localCacheHit = 1 - (1 - localCacheHit) * (1 - effectiveHit);
         });
 
-        const cSplits = splitAcrossTargets(cacheTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
         cSplits.forEach(s => addEdgeFlow(id, s.id, { read: flow.read * s.share }, 'CACHE', true));
       }
 
@@ -650,7 +690,7 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
         }
       }
 
-      const readMisses = flow.read * (1 - localCacheHit);
+      const readMisses = flow.read * (1 - localCacheHit) * localStampedeMissMult;
       const amplifiedWrites = flow.write * localWriteAmp + flow.workerWrite;
       const cachesWithDbPath = cacheTargets.filter(cid =>
         (dagOutAdj[cid] || []).some(t => STORAGE_TYPES.has(nodeMap[t].type))
@@ -684,6 +724,23 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
           const dbSplits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
           dbSplits.forEach(s =>
             addEdgeFlow(id, s.id, { write: amplifiedWrites * s.share }, 'DB', true)
+          );
+        }
+      } else if (cachesWithDbPath.length > 0) {
+        if (amplifiedWrites > 0) {
+          cachesWithDbPath.forEach(cid => {
+            nodeFlow[cid].forwardWrite =
+              (nodeFlow[cid].forwardWrite || 0) + amplifiedWrites / cachesWithDbPath.length;
+          });
+          const wSplits = splitAcrossTargets(
+            cachesWithDbPath,
+            nodeMap,
+            sameLayerCounts,
+            chaosVictimId,
+            true
+          );
+          wSplits.forEach(s =>
+            addEdgeFlow(id, s.id, { write: amplifiedWrites * s.share }, 'CACHE', true)
           );
         }
       } else if (downstreamCompute.length > 0) {
@@ -767,6 +824,7 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
         amplifiedWrites > 0 &&
         queueTargets.length === 0 &&
         dbTargets.length === 0 &&
+        cachesWithDbPath.length === 0 &&
         downstreamCompute.length === 0 &&
         downstreamRouters.length === 0
       ) {
@@ -809,10 +867,19 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
       }
 
       const dbTargets = outTargets.filter(t => STORAGE_TYPES.has(nodeMap[t].type));
-      if (dbTargets.length > 0 && (flow.forwardReadMiss || 0) > 0) {
+      if (dbTargets.length > 0 && ((flow.forwardReadMiss || 0) > 0 || (flow.forwardWrite || 0) > 0)) {
         const splits = splitAcrossTargets(dbTargets, nodeMap, sameLayerCounts, chaosVictimId, true);
         splits.forEach(s =>
-          addEdgeFlow(id, s.id, { read: flow.forwardReadMiss * s.share }, 'CACHE_MISS', true)
+          addEdgeFlow(
+            id,
+            s.id,
+            {
+              read: (flow.forwardReadMiss || 0) * s.share,
+              write: (flow.forwardWrite || 0) * s.share
+            },
+            'CACHE_MISS',
+            true
+          )
         );
       }
       continue;
@@ -1175,7 +1242,8 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
       eventualLatencySave: maxEventualConsistencyLatencySave
     }) +
     totalSyncQueueWaitMs +
-    syncProxyHopMs;
+    syncProxyHopMs +
+    stampedeLockLatencyMs;
 
   const hasBrokenPath =
     computeNodes.length === 0 ||
@@ -1241,6 +1309,8 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
     cacheOomNodes,
     writeBackRiskNodes,
     cacheMissNoOrigin,
+    cacheEvictionsByNode,
+    cacheStampedeByNode,
     chaosAffectedId: chaosVictimId
   };
 
@@ -1252,6 +1322,8 @@ function runStepCore(state = null, inputs = {}, dt = 1) {
     perNodeLoadRatio,
     nodeQueueMetrics,
     cacheHitByNode,
+    cacheEvictionsByNode,
+    cacheStampedeByNode,
     cacheMissNoOrigin,
     unevenComputeMap,
     uncomputedByNode: { ...uncomputedProxyByNode, ...uncomputedStorageByNode },

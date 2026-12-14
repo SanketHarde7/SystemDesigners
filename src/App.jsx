@@ -311,6 +311,7 @@ export default function App() {
       targetRps: canvasMission.targetRps,
       trafficProfile: canvasMission.trafficProfile,
       requiresStrongConsistency: Boolean(canvasMission.requiresStrongConsistency),
+      workingSetGb: canvasMission.workingSetGb ?? canvasMission.activeStage?.workingSetGb ?? 0,
       faults: canvasMission.previewFaults
     });
   }, [nodes, connections, canvasMission]);
@@ -749,6 +750,7 @@ export default function App() {
       routingAlgo: 'LEAST_CONN',
       evictionPolicy: 'LRU',
       cacheStrategy: 'CACHE_ASIDE',
+      stampedeProtection: 'NONE',
       consistencyMode: 'STRONG',
       deliveryGuarantee: 'AT_LEAST_ONCE',
       ...inheritedRetry,

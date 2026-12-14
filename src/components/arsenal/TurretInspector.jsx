@@ -273,6 +273,7 @@ export function TurretInspector({
                             ? `Read ${cap.readRps.toLocaleString()} · Write ${cap.writeRps.toLocaleString()}`
                             : tData.rps && `${cap.rps.toLocaleString()} req/s`}
                           {tData.hitRate && ` · ${Math.round(tData.hitRate * 100)}% Hit`}
+                          {cap.ramGb > 0 && ` · ${cap.ramGb} GB RAM`}
                           {tData.botFilterRate &&
                             ` · ${Math.round(tData.botFilterRate * 100)}% Block`}
                           {tData.staticOffload &&
@@ -498,6 +499,34 @@ export function TurretInspector({
                   <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
                     <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
                     <span>Cache-Aside is safest for money/order flows.</span>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
+                  <div className="font-bold text-slate-100">Expiry &amp; Refill Guard</div>
+                  <div className="space-y-1.5">
+                    {[
+                      { id: 'NONE', label: 'Fixed TTL', hint: 'All keys expire together' },
+                      { id: 'JITTER_TTL', label: 'Staggered Expiry', hint: 'Jittered TTL spreads rebuilds' },
+                      { id: 'SINGLEFLIGHT', label: 'Refill Lock', hint: 'One worker refills per key' }
+                    ].map(opt => {
+                      const active = (selectedNode.stampedeProtection || 'NONE') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setConfig('stampedeProtection', opt.id)}
+                          className={`w-full p-2.5 rounded-xl border-2 text-left flex items-center justify-between ${
+                            active
+                              ? 'bg-amber-950/60 border-amber-500 text-amber-200'
+                              : 'bg-[#10141B] border-[#283140] text-slate-300 hover:border-[#39465A]'
+                          }`}
+                        >
+                          <span className="font-bold text-[11px]">{opt.label}</span>
+                          <span className="text-[10px] font-mono opacity-80">{opt.hint}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

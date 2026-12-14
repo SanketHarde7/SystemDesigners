@@ -54,6 +54,9 @@ export function validateScenarioDefinition(raw) {
   if (raw.maxPower !== undefined && (typeof raw.maxPower !== 'number' || Number.isNaN(raw.maxPower) || raw.maxPower <= 0)) {
     errors.push(`Scenario "${labelId}" field "maxPower" must be a positive number.`);
   }
+  if (raw.workingSetGb !== undefined && (typeof raw.workingSetGb !== 'number' || Number.isNaN(raw.workingSetGb) || raw.workingSetGb < 0)) {
+    errors.push(`Scenario "${labelId}" field "workingSetGb" must be a non-negative number.`);
+  }
 
   const allowed = raw.allowedComponents || raw.allowedWeapons;
   if (raw.track !== 'LEARN') {
@@ -101,6 +104,9 @@ export function validateScenarioDefinition(raw) {
         if (st.durationSec !== undefined && (typeof st.durationSec !== 'number' || st.durationSec <= 0)) {
           errors.push(`Scenario "${labelId}" ${stLabel} field "durationSec" must be > 0.`);
         }
+        if (st.workingSetGb !== undefined && (typeof st.workingSetGb !== 'number' || Number.isNaN(st.workingSetGb) || st.workingSetGb < 0)) {
+          errors.push(`Scenario "${labelId}" ${stLabel} field "workingSetGb" must be >= 0.`);
+        }
         if (!isValidTrafficProfile(st.trafficProfile)) {
           errors.push(`Scenario "${labelId}" ${stLabel} "trafficProfile" values (read/write/static/bot) must be >= 0 and sum to ~1.0.`);
         }
@@ -125,6 +131,12 @@ export function validateScenarioDefinition(raw) {
               }
               if (ev.zoneOutageTypes !== undefined && !Array.isArray(ev.zoneOutageTypes)) {
                 errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] "zoneOutageTypes" must be an array.`);
+              }
+              if (ev.cacheStampede !== undefined && typeof ev.cacheStampede !== 'boolean') {
+                errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] "cacheStampede" must be a boolean.`);
+              }
+              if (ev.stampedeSpikeMult !== undefined && (typeof ev.stampedeSpikeMult !== 'number' || ev.stampedeSpikeMult < 1)) {
+                errors.push(`Scenario "${labelId}" ${stLabel} event[${eIdx}] "stampedeSpikeMult" must be >= 1.`);
               }
             });
           }
@@ -380,12 +392,15 @@ export function normalizeScenarioDefinition(raw, { throwOnInvalid = true } = {})
  * Extracts active engine faults `{ dbSlowdownMs, dbFailRate, zoneOutage, zoneOutageTypes }`
  * for a given stage local second.
  */
-export function resolveStageFaultAt(stage = {}, stageLocalSec = 0) {
+export function resolveStageFaultAt(stage = {}, stageLocalSec = 0, fallbackWorkingSetGb = 0) {
   const events = Array.isArray(stage?.events) ? stage.events : [];
   let dbSlowdownMs = 0;
   let dbFailRate = 0;
   let zoneOutage = false;
   let zoneOutageTypes = null;
+  let cacheStampede = false;
+  let stampedeSpikeMult = 1;
+  const workingSetGb = stage?.workingSetGb ?? fallbackWorkingSetGb ?? 0;
 
   events.forEach(ev => {
     const start = ev.offsetSec ?? ev.startSec ?? 0;
@@ -393,6 +408,10 @@ export function resolveStageFaultAt(stage = {}, stageLocalSec = 0) {
     if (stageLocalSec >= start && stageLocalSec < start + dur) {
       dbSlowdownMs = Math.max(dbSlowdownMs, ev.dbSlowdownMs || 0);
       dbFailRate = Math.max(dbFailRate, ev.dbFailRate || 0);
+      if (ev.cacheStampede) {
+        cacheStampede = true;
+        stampedeSpikeMult = Math.max(stampedeSpikeMult, ev.stampedeSpikeMult ?? 1.38);
+      }
       if (ev.zoneOutage) {
         zoneOutage = true;
         if (Array.isArray(ev.zoneOutageTypes) && ev.zoneOutageTypes.length > 0) {
@@ -404,7 +423,15 @@ export function resolveStageFaultAt(stage = {}, stageLocalSec = 0) {
     }
   });
 
-  return { dbSlowdownMs, dbFailRate, zoneOutage, zoneOutageTypes };
+  return {
+    dbSlowdownMs,
+    dbFailRate,
+    zoneOutage,
+    zoneOutageTypes,
+    cacheStampede,
+    stampedeSpikeMult,
+    workingSetGb
+  };
 }
 
 /**
@@ -474,6 +501,7 @@ export function getScenarioStageView(scenario, stageIdx = 0) {
   const stage = stages[safeIdx] || null;
   if (!stage) return scenario;
 
+  const stageWorkingSetGb = stage.workingSetGb ?? scenario.workingSetGb ?? 0;
   const faultSchedule = (stage.events || []).map(ev => {
     const startSec = ev.offsetSec ?? ev.startSec ?? 0;
     const dur = ev.durationSec ?? Math.max(1, (ev.endSec ?? startSec + 1) - startSec);
@@ -483,7 +511,10 @@ export function getScenarioStageView(scenario, stageIdx = 0) {
       dbSlowdownMs: ev.dbSlowdownMs || 0,
       dbFailRate: ev.dbFailRate || 0,
       zoneOutage: Boolean(ev.zoneOutage),
-      zoneOutageTypes: ev.zoneOutageTypes || null
+      zoneOutageTypes: ev.zoneOutageTypes || null,
+      cacheStampede: Boolean(ev.cacheStampede),
+      stampedeSpikeMult: ev.cacheStampede ? (ev.stampedeSpikeMult ?? 1.38) : 1,
+      workingSetGb: stageWorkingSetGb
     };
   });
 
@@ -494,15 +525,27 @@ export function getScenarioStageView(scenario, stageIdx = 0) {
       zoneOutage: acc.zoneOutage || Boolean(f.zoneOutage),
       zoneOutageTypes: f.zoneOutageTypes
         ? Array.from(new Set([...(acc.zoneOutageTypes || []), ...f.zoneOutageTypes]))
-        : acc.zoneOutageTypes
+        : acc.zoneOutageTypes,
+      cacheStampede: acc.cacheStampede || Boolean(f.cacheStampede),
+      stampedeSpikeMult: Math.max(acc.stampedeSpikeMult, f.stampedeSpikeMult || 1),
+      workingSetGb: stageWorkingSetGb
     }),
-    { dbSlowdownMs: 0, dbFailRate: 0, zoneOutage: false, zoneOutageTypes: null }
+    {
+      dbSlowdownMs: 0,
+      dbFailRate: 0,
+      zoneOutage: false,
+      zoneOutageTypes: null,
+      cacheStampede: false,
+      stampedeSpikeMult: 1,
+      workingSetGb: stageWorkingSetGb
+    }
   );
 
   return {
     ...scenario,
     activeStageIdx: safeIdx,
     activeStage: stage,
+    workingSetGb: stageWorkingSetGb,
     targetRps: stage.rps ?? scenario.targetRps ?? 500,
     trafficProfile: stage.trafficProfile || scenario.trafficProfile,
     faultSchedule,
@@ -629,7 +672,7 @@ export function evaluateScenario({
     let hottestPct = 0;
 
     for (let sec = 0; sec < duration; sec++) {
-      const faults = resolveStageFaultAt(stage, sec);
+      const faults = resolveStageFaultAt(stage, sec, scenario?.workingSetGb ?? 0);
       const { state: nextState, metrics } = resolveDeterministicOutageStep(
         simState,
         {

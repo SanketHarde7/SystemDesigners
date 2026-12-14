@@ -103,7 +103,12 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
       faultOverride?.dbFailRate || 0
     ),
     zoneOutage: Boolean(missionFault.zoneOutage || faultOverride?.zoneOutage),
-    zoneOutageTypes: missionFault.zoneOutageTypes || faultOverride?.zoneOutageTypes || null
+    zoneOutageTypes: missionFault.zoneOutageTypes || faultOverride?.zoneOutageTypes || null,
+    cacheStampede: Boolean(missionFault.cacheStampede || faultOverride?.cacheStampede),
+    stampedeSpikeMult: missionFault.cacheStampede || faultOverride?.cacheStampede
+      ? (missionFault.stampedeSpikeMult ?? faultOverride?.stampedeSpikeMult ?? 1.38)
+      : 1,
+    workingSetGb: activeStage?.workingSetGb ?? mission?.workingSetGb ?? faultOverride?.workingSetGb ?? 0
   };
 
   const { state: nextSimState, metrics } = resolveDeterministicOutageStep(
@@ -172,7 +177,8 @@ export function stepLiveSession(session, { mission, nodes, connections, faultOve
           cpuPct: 0,
           poolPct: 0,
           queueDepth: 0,
-          cacheHitRate: 0
+          cacheHitRate: 0,
+          cacheEvictionsRps: 0
         };
     nextNodeHistory[n.id] = [...(prevNodeHistory[n.id] || []), entry].slice(-MAX_LIVE_HISTORY_POINTS);
   });

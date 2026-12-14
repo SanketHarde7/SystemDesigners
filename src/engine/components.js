@@ -43,6 +43,7 @@ export function getNodeCapacity(
 
   const rps = (tierData.rps || 1000) * units;
   const bufferCapacity = (tierData.bufferCapacity || 0) * units;
+  const ramGb = tierData.ramGb ? Number((tierData.ramGb * units).toFixed(1)) : 0;
   const maxConnections =
     type === 'SERVER'
       ? (SERVER_CONN_BY_TIER[tierIdx] || 240) * units
@@ -54,6 +55,7 @@ export function getNodeCapacity(
     readRps: 0,
     writeRps: 0,
     bufferCapacity,
+    ...(ramGb > 0 ? { ramGb } : {}),
     ...(maxConnections > 0 ? { maxConnections } : {})
   };
 }

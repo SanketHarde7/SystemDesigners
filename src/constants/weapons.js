@@ -287,6 +287,7 @@ export const WEAPON_REGISTRY = {
         name: 'cache.t4g.medium (Standalone)',
         specs: '2 vCPU • 3.2 GB RAM • LRU Eviction • 65% Hit Ratio',
         hitRate: 0.65,
+        ramGb: 3.2,
         rps: 12000,
         costMult: 1.0,
         powerMult: 1.0
@@ -296,6 +297,7 @@ export const WEAPON_REGISTRY = {
         name: 'cache.r6g.xlarge (Redis Sentinel HA)',
         specs: '4 vCPU • 26 GB RAM • Multi-AZ Replica • 85% Hit Ratio',
         hitRate: 0.85,
+        ramGb: 26,
         rps: 35000,
         costMult: 2.0,
         powerMult: 1.6
@@ -305,6 +307,7 @@ export const WEAPON_REGISTRY = {
         name: 'cache.r6g.4xlarge (Sharded Redis Cluster)',
         specs: '16 vCPU • 105 GB RAM • 16 Hash Slots • 95% Hit Ratio',
         hitRate: 0.95,
+        ramGb: 105,
         rps: 90000,
         costMult: 3.5,
         powerMult: 2.4

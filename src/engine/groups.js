@@ -238,6 +238,7 @@ function buildCollapseKey(node, inAdj, outAdj, uiNodeMap) {
     `ra:${node.routingAlgo || ''}`,
     `ev:${node.evictionPolicy || ''}`,
     `cs:${node.cacheStrategy || ''}`,
+    `sp:${node.stampedeProtection || 'NONE'}`,
     `cm:${node.consistencyMode || ''}`,
     `dg:${node.deliveryGuarantee || ''}`,
     `to:${node.timeoutMs || 0}`,

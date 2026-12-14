@@ -222,6 +222,7 @@ export function buildNodeStatusMap({
       poolPct: nm?.poolPct ?? Math.round(poolLoad * 100),
       queueDepth: nm?.queueDepth ?? (qMeta ? Math.round(qMeta.backlog) : 0),
       cacheHitRate: nm?.cacheHitRate ?? 0,
+      cacheEvictionsRps: nm?.cacheEvictionsRps ?? 0,
       replicaSkewPct: nm?.replicaSkewPct ?? 0,
       instanceLoadsPct: nm?.instanceLoadsPct ?? [],
       userIngressRps: Math.round(userIngressByNode[node.id] || 0),

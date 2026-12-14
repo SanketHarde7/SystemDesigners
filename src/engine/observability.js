@@ -101,6 +101,8 @@ export function buildNodeMetricsSnapshot({
   perNodeLoadRatio = {},
   nodeQueueMetrics = {},
   cacheHitByNode = {},
+  cacheEvictionsByNode = {},
+  cacheStampedeByNode = {},
   cacheMissNoOrigin = new Set(),
   unevenComputeMap = {},
   uncomputedByNode = {},
@@ -157,6 +159,7 @@ export function buildNodeMetricsSnapshot({
         poolPct: 0,
         queueDepth: 0,
         cacheHitRate: 0,
+        cacheEvictionsRps: 0,
         saturationPct: 0,
         replicaSkewPct: 0,
         instanceLoadsPct: []
@@ -239,7 +242,17 @@ export function buildNodeMetricsSnapshot({
       );
     } else if (isCacheLike) {
       const oom = node.evictionPolicy === 'NO_EVICTION' && rpsIn >= 3000;
-      baseP50 = oom ? 22 : loadRatio > 0.8 ? 8 + (loadRatio - 0.8) * 90 : 1 + loadRatio * 4;
+      const evictRps = cacheEvictionsByNode[id] || 0;
+      const inStampede = Boolean(cacheStampedeByNode[id]);
+      baseP50 = oom
+        ? 22
+        : inStampede
+          ? 24
+          : evictRps >= 200
+            ? 8 + Math.min(18, evictRps / 180)
+            : loadRatio > 0.8
+              ? 8 + (loadRatio - 0.8) * 90
+              : 1 + loadRatio * 4;
     } else if (node.type === 'MESSAGE_QUEUE') {
       const qFill = qMeta?.bufferCapacity > 0 ? queueDepth / qMeta.bufferCapacity : 0;
       baseP50 = syncWaitMs > 0 ? syncWaitMs : 4 + qFill * 65 + (loadRatio > 1 ? (loadRatio - 1) * 120 : 0);
@@ -293,6 +306,7 @@ export function buildNodeMetricsSnapshot({
       poolPct,
       queueDepth,
       cacheHitRate,
+      cacheEvictionsRps: isCacheLike ? Math.round(cacheEvictionsByNode[id] || 0) : 0,
       saturationPct,
       replicaSkewPct: skewInfo?.skewPct || 0,
       instanceLoadsPct: skewInfo?.instanceLoadsPct || []
@@ -536,24 +550,49 @@ function extractCandidateEvents({ metrics, nodes = [], simTimeSec = 0, faults = 
       }
     }
 
-    // 5. Cache symptoms (low hit rate / OOM / unservable miss)
+    // 5. Cache symptoms (stampede miss spike / high evictions / OOM / unservable miss)
     if (node.type === 'CACHE' || node.type === 'SEARCH_ENGINE') {
       const oom = node.evictionPolicy === 'NO_EVICTION' && rpsIn >= 3000;
-      if (oom || nm.cacheHitRate < 0.4) {
+      const stampede = signals.cacheStampedeByNode?.[node.id];
+      const evictRps = Math.round(nm.cacheEvictionsRps || 0);
+      const missRps = Math.round(rpsIn * (1 - nm.cacheHitRate));
+
+      if (stampede) {
+        events.push({
+          nodeId: node.id,
+          service: svc,
+          level: 'CRITICAL',
+          code: 'cache_miss_spike',
+          msg: 'sudden key expiry burst causing cache miss spike',
+          fields: {
+            hit_ratio: nm.cacheHitRate.toFixed(2),
+            miss_rps: missRps,
+            burst_mult: `${Number(stampede.spikeMult || 1.38).toFixed(1)}x`
+          },
+          weight: Math.max(3, Math.round(missRps / 60))
+        });
+      } else if (oom || evictRps >= 150 || nm.cacheHitRate < 0.4) {
         events.push({
           nodeId: node.id,
           service: svc,
           level: oom ? 'ERROR' : 'WARN',
-          code: oom ? 'cache_oom_eviction' : 'cache_miss_ratio_high',
+          code: oom
+            ? 'cache_oom_eviction'
+            : evictRps >= 150
+              ? 'cache_evictions_high'
+              : 'cache_miss_ratio_high',
           msg: oom
             ? 'memory limit reached command rejected OOM'
-            : 'cache miss ratio elevated',
+            : evictRps >= 150
+              ? 'eviction rate elevated memory pressure forcing key churn'
+              : 'cache miss ratio elevated',
           fields: {
             hit_ratio: nm.cacheHitRate.toFixed(2),
-            miss_rps: Math.round(rpsIn * (1 - nm.cacheHitRate)),
+            ...(evictRps >= 150 ? { evict_rps: evictRps } : {}),
+            miss_rps: missRps,
             rps_in: rpsIn
           },
-          weight: Math.max(2, Math.round(rpsIn / 80))
+          weight: Math.max(2, Math.round((evictRps >= 150 ? evictRps : rpsIn) / 80))
         });
       }
       if (signals.writeBackRiskNodes?.has(node.id)) {
@@ -773,7 +812,7 @@ export function advanceLogState(prevState, { metrics, nodes = [], simTimeSec = 1
 
   // Compute structural design signature to detect active config changes cleanly
   const sigStr = nodes
-    .map(n => `${n.id}:${n.type}:${n.tier}:${n.count}:${n.timeoutMs}:${n.maxRetries}:${n.backoffMode}:${n.circuitBreaker}:${n.loadShedding}:${n.evictionPolicy}:${n.consistencyMode}`)
+    .map(n => `${n.id}:${n.type}:${n.tier}:${n.count}:${n.timeoutMs}:${n.maxRetries}:${n.backoffMode}:${n.circuitBreaker}:${n.loadShedding}:${n.evictionPolicy}:${n.stampedeProtection}:${n.consistencyMode}`)
     .sort()
     .join('|') + `|err:${Math.round((metrics?.errorRate || 0) * 100)}|db:${Math.round((metrics?.dbLoad || 0) * 100)}`;
   const _sigHash = hashString32(sigStr);

@@ -1,0 +1,97 @@
+{
+  "id": "learn-cache-2-twist",
+  "mode": "SANDBOX_SCENARIO",
+  "track": "LEARN",
+  "chapter": "cache",
+  "chapterOrder": 2,
+  "levelInChapter": 2,
+  "noAutoConnect": true,
+  "name": "Level 2",
+  "objective": "Serve 4,800 req/s with >= 98% availability and <= 260ms p99 latency within budget.",
+  "industryContext": "Serve 4,800 req/s with >= 98% availability and <= 260ms p99 latency within budget.",
+  "budget": 2100,
+  "maxPower": 260,
+  "hintCost": 1,
+  "requiresStrongConsistency": false,
+  "slos": {
+    "availability": 0.98,
+    "p99Ms": 260
+  },
+  "initialNodes": [
+    {
+      "id": "lb-1",
+      "groupId": "lb-1",
+      "type": "LOAD_BALANCER",
+      "tier": 1,
+      "count": 1,
+      "routingAlgo": "LEAST_CONN",
+      "x": 200,
+      "y": 185
+    },
+    {
+      "id": "srv-1",
+      "groupId": "srv-1",
+      "type": "SERVER",
+      "tier": 2,
+      "count": 3,
+      "stateful": false,
+      "timeoutMs": 1000,
+      "maxRetries": 1,
+      "backoffMode": "EXP_JITTER",
+      "x": 440,
+      "y": 185
+    },
+    {
+      "id": "cache-1",
+      "groupId": "cache-1",
+      "type": "CACHE",
+      "tier": 1,
+      "count": 1,
+      "evictionPolicy": "LRU",
+      "cacheStrategy": "CACHE_ASIDE",
+      "stampedeProtection": "NONE",
+      "x": 700,
+      "y": 95
+    },
+    {
+      "id": "db-1",
+      "groupId": "db-1",
+      "type": "DATABASE",
+      "tier": 1,
+      "count": 1,
+      "stateful": true,
+      "consistencyMode": "STRONG",
+      "x": 700,
+      "y": 280
+    }
+  ],
+  "initialConnections": [
+    { "from": "lb-1", "to": "srv-1" },
+    { "from": "srv-1", "to": "cache-1" },
+    { "from": "srv-1", "to": "db-1" }
+  ],
+  "stages": [
+    {
+      "stage": 1,
+      "label": "Stage 1",
+      "durationSec": 4,
+      "rps": 1800,
+      "workingSetGb": 3,
+      "trafficProfile": { "read": 0.92, "write": 0.08, "static": 0, "bot": 0 },
+      "events": []
+    },
+    {
+      "stage": 2,
+      "label": "Stage 2",
+      "durationSec": 6,
+      "rps": 4800,
+      "workingSetGb": 10,
+      "trafficProfile": { "read": 0.92, "write": 0.08, "static": 0, "bot": 0 },
+      "events": []
+    }
+  ],
+  "hints": [
+    "Compare hit ratio, evictions/s, and database read QPS in Metrics during Stage 2.",
+    "Check per-node memory capacity and Logs before adding new boxes."
+  ]
+}

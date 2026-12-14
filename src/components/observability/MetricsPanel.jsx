@@ -211,7 +211,11 @@ export function MetricsPanel({
               <span className="text-[11px] font-bold text-slate-100">
                 {selectedMetrics.cpuPct}%
                 {selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE'
-                  ? ` · ${Math.round((selectedMetrics.cacheHitRate || 0) * 100)}% hit`
+                  ? ` · ${Math.round((selectedMetrics.cacheHitRate || 0) * 100)}% hit${
+                      (selectedMetrics.cacheEvictionsRps || 0) > 0
+                        ? ` · ${selectedMetrics.cacheEvictionsRps.toLocaleString()} evict/s`
+                        : ''
+                    }`
                   : selectedMetrics.nodeType === 'MESSAGE_QUEUE'
                     ? ` · ${selectedMetrics.queueDepth.toLocaleString()}`
                     : selectedMetrics.nodeType === 'SERVER' || selectedMetrics.nodeType === 'LAMBDA'
@@ -264,6 +268,21 @@ export function MetricsPanel({
                 <span>504 {Math.round((metrics?.timeoutRate || 0) * 100)}%</span>
                 <span>Retry {Number(metrics?.attemptMultiplier || 1).toFixed(1)}x</span>
                 <span>Pool {selectedMetrics.poolPct}%</span>
+              </div>
+            )}
+
+          {(selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE') &&
+            selectedMetrics.rpsIn > 0 &&
+            (selectedMetrics.cacheEvictionsRps || 0) > 0 && (
+              <div
+                data-cache-eviction-metrics="true"
+                className="p-2.5 rounded-xl border font-mono text-[10px] flex flex-wrap items-center justify-between gap-2 bg-amber-950/50 border-amber-500/40 text-amber-200"
+              >
+                <span>Hit {Math.round((selectedMetrics.cacheHitRate || 0) * 100)}%</span>
+                <span>Evictions {selectedMetrics.cacheEvictionsRps.toLocaleString()}/s</span>
+                <span>
+                  Misses {Math.round(selectedMetrics.rpsIn * (1 - (selectedMetrics.cacheHitRate || 0))).toLocaleString()}/s
+                </span>
               </div>
             )}
 

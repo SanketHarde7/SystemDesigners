@@ -34,9 +34,9 @@ export const LEARN_CHAPTERS = [
     title: 'In-Memory Cache',
     componentId: 'CACHE',
     unlockReward: 'MESSAGE_QUEUE',
-    status: 'coming_soon',
-    summary: 'Coming next: cut hot read latency and prevent cache stampedes.',
-    levelIds: []
+    status: 'available',
+    summary: 'Cut hot database reads, size cache memory to the working set, and prevent stampedes on key expiry.',
+    levelIds: ['learn-cache-1-basic', 'learn-cache-2-twist', 'learn-cache-3-trap']
   },
   {
     id: 'queue',

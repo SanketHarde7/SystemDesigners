@@ -1,0 +1,105 @@
+{
+  "id": "learn-cache-3-trap",
+  "mode": "SANDBOX_SCENARIO",
+  "track": "LEARN",
+  "chapter": "cache",
+  "chapterOrder": 2,
+  "levelInChapter": 3,
+  "noAutoConnect": true,
+  "unlockReward": "MESSAGE_QUEUE",
+  "name": "Level 3",
+  "objective": "Maintain >= 98% availability and <= 260ms p99 latency within budget across all stages.",
+  "industryContext": "Maintain >= 98% availability and <= 260ms p99 latency within budget across all stages.",
+  "budget": 2300,
+  "maxPower": 290,
+  "hintCost": 1,
+  "requiresStrongConsistency": false,
+  "slos": {
+    "availability": 0.98,
+    "p99Ms": 260
+  },
+  "initialNodes": [
+    {
+      "id": "lb-1",
+      "groupId": "lb-1",
+      "type": "LOAD_BALANCER",
+      "tier": 2,
+      "count": 1,
+      "routingAlgo": "LEAST_CONN",
+      "x": 200,
+      "y": 185
+    },
+    {
+      "id": "srv-1",
+      "groupId": "srv-1",
+      "type": "SERVER",
+      "tier": 2,
+      "count": 3,
+      "stateful": false,
+      "timeoutMs": 1000,
+      "maxRetries": 1,
+      "backoffMode": "EXP_JITTER",
+      "x": 440,
+      "y": 185
+    },
+    {
+      "id": "cache-1",
+      "groupId": "cache-1",
+      "type": "CACHE",
+      "tier": 2,
+      "count": 1,
+      "evictionPolicy": "LRU",
+      "cacheStrategy": "CACHE_ASIDE",
+      "stampedeProtection": "NONE",
+      "x": 700,
+      "y": 95
+    },
+    {
+      "id": "db-1",
+      "groupId": "db-1",
+      "type": "DATABASE",
+      "tier": 1,
+      "count": 1,
+      "stateful": true,
+      "consistencyMode": "STRONG",
+      "x": 700,
+      "y": 280
+    }
+  ],
+  "initialConnections": [
+    { "from": "lb-1", "to": "srv-1" },
+    { "from": "srv-1", "to": "cache-1" },
+    { "from": "srv-1", "to": "db-1" }
+  ],
+  "stages": [
+    {
+      "stage": 1,
+      "label": "Stage 1",
+      "durationSec": 4,
+      "rps": 4200,
+      "workingSetGb": 12,
+      "trafficProfile": { "read": 0.92, "write": 0.08, "static": 0, "bot": 0 },
+      "events": []
+    },
+    {
+      "stage": 2,
+      "label": "Stage 2",
+      "durationSec": 6,
+      "rps": 4200,
+      "workingSetGb": 12,
+      "trafficProfile": { "read": 0.92, "write": 0.08, "static": 0, "bot": 0 },
+      "events": [
+        {
+          "offsetSec": 1,
+          "durationSec": 4,
+          "cacheStampede": true,
+          "stampedeSpikeMult": 1.38
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Watch per-node logs and hit ratio fluctuations during Stage 2.",
+    "Check Expiry & Refill settings and backend capacity before exceeding budget."
+  ]
+}
