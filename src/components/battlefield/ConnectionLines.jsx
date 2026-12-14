@@ -1,14 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  PORT_VECTORS,
   NODE_WIDTH,
   NODE_HEIGHT,
   INGRESS_WIDTH,
   INGRESS_HEIGHT,
-  PORT_CENTER_Y,
   getPortCoords,
   buildBezierWire,
-  buildRenderedEdgeSpecs
+  buildRenderedEdgeSpecs,
+  formatCompactRps
 } from './wireGeometry';
 import { describeEdgeDotKinds } from './trafficParticleEngine';
 import { USER_NODE_ID } from '../../engine/graph';
@@ -24,9 +23,19 @@ export function ConnectionLines({
   onRemoveConnection,
   metrics,
   trafficProfile,
+  hoveredEdgeKey: controlledHoverKey = undefined,
+  onHoverEdge = null,
   renderLayer = 'all'
 }) {
-  const { nodeMap, allObstacleBoxes, implicitIngress, explicitEdges } = buildRenderedEdgeSpecs({
+  const [localHoverKey, setLocalHoverKey] = useState(null);
+  const hoveredEdgeKey =
+    controlledHoverKey !== undefined ? controlledHoverKey : localHoverKey;
+  const setHover = edgeKey => {
+    if (onHoverEdge) onHoverEdge(edgeKey);
+    else setLocalHoverKey(edgeKey);
+  };
+
+  const { nodeMap, implicitIngress, explicitEdges } = buildRenderedEdgeSpecs({
     nodes,
     connections,
     ingressPos,
@@ -93,6 +102,11 @@ export function ConnectionLines({
   const showLabels = renderLayer === 'all' || renderLayer === 'labels';
   const svgZClass = renderLayer === 'labels' ? 'z-[15]' : 'z-0';
 
+  const hoveredEdge =
+    hoveredEdgeKey
+      ? [...implicitIngress, ...explicitEdges].find(e => e.key === hoveredEdgeKey) || null
+      : null;
+
   return (
     <svg className={`absolute inset-0 w-full h-full pointer-events-none ${svgZClass} overflow-hidden`}>
       {showWires && (
@@ -105,7 +119,7 @@ export function ConnectionLines({
             { id: 'arrow-storage', color: 'var(--cat-storage)' },
             { id: 'arrow-warn', color: 'var(--status-warn)' },
             { id: 'arrow-rose', color: 'var(--status-danger)' },
-            { id: 'arrow-idle', color: '#64748B' }
+            { id: 'arrow-zero', color: '#64748B' }
           ].map(m => (
             <marker
               key={m.id}
@@ -124,35 +138,56 @@ export function ConnectionLines({
       )}
 
       <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
-        {/* 1. Implicit Ingress-to-Entry Traffic Lines (dots drawn on TrafficCanvasOverlay) */}
+        {/* 1. Implicit Ingress Wires */}
         {showWires &&
           implicitIngress.map(edge => {
             const dotKinds = describeEdgeDotKinds(edge.telemetry);
+            const isHovered = hoveredEdgeKey === edge.key;
+            const sw = edge.telemetry.strokeWidth || 2.2;
+            const zeroFlow = Boolean(edge.telemetry.isDashedZero);
             return (
               <g
                 key={edge.key}
                 data-wire-edge={`${edge.from}->${edge.to}`}
+                data-wire-health={edge.telemetry.healthStatus}
+                data-wire-width={sw}
                 data-wire-breaker={edge.telemetry.circuitBreakerBlocked ? 'OPEN' : 'CLOSED'}
                 data-dot-kinds={dotKinds.join(' ')}
+                onMouseEnter={() => setHover(edge.key)}
+                onMouseLeave={() => setHover(null)}
+                className="pointer-events-auto cursor-default"
               >
-                <path d={edge.curve.d} fill="none" stroke={edge.telemetry.color} strokeWidth="2.2" opacity="0.28" />
+                <path d={edge.curve.d} fill="none" stroke="transparent" strokeWidth="18" />
+                {!zeroFlow && (
+                  <path
+                    d={edge.curve.d}
+                    fill="none"
+                    stroke={edge.telemetry.color}
+                    strokeWidth={sw + (isHovered ? 1.2 : 0)}
+                    opacity={isHovered ? '0.52' : '0.26'}
+                  />
+                )}
                 <path
                   d={edge.curve.d}
                   fill="none"
                   stroke={edge.telemetry.color}
-                  strokeWidth="2.2"
-                  strokeDasharray="6 6"
+                  strokeWidth={sw}
+                  opacity={zeroFlow ? 0.45 : 1}
+                  strokeDasharray={zeroFlow ? '5 5' : '6 6'}
                   markerEnd={`url(#${edge.telemetry.markerId})`}
-                  className={isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
+                  className={zeroFlow ? '' : isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
                 />
               </g>
             );
           })}
 
-        {/* 2. Component Data Pipelines (dots drawn cleanly on single canvas overlay) */}
+        {/* 2. Component Data Pipelines */}
         {explicitEdges.map(edge => {
           const { curve, telemetry } = edge;
           const dotKinds = describeEdgeDotKinds(telemetry);
+          const isHovered = hoveredEdgeKey === edge.key;
+          const zeroFlow = Boolean(telemetry.isDashedZero);
+          const sw = telemetry.strokeWidth || 2.2;
           const pillWidth = Math.max(52, telemetry.label.length * 5.8 + 12);
           const { labelX, labelY } = showLabels
             ? pickLabelPos(curve.midX, curve.midY, pillWidth)
@@ -162,35 +197,44 @@ export function ConnectionLines({
             <g
               key={edge.key}
               data-wire-edge={`${edge.from}->${edge.to}`}
+              data-wire-health={telemetry.healthStatus}
+              data-wire-width={sw}
               data-wire-breaker={telemetry.circuitBreakerBlocked ? 'OPEN' : 'CLOSED'}
               data-dot-kinds={dotKinds.join(' ')}
+              onMouseEnter={() => setHover(edge.key)}
+              onMouseLeave={() => setHover(null)}
               onClick={(e) => {
                 e.stopPropagation();
                 if (onRemoveConnection) onRemoveConnection(edge.from, edge.to);
               }}
               className="pointer-events-auto cursor-pointer group"
             >
-              <title>Click connection to remove</title>
+              <title>
+                {`${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err (click to remove)`}
+              </title>
               {showWires && (
                 <>
                   <path d={curve.d} fill="none" stroke="transparent" strokeWidth="18" />
 
-                  <path
-                    d={curve.d}
-                    fill="none"
-                    stroke={telemetry.color}
-                    strokeWidth={isSiegeRunning ? '2.6' : '2.2'}
-                    opacity="0.28"
-                  />
+                  {!zeroFlow && (
+                    <path
+                      d={curve.d}
+                      fill="none"
+                      stroke={telemetry.color}
+                      strokeWidth={sw + (isHovered ? 1.2 : 0)}
+                      opacity={isHovered ? '0.52' : '0.26'}
+                    />
+                  )}
 
                   <path
                     d={curve.d}
                     fill="none"
                     stroke={telemetry.color}
-                    strokeWidth={isSiegeRunning ? '2.6' : '2.2'}
-                    strokeDasharray="6 6"
+                    strokeWidth={sw}
+                    opacity={zeroFlow ? 0.45 : 1}
+                    strokeDasharray={zeroFlow ? '5 5' : '6 6'}
                     markerEnd={`url(#${telemetry.markerId})`}
-                    className={isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
+                    className={zeroFlow ? '' : isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
                   />
                 </>
               )}
@@ -211,13 +255,13 @@ export function ConnectionLines({
                     rx="5"
                     fill="#141922"
                     stroke={telemetry.color}
-                    strokeWidth="1.4"
+                    strokeWidth={isHovered ? '2' : '1.4'}
                   />
                   <text
                     x="0"
                     y="3"
                     textAnchor="middle"
-                    fill="#F1F5F9"
+                    fill={zeroFlow ? '#94A3B8' : '#F1F5F9'}
                     fontSize="9"
                     fontFamily="JetBrains Mono, monospace"
                     fontWeight="700"
@@ -229,6 +273,44 @@ export function ConnectionLines({
             </g>
           );
         })}
+
+        {/* 2b. Lightweight Hover Tooltip showing exact RPS, Latency ms, and Error % */}
+        {showLabels && hoveredEdge && (() => {
+          const { curve, telemetry } = hoveredEdge;
+          const text = `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err`;
+          const w = Math.max(122, text.length * 6.1 + 16);
+          const tx = curve.midX;
+          const ty = curve.midY - 42;
+          return (
+            <g
+              transform={`translate(${tx}, ${ty})`}
+              data-wire-tooltip="true"
+              className="pointer-events-none"
+            >
+              <rect
+                x={-w / 2}
+                y="-11"
+                width={w}
+                height="22"
+                rx="6"
+                fill="#0D1117"
+                stroke={telemetry.color}
+                strokeWidth="1.4"
+              />
+              <text
+                x="0"
+                y="3"
+                textAnchor="middle"
+                fill="#F8FAFC"
+                fontSize="10"
+                fontFamily="JetBrains Mono, monospace"
+                fontWeight="700"
+              >
+                {text}
+              </text>
+            </g>
+          );
+        })()}
 
         {/* 3. Active Wire Dragging */}
         {showWires && activeWire && getEntityBox(activeWire.fromId) && (() => {

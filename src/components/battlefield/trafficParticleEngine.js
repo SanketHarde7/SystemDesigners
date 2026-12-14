@@ -1,5 +1,5 @@
 import { PARTICLE_CAP_BY_MODE, normalizeAnimationMode } from '../../constants/motionTokens';
-import { sampleCubicPoint } from './wireGeometry';
+import { sampleCubicPoint, sampleCubicTangent } from './wireGeometry';
 
 /**
  * Classifies active particle kinds on an edge directly from engine metrics.
@@ -28,8 +28,16 @@ export function describeEdgeDotKinds(telemetry = {}) {
 }
 
 /**
+ * Monotonic latency -> dot travel speed converter (high real latency slows request dots).
+ */
+export function computeWireSpeedFromLatency(latencyMs = 20) {
+  const safeLat = Math.max(8, Number(latencyMs) || 20);
+  return Number(Math.max(0.2, Math.min(1.45, 24 / (safeLat + 8))).toFixed(3));
+}
+
+/**
  * Distributes a strict particle budget across edges so dense 40+ card canvases
- * stay within the frame budget at 60fps across Full / Calm / Off modes.
+ * stay within the 60fps frame budget while density reflects real engine RPS.
  */
 export function allocateEdgeParticleBudgets(edges = [], animationMode = 'full', isSiegeRunning = false) {
   const mode = normalizeAnimationMode(animationMode);
@@ -41,32 +49,41 @@ export function allocateEdgeParticleBudgets(edges = [], animationMode = 'full', 
     const t = edge.telemetry || {};
     const kinds = describeEdgeDotKinds(t);
     if (kinds.length === 0) return;
-    const weight = Math.max(0.25, Math.sqrt(Math.max(50, (t.rps || 0) + (t.shedRps || 0))) / 25);
-    activeSpecs.push({ edgeIdx, edge, telemetry: t, kinds, weight });
+    const activeFlow = Math.max(0, (t.rps || 0) + (t.shedRps || 0));
+    const weight = Math.max(0.15, activeFlow / 1000);
+    activeSpecs.push({ edgeIdx, edge, telemetry: t, kinds, weight, activeFlow });
   });
 
   if (activeSpecs.length === 0) return [];
 
-  const totalWeight = activeSpecs.reduce((sum, s) => sum + s.weight, 0) || 1;
-  const scaleFactor = Math.min(1, maxCap / Math.max(1, activeSpecs.length * 3.2));
-  const rawMaxPerEdge = Math.max(1, Math.round((mode === 'calm' ? 2 : 5) * scaleFactor));
+  const baseDesired = activeSpecs.map(spec => {
+    const f = spec.activeFlow;
+    if (mode === 'calm') {
+      return f >= 4000 ? 4 : f >= 1500 ? 3 : f >= 400 ? 2 : 1;
+    }
+    return f >= 5000 ? 8 : f >= 2500 ? 6 : f >= 1000 ? 4 : f >= 300 ? 2 : 1;
+  });
+
+  const sumDesired = baseDesired.reduce((sum, v) => sum + v, 0) || 1;
+  const budgetScale = sumDesired > maxCap ? maxCap / sumDesired : 1;
 
   let remaining = maxCap;
   return activeSpecs.map((spec, idx) => {
-    if (remaining <= 0) return { ...spec, particles: [] };
+    if (remaining <= 0) return { ...spec, speedPerSec: 0, particles: [] };
 
-    const share = spec.weight / totalWeight;
-    const targetTotal = Math.max(
-      1,
-      Math.min(remaining, Math.min(rawMaxPerEdge, Math.round(share * maxCap)))
-    );
+    const scaled = Math.round(baseDesired[idx] * budgetScale);
+    const targetTotal = Math.max(1, Math.min(remaining, scaled));
 
     const particles = [];
     const { telemetry } = spec;
     if (telemetry.circuitBreakerBlocked) {
       particles.push({ kind: 'breaker-bounce', phase: 0.15 });
       remaining -= 1;
-      return { ...spec, particles };
+      return {
+        ...spec,
+        speedPerSec: computeWireSpeedFromLatency(telemetry.latencyMs ?? 20),
+        particles
+      };
     }
 
     const rps = telemetry.rps || 0;
@@ -100,21 +117,22 @@ export function allocateEdgeParticleBudgets(edges = [], animationMode = 'full', 
     const capped = particles.slice(0, remaining);
     remaining -= capped.length;
 
-    const latMs = telemetry.latencyMs ?? 20;
-    const latencySpeed = Math.max(0.32, Math.min(1.6, 55 / Math.max(18, latMs)));
-    const runMult = isSiegeRunning ? 1.25 : 1.0;
+    const latencySpeed = computeWireSpeedFromLatency(telemetry.latencyMs ?? 20);
+    const runMult = isSiegeRunning ? 1.2 : 1.0;
 
     return {
       ...spec,
-      speedPerSec: Number((0.55 * latencySpeed * runMult).toFixed(3)),
+      speedPerSec: Number((latencySpeed * runMult).toFixed(3)),
       particles: capped
     };
   });
 }
 
 /**
- * Evaluates frame coordinates into a flat array without retaining garbage per tick,
- * supporting both real `<canvas>` 2D drawing and headless frame-time benchmarks.
+ * Evaluates frame coordinates into a single canvas 2D context:
+ * - normal requests move along curve at speed set by latency
+ * - failed requests stop mid-wire and fade out as a short red spark
+ * - retries bounce back upstream with a visible deflection arc
  */
 export function renderParticleFrame(ctx, budgets, elapsedSec, pan = { x: 0, y: 0 }, zoom = 1) {
   let drawn = 0;
@@ -132,7 +150,7 @@ export function renderParticleFrame(ctx, budgets, elapsedSec, pan = { x: 0, y: 0
 
     for (let p = 0; p < spec.particles.length; p++) {
       const part = spec.particles[p];
-      let t = (part.phase + elapsedSec * (part.kind === 'retry' ? speed * 1.2 : speed)) % 1;
+      let t = (part.phase + elapsedSec * (part.kind === 'retry' ? speed * 1.15 : speed)) % 1;
       if (t < 0) t += 1;
 
       if (part.kind === 'breaker-bounce' || part.kind === 'shed') {
@@ -148,35 +166,48 @@ export function renderParticleFrame(ctx, budgets, elapsedSec, pan = { x: 0, y: 0
       }
 
       if (part.kind === 'failed') {
-        // Failed requests stop mid-wire and fade cleanly as a crisp short spark
-        const failT = Math.min(0.62, t * 0.85);
-        const alpha = t < 0.68 ? Math.max(0, 1 - Math.max(0, (t - 0.35) / 0.33)) : 0;
-        if (alpha <= 0.02) continue;
+        // Failed request travels to ~mid-wire then fades out as a crisp short red spark
+        if (t > 0.72) continue;
+        const failT = Math.min(0.56, t * 0.9);
+        const alpha = t < 0.36 ? 0.95 : Math.max(0, 1 - (t - 0.36) / 0.36);
         const pt = sampleCubicPoint(c.x1, c.y1, c.c1x, c.c1y, c.c2x, c.c2y, c.x2, c.y2, failT);
+        const tan = sampleCubicTangent(c.x1, c.y1, c.c1x, c.c1y, c.c2x, c.c2y, c.x2, c.y2, failT);
         ctx.globalAlpha = alpha;
         ctx.fillStyle = '#FB7185';
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 4.2, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        if (typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function' && typeof ctx.stroke === 'function') {
+          ctx.strokeStyle = '#FB7185';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(pt.x - tan.ux * 5, pt.y - tan.uy * 5);
+          ctx.lineTo(pt.x + tan.ux * 4, pt.y + tan.uy * 4);
+          ctx.stroke();
+        }
+        drawn++;
+        continue;
+      }
+
+      if (part.kind === 'retry') {
+        // Retries visibly bounce back from downstream target toward upstream sender
+        const u = Math.max(0.12, 0.92 - t * 0.76);
+        const pt = sampleCubicPoint(c.x1, c.y1, c.c1x, c.c1y, c.c2x, c.c2y, c.x2, c.y2, u);
+        const bounceArcY = Math.sin(t * Math.PI) * -10;
+        ctx.globalAlpha = Math.max(0.25, 0.95 - t * 0.55);
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y + bounceArcY, 3.7, 0, Math.PI * 2);
         ctx.fill();
         drawn++;
         continue;
       }
 
-      const pt = sampleCubicPoint(
-        c.x1,
-        c.y1,
-        c.c1x,
-        c.c1y,
-        c.c2x,
-        c.c2y,
-        c.x2,
-        c.y2,
-        part.kind === 'retry' ? 1 - t * 0.7 : t
-      );
+      const pt = sampleCubicPoint(c.x1, c.y1, c.c1x, c.c1y, c.c2x, c.c2y, c.x2, c.y2, t);
       ctx.globalAlpha = 0.92;
-      ctx.fillStyle = part.kind === 'retry' ? '#F97316' : baseHex;
+      ctx.fillStyle = baseHex;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, part.kind === 'retry' ? 3.8 : 3.6, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, 3.6, 0, Math.PI * 2);
       ctx.fill();
       drawn++;
     }

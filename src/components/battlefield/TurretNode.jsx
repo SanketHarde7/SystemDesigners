@@ -32,6 +32,7 @@ export function TurretNode({
   onCompleteWire,
   isWiring,
   isWireSource,
+  nearPort = null,
   onUpgradeTier,
   onDowngradeTier,
   onUpdateCount,
@@ -279,6 +280,7 @@ export function TurretNode({
         nodeId={node.id}
         isSpacePanning={isSpacePanning}
         canAcceptWire={canAcceptWire}
+        nearPort={nearPort}
         accentColor={meta.accent}
         onStartWire={onStartWire}
         onCompleteWire={onCompleteWire}

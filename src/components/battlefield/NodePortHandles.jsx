@@ -11,24 +11,27 @@ const POSITION_CLASSES = {
 
 /**
  * Shared 4-sided bidirectional port handles reused by TurretNode and the Users card.
- * Dragging from any handle starts a wire; dropping on any handle completes it along A -> B.
+ * Highlights the nearest target handle when a wire is dragged nearby (no ripple effects).
  */
 export function NodePortHandles({
   nodeId,
   isSpacePanning = false,
   canAcceptWire = false,
+  nearPort = null,
   accentColor = '#2DD4BF',
   onStartWire,
   onCompleteWire
 }) {
   return PORT_SIDES.map(port => {
     const isPrimaryOut = port === 'right';
+    const isNear = canAcceptWire && nearPort === port;
     return (
       <button
         key={port}
         type="button"
         data-port={port}
         data-node-port={`${nodeId}:${port}`}
+        data-port-near={isNear ? 'true' : 'false'}
         title="Port — Drag to connect or drop wire here"
         onMouseDown={(e) => {
           if (isSpacePanning || e.button === 1) return;
@@ -41,22 +44,28 @@ export function NodePortHandles({
             if (onCompleteWire) onCompleteWire(nodeId, port);
           }
         }}
-        style={
-          !canAcceptWire && isPrimaryOut
-            ? { backgroundColor: accentColor }
-            : undefined
-        }
-        className={`absolute ${POSITION_CLASSES[port]} w-4 h-4 rounded-full border-2 border-[#0D1117] flex items-center justify-center transition-transform z-20 ${
-          canAcceptWire
-            ? 'bg-emerald-500 scale-125 cursor-pointer'
+        style={{
+          transition:
+            'transform var(--motion-fast) var(--ease-productive), opacity var(--motion-fast) var(--ease-productive)',
+          ...(!canAcceptWire && isPrimaryOut ? { backgroundColor: accentColor } : undefined)
+        }}
+        className={`absolute ${POSITION_CLASSES[port]} w-4 h-4 rounded-full border-2 flex items-center justify-center z-20 ${
+          isNear
+            ? 'bg-emerald-400 border-white scale-[1.35] cursor-pointer'
+            : canAcceptWire
+            ? 'bg-emerald-700/80 border-emerald-400 scale-110 cursor-pointer'
             : isPrimaryOut
-            ? 'hover:scale-125 cursor-crosshair'
+            ? 'border-[#0D1117] hover:scale-125 cursor-crosshair'
             : 'bg-[#1A212D] border-[#94A3B8] hover:border-white hover:scale-125 cursor-crosshair'
         }`}
       >
         <span
           className={`w-1.5 h-1.5 rounded-full pointer-events-none ${
-            !canAcceptWire && isPrimaryOut ? 'bg-[#0D1117]' : 'bg-slate-200'
+            isNear
+              ? 'bg-white'
+              : !canAcceptWire && isPrimaryOut
+              ? 'bg-[#0D1117]'
+              : 'bg-slate-200'
           }`}
         />
       </button>

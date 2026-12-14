@@ -39,10 +39,111 @@ export function sampleCubicPoint(x1, y1, c1x, c1y, c2x, c2y, x2, y2, t) {
   return { x, y };
 }
 
+export function sampleCubicTangent(x1, y1, c1x, c1y, c2x, c2y, x2, y2, t) {
+  const mt = 1 - t;
+  const dx = 3 * mt * mt * (c1x - x1) + 6 * mt * t * (c2x - c1x) + 3 * t * t * (x2 - c2x);
+  const dy = 3 * mt * mt * (c1y - y1) + 6 * mt * t * (c2y - c1y) + 3 * t * t * (y2 - c2y);
+  const mag = Math.hypot(dx, dy) || 1;
+  return { ux: dx / mag, uy: dy / mag };
+}
+
 export function pointHitsAnyBox(x, y, boxes = [], padX = 10, padY = 14) {
   return boxes.some(
     b => x >= b.x1 - padX && x <= b.x2 + padX && y >= b.y1 - padY && y <= b.y2 + padY
   );
+}
+
+/**
+ * Computes stroke width scaled smoothly with wire RPS throughput.
+ */
+export function computeWireStrokeWidth(rps = 0, healthStatus = 'healthy') {
+  if (healthStatus === 'zero' || rps <= 0) return 1.5;
+  return Number(Math.min(4.8, Math.max(1.8, 1.4 + Math.log10(Math.max(10, rps)) * 0.76)).toFixed(2));
+}
+
+/**
+ * Derives wire visual health status ('zero' | 'healthy' | 'pressure' | 'failing')
+ * directly from real engine metrics. Preserves component category hue for healthy active paths.
+ */
+export function evaluateWireHealth({
+  rps = 0,
+  failedRps = 0,
+  shedRps = 0,
+  attemptMultiplier = 1,
+  circuitBreakerBlocked = false,
+  latencyMs = 0,
+  kind = 'HTTP',
+  sourceStatus = null,
+  targetStatus = null,
+  defaultColor = 'var(--cat-network)',
+  defaultHex = '#2DD4BF',
+  defaultMarker = 'arrow-network'
+}) {
+  if (circuitBreakerBlocked) {
+    return {
+      healthStatus: 'failing',
+      errorPct: 100,
+      color: '#D97706',
+      hexColor: '#D97706',
+      markerId: 'arrow-warn',
+      isDashedZero: true
+    };
+  }
+
+  if (rps <= 0 && shedRps <= 0) {
+    return {
+      healthStatus: 'zero',
+      errorPct: 0,
+      color: '#64748B',
+      hexColor: '#64748B',
+      markerId: 'arrow-zero',
+      isDashedZero: true
+    };
+  }
+
+  const edgeErrPct = rps > 0 ? Math.min(100, Math.round((failedRps / Math.max(1, rps)) * 100)) : 0;
+  const targetErrPct = targetStatus?.errorRate ? Math.round(targetStatus.errorRate * 100) : 0;
+  const errorPct = Math.max(edgeErrPct, targetErrPct);
+  const targetLoad = targetStatus?.loadRatio ?? 0;
+
+  if (errorPct >= 15 || targetStatus?.isDead || sourceStatus?.isDead || targetLoad > 1.15) {
+    return {
+      healthStatus: 'failing',
+      errorPct,
+      color: 'var(--status-danger)',
+      hexColor: '#FB7185',
+      markerId: 'arrow-rose',
+      isDashedZero: false
+    };
+  }
+
+  if (
+    errorPct >= 2 ||
+    attemptMultiplier > 1.15 ||
+    targetLoad > 0.78 ||
+    latencyMs > 120 ||
+    shedRps > 0 ||
+    kind === 'SYNC_QUEUE' ||
+    kind === 'CACHE_BYPASS'
+  ) {
+    return {
+      healthStatus: 'pressure',
+      errorPct,
+      color: 'var(--status-warn)',
+      hexColor: '#FBBF24',
+      markerId: 'arrow-warn',
+      isDashedZero: false
+    };
+  }
+
+  return {
+    healthStatus: 'healthy',
+    errorPct,
+    color: defaultColor,
+    hexColor: defaultHex,
+    markerId: defaultMarker,
+    isDashedZero: false
+  };
 }
 
 /**
@@ -183,146 +284,168 @@ export function buildRenderedEdgeSpecs({
     y2: n.y + NODE_HEIGHT
   }));
 
+  const finalizeEdgeMeta = ({
+    label,
+    rps,
+    failedRps = 0,
+    retryRps = 0,
+    attemptMultiplier = 1,
+    shedRps = 0,
+    rejectedByBreakerRps = 0,
+    circuitBreakerBlocked = false,
+    latencyMs = 0,
+    kind = 'HTTP',
+    sourceStatus = null,
+    targetStatus = null,
+    defaultColor,
+    defaultHex,
+    defaultMarker
+  }) => {
+    const health = evaluateWireHealth({
+      rps,
+      failedRps,
+      shedRps,
+      attemptMultiplier,
+      circuitBreakerBlocked,
+      latencyMs,
+      kind,
+      sourceStatus,
+      targetStatus,
+      defaultColor,
+      defaultHex,
+      defaultMarker
+    });
+    const strokeWidth = computeWireStrokeWidth(rps, health.healthStatus);
+    return {
+      label,
+      rps,
+      failedRps,
+      retryRps,
+      attemptMultiplier,
+      shedRps,
+      rejectedByBreakerRps,
+      circuitBreakerBlocked,
+      latencyMs: Math.round(latencyMs),
+      strokeWidth,
+      ...health
+    };
+  };
+
   const getLinkTelemetry = (source, target) => {
     const edgeData = metrics?.edgeTraffic?.[`${source.id}->${target.id}`];
     const hasGraphMetrics = Boolean(metrics?.edgeTraffic);
     const netRps = metrics?.netIncomingRps || 1200;
     const hitRate = metrics?.cacheHitRate || 0;
     const profile = trafficProfile || { read: 0.7, write: 0.3, static: 0, bot: 0 };
+    const sourceStatus = metrics?.nodeStatus?.[source.id] || null;
+    const targetStatus = metrics?.nodeStatus?.[target.id] || null;
 
     if (target.id === USER_NODE_ID) {
-      return {
-        label: '0/s',
-        color: '#64748B',
-        hexColor: '#64748B',
-        markerId: 'arrow-idle',
-        rps: 0,
-        failedRps: 0,
-        retryRps: 0,
-        attemptMultiplier: 1,
-        shedRps: 0,
-        circuitBreakerBlocked: false,
-        latencyMs: 0
-      };
+      return finalizeEdgeMeta({ label: '0/s', rps: 0 });
     }
 
     if (source.id === USER_NODE_ID) {
       const hasBots = (profile?.bot || 0) > 0;
       const targetCatKey = getComponentCategoryKey(target.type);
       const token = getCategoryToken(targetCatKey);
-      const strokeColor = hasBots ? 'var(--status-danger)' : token.color;
-      const hexColor = hasBots ? '#FB7185' : token.hex;
-      const markerId = hasBots ? 'arrow-rose' : `arrow-${targetCatKey}`;
       const entryIngress =
-        edgeData?.rps ?? metrics?.nodeStatus?.[target.id]?.userIngressRps ?? metrics?.netIncomingRps ?? 0;
-      const nodeLat = metrics?.nodeStatus?.[target.id]?.p95Ms ?? metrics?.latencyMs ?? 18;
-      return {
+        edgeData?.rps ?? targetStatus?.userIngressRps ?? metrics?.netIncomingRps ?? 0;
+      const nodeLat = targetStatus?.p95Ms ?? metrics?.latencyMs ?? 18;
+      const breakerBlocked =
+        (target.type === 'SERVER' || target.type === 'LAMBDA') &&
+        metrics?.circuitBreakerState === 'OPEN';
+      return finalizeEdgeMeta({
+        label: breakerBlocked ? '0/s breaker' : `${formatCompactRps(Math.round(entryIngress))}`,
         rps: entryIngress,
         failedRps: metrics?.failedRps || 0,
-        retryRps: 0,
-        attemptMultiplier: 1,
         shedRps: target.type === 'SERVER' || target.type === 'LAMBDA' ? metrics?.shedRps || 0 : 0,
         rejectedByBreakerRps: edgeData?.rejectedByBreakerRps || 0,
-        circuitBreakerBlocked:
-          (target.type === 'SERVER' || target.type === 'LAMBDA') &&
-          metrics?.circuitBreakerState === 'OPEN',
-        label: `${formatCompactRps(Math.round(entryIngress))}`,
-        color: entryIngress <= 0 ? '#64748B' : strokeColor,
-        hexColor: entryIngress <= 0 ? '#64748B' : hexColor,
-        markerId: entryIngress <= 0 ? 'arrow-idle' : markerId,
-        latencyMs: nodeLat
-      };
+        circuitBreakerBlocked: breakerBlocked,
+        latencyMs: nodeLat,
+        sourceStatus,
+        targetStatus,
+        defaultColor: hasBots ? 'var(--status-danger)' : token.color,
+        defaultHex: hasBots ? '#FB7185' : token.hex,
+        defaultMarker: hasBots ? 'arrow-rose' : `arrow-${targetCatKey}`
+      });
     }
 
     if (hasGraphMetrics && (!edgeData || edgeData.rps <= 0)) {
       if (edgeData?.circuitBreakerBlocked || metrics?.circuitBreakerState === 'OPEN') {
-        return {
+        return finalizeEdgeMeta({
           label: '0/s breaker',
-          color: '#D97706',
-          hexColor: '#D97706',
-          markerId: 'arrow-warn',
           rps: 0,
-          failedRps: 0,
-          retryRps: 0,
-          attemptMultiplier: 1,
           shedRps: edgeData?.shedRps || 0,
-          circuitBreakerBlocked: true,
-          latencyMs: 0
-        };
+          circuitBreakerBlocked: true
+        });
       }
-      return {
+      return finalizeEdgeMeta({
         label: '0/s',
-        color: '#64748B',
-        hexColor: '#64748B',
-        markerId: 'arrow-idle',
         rps: 0,
-        failedRps: 0,
-        retryRps: 0,
-        attemptMultiplier: 1,
-        shedRps: edgeData?.shedRps || 0,
-        circuitBreakerBlocked: false,
-        latencyMs: 0
-      };
+        shedRps: edgeData?.shedRps || 0
+      });
     }
 
-    const tgtStatus = metrics?.nodeStatus?.[target.id];
-    const linkLatencyMs = tgtStatus?.p95Ms ?? tgtStatus?.p50Ms ?? metrics?.latencyMs ?? 20;
-
-    const commonMeta = {
-      rps: edgeData?.rps ?? netRps,
+    const rpsVal = edgeData?.rps ?? netRps;
+    const linkLatencyMs = targetStatus?.p95Ms ?? targetStatus?.p50Ms ?? metrics?.latencyMs ?? 20;
+    const baseInput = {
+      rps: rpsVal,
       failedRps: edgeData?.failedRps || 0,
       retryRps: edgeData?.retryRps || 0,
       attemptMultiplier: edgeData?.attemptMultiplier || 1,
       shedRps: edgeData?.shedRps || 0,
       rejectedByBreakerRps: edgeData?.rejectedByBreakerRps || 0,
       circuitBreakerBlocked: Boolean(edgeData?.circuitBreakerBlocked),
-      latencyMs: linkLatencyMs
+      latencyMs: linkLatencyMs,
+      kind: edgeData?.kind || 'HTTP',
+      sourceStatus,
+      targetStatus
     };
 
     if (edgeData?.kind === 'SYNC_QUEUE') {
-      return {
-        ...commonMeta,
+      return finalizeEdgeMeta({
+        ...baseInput,
         label: `${formatCompactRps(Math.round(edgeData.rps))} sync`,
-        color: 'var(--status-warn)',
-        hexColor: '#FBBF24',
-        markerId: 'arrow-warn'
-      };
+        defaultColor: 'var(--status-warn)',
+        defaultHex: '#FBBF24',
+        defaultMarker: 'arrow-warn'
+      });
     }
 
     if (edgeData?.kind === 'CACHE_BYPASS') {
-      return {
-        ...commonMeta,
+      return finalizeEdgeMeta({
+        ...baseInput,
         label: `${formatCompactRps(Math.round(edgeData.rps))} bypass`,
-        color: 'var(--status-warn)',
-        hexColor: '#FBBF24',
-        markerId: 'arrow-warn'
-      };
+        defaultColor: 'var(--status-warn)',
+        defaultHex: '#FBBF24',
+        defaultMarker: 'arrow-warn'
+      });
     }
 
     if (target.type === 'CACHE' || target.type === 'SEARCH_ENGINE') {
       const cacheRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.read || 0.7));
-      const targetHit = metrics?.nodeStatus?.[target.id]?.cacheHitRate ?? hitRate;
+      const targetHit = targetStatus?.cacheHitRate ?? hitRate;
       const cat = getCategoryToken('cache');
-      return {
-        ...commonMeta,
+      return finalizeEdgeMeta({
+        ...baseInput,
         label: `${formatCompactRps(cacheRps)} · ${Math.round(targetHit * 100)}% hit`,
-        color: cat.color,
-        hexColor: cat.hex,
-        markerId: 'arrow-cache'
-      };
+        defaultColor: cat.color,
+        defaultHex: cat.hex,
+        defaultMarker: 'arrow-cache'
+      });
     }
 
     if (target.type === 'MESSAGE_QUEUE' || source.type === 'MESSAGE_QUEUE') {
       const qRps = Math.round(edgeData ? edgeData.rps : netRps * (profile.write || 0.3));
       const suffix = target.type === 'MESSAGE_QUEUE' ? 'enq' : 'drain';
       const cat = getCategoryToken('messaging');
-      return {
-        ...commonMeta,
+      return finalizeEdgeMeta({
+        ...baseInput,
         label: `${formatCompactRps(qRps)} ${suffix}`,
-        color: cat.color,
-        hexColor: cat.hex,
-        markerId: 'arrow-messaging'
-      };
+        defaultColor: cat.color,
+        defaultHex: cat.hex,
+        defaultMarker: 'arrow-messaging'
+      });
     }
 
     if (target.type === 'DATABASE' || target.type === 'SHARD_DB') {
@@ -330,48 +453,48 @@ export function buildRenderedEdgeSpecs({
       const writeRps = netRps * (profile.write || 0.3);
       const dbTotal = Math.round(edgeData ? edgeData.rps : readMissRps + writeRps);
       const cat = getCategoryToken('storage');
-      return {
-        ...commonMeta,
+      return finalizeEdgeMeta({
+        ...baseInput,
         label: `${formatCompactRps(dbTotal)} db`,
-        color: cat.color,
-        hexColor: cat.hex,
-        markerId: 'arrow-storage'
-      };
+        defaultColor: cat.color,
+        defaultHex: cat.hex,
+        defaultMarker: 'arrow-storage'
+      });
     }
 
     if (source.type === 'CDN' || target.type === 'OBJECT_STORAGE') {
       const edgeRps = Math.round(edgeData ? edgeData.rps : metrics?.staticOffloaded || netRps * 0.25);
       const cat = getCategoryToken(target.type === 'OBJECT_STORAGE' ? 'storage' : 'network');
-      return {
-        ...commonMeta,
+      return finalizeEdgeMeta({
+        ...baseInput,
         label: `${formatCompactRps(edgeRps)} edge`,
-        color: cat.color,
-        hexColor: cat.hex,
-        markerId: target.type === 'OBJECT_STORAGE' ? 'arrow-storage' : 'arrow-network'
-      };
+        defaultColor: cat.color,
+        defaultHex: cat.hex,
+        defaultMarker: target.type === 'OBJECT_STORAGE' ? 'arrow-storage' : 'arrow-network'
+      });
     }
 
     if (source.type === 'FIREWALL') {
       const cleanRps = Math.round(edgeData ? edgeData.rps : netRps);
       const cat = getCategoryToken(target.type);
-      return {
-        ...commonMeta,
+      return finalizeEdgeMeta({
+        ...baseInput,
         label: `${formatCompactRps(cleanRps)} clean`,
-        color: cat.color,
-        hexColor: cat.hex,
-        markerId: `arrow-${getComponentCategoryKey(target.type)}`
-      };
+        defaultColor: cat.color,
+        defaultHex: cat.hex,
+        defaultMarker: `arrow-${getComponentCategoryKey(target.type)}`
+      });
     }
 
     const catKey = getComponentCategoryKey(target.type);
     const cat = getCategoryToken(catKey);
-    return {
-      ...commonMeta,
+    return finalizeEdgeMeta({
+      ...baseInput,
       label: formatCompactRps(Math.round(edgeData ? edgeData.rps : netRps)),
-      color: cat.color,
-      hexColor: cat.hex,
-      markerId: `arrow-${catKey}`
-    };
+      defaultColor: cat.color,
+      defaultHex: cat.hex,
+      defaultMarker: `arrow-${catKey}`
+    });
   };
 
   const ingressX = ingressPos.x + INGRESS_WIDTH;
@@ -384,26 +507,24 @@ export function buildRenderedEdgeSpecs({
     const hasBots = (trafficProfile?.bot || 0) > 0;
     const targetCatKey = getComponentCategoryKey(target.type);
     const token = getCategoryToken(targetCatKey);
-    const strokeColor = hasBots ? 'var(--status-danger)' : token.color;
-    const hexColor = hasBots ? '#FB7185' : token.hex;
-    const markerId = hasBots ? 'arrow-rose' : `arrow-${targetCatKey}`;
-    const entryIngress =
-      metrics?.nodeStatus?.[target.id]?.userIngressRps ?? metrics?.netIncomingRps ?? 0;
-    const latencyMs = metrics?.nodeStatus?.[target.id]?.p95Ms ?? metrics?.latencyMs ?? 18;
-    const telemetry = {
+    const targetStatus = metrics?.nodeStatus?.[target.id] || null;
+    const entryIngress = targetStatus?.userIngressRps ?? metrics?.netIncomingRps ?? 0;
+    const latencyMs = targetStatus?.p95Ms ?? metrics?.latencyMs ?? 18;
+    const breakerBlocked =
+      (target.type === 'SERVER' || target.type === 'LAMBDA') &&
+      metrics?.circuitBreakerState === 'OPEN';
+    const telemetry = finalizeEdgeMeta({
+      label: breakerBlocked ? '0/s breaker' : formatCompactRps(Math.round(entryIngress)),
       rps: entryIngress,
       failedRps: metrics?.failedRps || 0,
-      retryRps: 0,
-      attemptMultiplier: 1,
       shedRps: target.type === 'SERVER' || target.type === 'LAMBDA' ? metrics?.shedRps || 0 : 0,
-      color: strokeColor,
-      hexColor,
-      markerId,
+      circuitBreakerBlocked: breakerBlocked,
       latencyMs,
-      circuitBreakerBlocked:
-        (target.type === 'SERVER' || target.type === 'LAMBDA') &&
-        metrics?.circuitBreakerState === 'OPEN'
-    };
+      targetStatus,
+      defaultColor: hasBots ? 'var(--status-danger)' : token.color,
+      defaultHex: hasBots ? '#FB7185' : token.hex,
+      defaultMarker: hasBots ? 'arrow-rose' : `arrow-${targetCatKey}`
+    });
 
     return {
       key: `ing-${target.id}-${i}`,

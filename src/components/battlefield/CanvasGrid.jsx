@@ -2,7 +2,8 @@ import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react'
 import { ConnectionLines } from './ConnectionLines';
 import { TrafficCanvasOverlay } from './TrafficCanvasOverlay';
 import { TurretNode } from './TurretNode';
-import { NodePortHandles } from './NodePortHandles';
+import { NodePortHandles, PORT_SIDES } from './NodePortHandles';
+import { getPortCoords, NODE_WIDTH, NODE_HEIGHT, INGRESS_WIDTH, INGRESS_HEIGHT } from './wireGeometry';
 import { USER_NODE_ID } from '../../engine/graph';
 import { getGroupId } from '../../engine/groups';
 import { MOTION_DURATIONS } from '../../constants/motionTokens';
@@ -86,7 +87,9 @@ export function CanvasGrid({
   const [draggingNodeId, setDraggingNodeId] = useState(null);
   const [draggingIngress, setDraggingIngress] = useState(false);
   const [justDroppedId, setJustDroppedId] = useState(null);
+  const [hoveredEdgeKey, setHoveredEdgeKey] = useState(null);
   const dropSettleTimerRef = useRef(null);
+  const nearTargetPortRef = useRef(null);
   const [showHints, setShowHints] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
 
@@ -332,6 +335,9 @@ export function CanvasGrid({
     const currentWire = activeWireRef.current;
     if (currentWire && currentWire.fromId !== toId && onAddConnection) {
       let resolvedToPort = toPort;
+      if (!resolvedToPort && nearTargetPortRef.current?.nodeId === toId) {
+        resolvedToPort = nearTargetPortRef.current.port;
+      }
       if (!resolvedToPort) {
         const getCenter = id => {
           if (id === USER_NODE_ID) {
@@ -356,6 +362,7 @@ export function CanvasGrid({
       }
       onAddConnection(currentWire.fromId, toId, currentWire.fromPort || 'right', resolvedToPort);
     }
+    nearTargetPortRef.current = null;
     activeWireRef.current = null;
     setActiveWire(null);
   };
@@ -428,6 +435,15 @@ export function CanvasGrid({
       panningRef.current = null;
       setIsPanDragging(false);
       if (activeWireRef.current) {
+        if (nearTargetPortRef.current && nearTargetPortRef.current.nodeId !== activeWireRef.current.fromId && onAddConnection) {
+          onAddConnection(
+            activeWireRef.current.fromId,
+            nearTargetPortRef.current.nodeId,
+            activeWireRef.current.fromPort || 'right',
+            nearTargetPortRef.current.port
+          );
+        }
+        nearTargetPortRef.current = null;
         activeWireRef.current = null;
         setActiveWire(null);
       }
@@ -455,6 +471,29 @@ export function CanvasGrid({
       return sx2 < 0 || sy2 < 0 || sx1 > containerSize.width || sy1 > containerSize.height;
     });
   }, [nodes, ingressPos, pan, zoom, containerSize]);
+
+  const nearTargetPort = useMemo(() => {
+    if (!activeWire) return null;
+    const candidates = [
+      { id: USER_NODE_ID, x: ingressPos.x, y: ingressPos.y, width: INGRESS_WIDTH, height: INGRESS_HEIGHT },
+      ...nodes.map(n => ({ id: n.id, x: n.x, y: n.y, width: NODE_WIDTH, height: NODE_HEIGHT }))
+    ];
+    let best = null;
+    let bestDist = 42;
+    candidates.forEach(box => {
+      if (box.id === activeWire.fromId) return;
+      PORT_SIDES.forEach(port => {
+        const pt = getPortCoords(box, port, 0);
+        const d = Math.hypot(activeWire.toX - pt.x, activeWire.toY - pt.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { nodeId: box.id, port };
+        }
+      });
+    });
+    return best;
+  }, [activeWire, nodes, ingressPos]);
+  nearTargetPortRef.current = nearTargetPort;
 
   const gridSpacing = Math.max(8, 24 * zoom);
 
@@ -514,6 +553,8 @@ export function CanvasGrid({
         onRemoveConnection={onRemoveConnection}
         metrics={metrics}
         trafficProfile={trafficProfile}
+        hoveredEdgeKey={hoveredEdgeKey}
+        onHoverEdge={setHoveredEdgeKey}
         renderLayer="wires"
       />
 
@@ -576,6 +617,7 @@ export function CanvasGrid({
             nodeId={USER_NODE_ID}
             isSpacePanning={isSpacePanning}
             canAcceptWire={Boolean(activeWire && activeWire.fromId !== USER_NODE_ID)}
+            nearPort={nearTargetPort?.nodeId === USER_NODE_ID ? nearTargetPort.port : null}
             accentColor="#2DD4BF"
             onStartWire={handleStartWire}
             onCompleteWire={handleCompleteWire}
@@ -631,6 +673,7 @@ export function CanvasGrid({
                   onCompleteWire={handleCompleteWire}
                   isWiring={Boolean(activeWire)}
                   isWireSource={activeWire?.fromId === node.id}
+                  nearPort={nearTargetPort?.nodeId === node.id ? nearTargetPort.port : null}
                   onUpgradeTier={onUpgradeTier}
                   onDowngradeTier={onDowngradeTier}
                   onUpdateCount={onUpdateCount}
@@ -654,6 +697,8 @@ export function CanvasGrid({
         onRemoveConnection={onRemoveConnection}
         metrics={metrics}
         trafficProfile={trafficProfile}
+        hoveredEdgeKey={hoveredEdgeKey}
+        onHoverEdge={setHoveredEdgeKey}
         renderLayer="labels"
       />
 
