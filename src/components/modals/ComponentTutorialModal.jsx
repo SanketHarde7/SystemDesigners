@@ -127,8 +127,8 @@ export function ComponentTutorialModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ boxShadow: `0 6px 0 ${meta.shadowColor}, var(--shadow-panel)` }}
-        className="w-full max-w-2xl bg-[#141922] border-2 border-[#39465A] rounded-2xl overflow-hidden flex flex-col anim-modal-panel"
+        style={{ boxShadow: 'var(--shadow-panel)' }}
+        className="w-full max-w-2xl bg-[#141922] border border-[#39465A] rounded-2xl overflow-hidden flex flex-col anim-modal-panel"
       >
         {/* Header */}
         <div className="px-5 py-3 border-b border-[#283140] bg-[#1A212D] flex items-center justify-between gap-3">

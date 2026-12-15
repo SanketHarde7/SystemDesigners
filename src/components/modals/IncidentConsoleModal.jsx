@@ -84,7 +84,7 @@ export default function IncidentConsoleModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] anim-modal-backdrop p-4">
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl border-2 border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel">
+      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl border border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 bg-[#1A212D] border-b border-[#283140]">
           <div className="flex items-center gap-3 min-w-0">
@@ -200,14 +200,14 @@ export default function IncidentConsoleModal({
                       key={origIdx}
                       type="button"
                       onClick={() => onSelectPrediction && onSelectPrediction(origIdx)}
-                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border-2 text-sm font-medium transition-all flex items-start gap-2.5 ${
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-sm font-medium transition-colors flex items-start gap-2.5 ${
                         selected
                           ? 'border-[#60A5FA] bg-[#242D3B] text-slate-100'
                           : 'border-[#283140] bg-[#10141B] hover:border-[#39465A] text-slate-300'
                       }`}
                     >
                       <span
-                        className={`mt-0.5 w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                        className={`mt-0.5 w-4 h-4 rounded-full border shrink-0 flex items-center justify-center ${
                           selected ? 'border-[#60A5FA] bg-[#2563EB]' : 'border-[#39465A] bg-[#141922]'
                         }`}
                       >

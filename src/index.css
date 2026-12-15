@@ -36,9 +36,9 @@
 
 /* Matte Dark Technical Dot Canvas (Zero Glow / Zero Neon) */
 .bg-grid-minimal {
-  background-color: var(--bg-canvas);
-  background-image: radial-gradient(var(--bg-canvas-dot) 1.25px, transparent 1.25px);
-  background-size: 24px 24px;
+  background: var(--bg-canvas-gradient);
+  background-image: radial-gradient(var(--bg-canvas-dot) 1.25px, transparent 1.25px), var(--bg-canvas-gradient);
+  background-size: 24px 24px, 100% 100%;
 }
 
 /* Muted Overload Stripes */
@@ -52,7 +52,7 @@
   );
 }
 
-/* Solid Shaded Dark Surfaces & Tactile Buttons */
+/* Subtle 1px Bordered Dark Surfaces & Crisp Soft Shadows (No Solid Lip Shadows) */
 .surface-panel {
   background: var(--surface-gradient-panel);
   border-color: var(--border-subtle);
@@ -60,26 +60,26 @@
 
 .surface-card {
   background: var(--surface-gradient-card);
-  border: 1.5px solid var(--border-card);
+  border: 1px solid var(--border-card);
   box-shadow: var(--shadow-card);
 }
 
 .tactile-card {
   background: var(--surface-gradient-card);
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-card);
 }
 
 .tactile-card-blue {
   background: var(--surface-gradient-card);
-  border: 1.5px solid var(--status-info);
+  border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-card-active);
 }
 
 .tactile-btn {
   background-color: var(--bg-surface-elevated);
   color: var(--text-primary);
-  border: 1.5px solid var(--border-strong);
+  border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-btn);
   transition: transform var(--motion-quick) var(--ease-productive), opacity var(--motion-fast) var(--ease-productive);
 }
@@ -98,7 +98,7 @@
 .tactile-btn-blue {
   background-color: var(--accent-primary);
   color: #f8fafc;
-  border: 1.5px solid var(--accent-primary-border);
+  border: 1px solid var(--accent-primary-border);
   box-shadow: var(--shadow-btn);
   transition: transform var(--motion-quick) var(--ease-productive), opacity var(--motion-fast) var(--ease-productive);
 }

@@ -209,12 +209,8 @@ export function TurretNode({
   const cardShadow = isDragging
     ? 'var(--shadow-card-drag)'
     : isSelected
-    ? `0 4px 0 ${meta.shadowColor}, 0 8px 20px rgba(3, 6, 12, 0.52)`
-    : isUnconnected
-    ? '0 3px 0 #78350F'
-    : isOverloaded
-    ? '0 3px 0 #881337'
-    : `0 3px 0 ${meta.shadowColor}, 0 6px 14px rgba(3, 6, 12, 0.42)`;
+    ? 'var(--shadow-card-active)'
+    : 'var(--shadow-card)';
 
   const cardBackground = isOverloaded
     ? 'linear-gradient(180deg, #28141A 0%, #1B0F14 100%)'
@@ -223,12 +219,12 @@ export function TurretNode({
     : 'var(--surface-gradient-card)';
 
   const cardStyleClass = isSelected
-    ? 'border-2 z-20'
+    ? 'border border-[#4B5B75] z-20'
     : isUnconnected
-    ? 'border-2 border-dashed border-amber-500/80'
+    ? 'border border-dashed border-amber-500/80'
     : isOverloaded
-    ? 'bg-hazard-stripes border-2 border-rose-500/85'
-    : 'border-2 border-[#334054] hover:border-[#4A5B75]';
+    ? 'bg-hazard-stripes border border-rose-500/85'
+    : 'border border-[#2F3B4F] hover:border-[#495A75]';
 
   return (
     <div
@@ -278,14 +274,10 @@ export function TurretNode({
         background: cardBackground,
         boxShadow: cardShadow,
         opacity: isDead ? 0.45 : isDimmedByAlert ? 0.48 : isFailing ? 0.65 : 1,
-        borderTopColor: isSelected ? meta.accent : undefined,
-        borderRightColor: isSelected ? meta.accent : undefined,
-        borderBottomColor: isSelected ? meta.accent : undefined,
-        borderLeftColor: isSelected
-          ? meta.accent
-          : !isOverloaded && !isUnconnected
-          ? meta.accent
-          : undefined
+        borderLeftColor:
+          !isOverloaded && !isUnconnected
+            ? meta.accent
+            : undefined
       }}
       data-recovering={isRecovering ? 'true' : 'false'}
       data-failing={isFailing ? 'true' : 'false'}
@@ -312,9 +304,7 @@ export function TurretNode({
           : isSpacePanning
           ? 'cursor-grab'
           : 'cursor-grab active:cursor-grabbing'
-      } ${cardStyleClass} ${
-        currentTier === 3 ? 'border-l-[5px] border-[2px]' : 'border-l-[4px]'
-      } ${isDead ? 'grayscale border-dashed border-rose-500' : ''}`}
+      } ${cardStyleClass} border-l-[3px] ${isDead ? 'grayscale border-dashed border-rose-500' : ''}`}
     >
       {/* Part 3 Hover Summary Tooltip (Health, Load %, Requests/s) */}
       {showHoverSummary && (
@@ -352,7 +342,7 @@ export function TurretNode({
             aria-hidden="true"
             data-tier-up-ring="true"
             style={{ borderColor: meta.accent }}
-            className="absolute -inset-1 rounded-[14px] border-2 pointer-events-none z-30 tier-up-ring"
+            className="absolute -inset-1 rounded-[14px] border pointer-events-none z-30 tier-up-ring"
           />
           {tierDeltaLabel && (
             <div
@@ -550,7 +540,7 @@ export function TurretNode({
       ) : node.type === 'DATABASE' || node.type === 'SHARD_DB' ? (
         <div className="flex items-stretch justify-between gap-2 pt-1 border-t border-[#283140] flex-1 min-h-0">
           <div className="flex flex-col justify-between min-w-0 flex-1 py-0.5">
-            <div data-cap-readout="true" className="text-[10px] font-mono text-slate-200 font-bold truncate">{totalRps}</div>
+            <div data-cap-readout="true" className="text-[10px] font-mono tabular-nums text-slate-200 font-bold truncate">{totalRps}</div>
             <div className="flex items-center gap-1">
               {node.consistencyMode === 'EVENTUAL' ? (
                 <span className="px-1.5 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-500/40 text-[9px] font-bold">
@@ -651,7 +641,7 @@ export function TurretNode({
       ) : (
         <>
           {/* Middle Row: Capacity + Core / Rotor / State Indicators */}
-          <div className="flex items-center justify-between gap-1 text-[10px] font-mono relative z-[1]">
+          <div className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums relative z-[1]">
             <span data-cap-readout="true" className="text-slate-200 font-bold truncate">{totalRps}</span>
             <div className="flex items-center gap-1">
               {(node.type === 'SERVER' || node.type === 'LAMBDA' || node.type === 'WORKER') && (() => {
@@ -806,19 +796,19 @@ export function TurretNode({
               {node.type === 'MESSAGE_QUEUE' &&
                 status?.queueBacklog !== undefined &&
                 status?.bufferCapacity > 0 && (
-                  <span style={{ color: meta.accent }} className="font-mono text-[9px] font-bold">
+                  <span style={{ color: meta.accent }} className="font-mono tabular-nums text-[9px] font-bold">
                     {formatCompactCap(status.queueBacklog)}/{formatCompactCap(status.bufferCapacity)}
                   </span>
                 )}
               {(node.type === 'SERVER' || node.type === 'LAMBDA') && status?.maxConnections > 0 && (
-                <span className="font-mono text-[9px] font-bold text-slate-400">
+                <span className="font-mono tabular-nums text-[9px] font-bold text-slate-400">
                   {status.inFlightConnections ?? 0}/{status.maxConnections}
                 </span>
               )}
               {(node.type === 'CACHE' || node.type === 'SEARCH_ENGINE') && !isUnconnected && (
                 <span
                   data-cache-hit-badge="true"
-                  className={`font-mono text-[9px] font-bold ${
+                  className={`font-mono tabular-nums text-[9px] font-bold ${
                     (status?.cacheEvictionsRps || 0) >= 150 || (status?.cacheHitRate || 0) < 0.4
                       ? 'text-amber-300'
                       : 'text-emerald-300'
@@ -940,7 +930,7 @@ export function TurretNode({
       {/* Overload Badge (immediate visibility, no bounce/stretch) */}
       {isOverloaded && !isDead && !isUnconnected && (
         <div
-          className="absolute -top-2 -right-2 bg-rose-600 border-2 border-[#0D1117] text-white rounded-full p-0.5"
+          className="absolute -top-2 -right-2 bg-rose-600 border border-[#0D1117] text-white rounded-full p-0.5"
           title="Overloaded — Upgrade Size or Add Replicas"
         >
           <AlertCircle className="w-3.5 h-3.5" />

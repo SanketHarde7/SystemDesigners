@@ -44,7 +44,7 @@ export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsernam
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col anim-modal-panel"
+        className="w-full max-w-lg bg-[#141922] border border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col anim-modal-panel"
       >
         <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
           <div className="flex items-center gap-2.5">
@@ -136,7 +136,7 @@ export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsernam
             leaders.map((player, idx) => (
             <div
               key={idx}
-              className={`p-3 rounded-xl bg-[#1A212D] border-2 ${
+              className={`p-3 rounded-xl bg-[#1A212D] border ${
                 player.username === username ? 'border-[#60A5FA]' : 'border-[#283140]'
               } flex items-center justify-between`}
             >

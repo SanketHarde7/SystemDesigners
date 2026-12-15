@@ -599,6 +599,7 @@ export function CanvasGrid({
         setShowAlerts(false);
         setShowObjective(false);
       }}
+      style={{ background: 'var(--bg-canvas-gradient)' }}
       className={`relative flex-1 bg-[#0D1117] overflow-hidden select-none ${
         isPanDragging ? 'cursor-grabbing' : isSpacePanning ? 'cursor-grab' : 'cursor-default'
       }`}
@@ -635,9 +636,32 @@ export function CanvasGrid({
               cx={gridSpacing / 2}
               cy={gridSpacing / 2}
               r={Math.max(0.75, Math.min(2.2, 1.25 * zoom))}
-              fill="rgba(148, 163, 184, 0.16)"
+              fill="rgba(148, 163, 184, 0.1)"
             />
           </pattern>
+          <pattern
+            id="infinite-dot-grid-center"
+            x={pan.x}
+            y={pan.y}
+            width={gridSpacing}
+            height={gridSpacing}
+            patternUnits="userSpaceOnUse"
+          >
+            <circle
+              cx={gridSpacing / 2}
+              cy={gridSpacing / 2}
+              r={Math.max(0.85, Math.min(2.3, 1.35 * zoom))}
+              fill="var(--bg-canvas-dot-center)"
+            />
+          </pattern>
+          <radialGradient id="canvas-center-radial" cx="50%" cy="50%" r="54%">
+            <stop offset="0%" stopColor="white" stopOpacity="1" />
+            <stop offset="55%" stopColor="white" stopOpacity="0.4" />
+            <stop offset="100%" stopColor="white" stopOpacity="0" />
+          </radialGradient>
+          <mask id="canvas-center-dot-mask">
+            <rect width="100%" height="100%" fill="url(#canvas-center-radial)" />
+          </mask>
         </defs>
         {showDepthGrid && (
           <rect
@@ -648,6 +672,13 @@ export function CanvasGrid({
           />
         )}
         <rect width="100%" height="100%" fill="url(#infinite-dot-grid)" />
+        <rect
+          width="100%"
+          height="100%"
+          fill="url(#infinite-dot-grid-center)"
+          mask="url(#canvas-center-dot-mask)"
+          data-canvas-center-grid="true"
+        />
       </svg>
 
       {/* 0b. Background Health Edge Tint (screen edges only; static gradients changing slowly by opacity, zero loops) */}
@@ -748,8 +779,8 @@ export function CanvasGrid({
             }
           }}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute pointer-events-auto p-2 rounded-xl border-2 ${
-            hoveredWireEndpoints.has(USER_NODE_ID) ? 'border-slate-300 ring-2 ring-slate-200/50' : 'border-[#39465A]'
+          className={`absolute pointer-events-auto p-2 rounded-xl border ${
+            hoveredWireEndpoints.has(USER_NODE_ID) ? 'border-slate-300 ring-2 ring-slate-200/75' : 'border-[#39465A]'
           } flex flex-col justify-between ${
             draggingIngress
               ? 'card-dragging z-40'
@@ -769,17 +800,17 @@ export function CanvasGrid({
             isSpacePanning={isSpacePanning}
             canAcceptWire={Boolean(activeWire && activeWire.fromId !== USER_NODE_ID)}
             nearPort={nearTargetPort?.nodeId === USER_NODE_ID ? nearTargetPort.port : null}
-            accentColor="#2DD4BF"
+            accentColor="var(--cat-network)"
             onStartWire={handleStartWire}
             onCompleteWire={handleCompleteWire}
           />
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-[#10141B] border border-[#283140] flex items-center justify-center shrink-0">
-              <Users className="w-3.5 h-3.5 text-[#2DD4BF]" />
+              <Users className="w-3.5 h-3.5" style={{ color: 'var(--cat-network)' }} />
             </div>
             <div>
               <div className="text-[11px] font-bold text-slate-100 leading-none">Users</div>
-              <div className="text-[10px] font-mono text-[#2DD4BF] font-bold mt-0.5">
+              <div className="text-[10px] font-mono tabular-nums font-bold mt-0.5" style={{ color: 'var(--cat-network)' }}>
                 {Math.round(metrics.offeredRps ?? metrics.netIncomingRps ?? 0).toLocaleString()}/s
               </div>
             </div>

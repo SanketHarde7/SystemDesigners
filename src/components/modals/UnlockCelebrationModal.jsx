@@ -17,8 +17,8 @@ export function UnlockCelebrationModal({ weaponId, onWatchTutorial = null, onClo
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ boxShadow: `0 6px 0 ${meta.shadowColor}, var(--shadow-panel)` }}
-        className="w-full max-w-md bg-[#141922] border-2 border-[#39465A] rounded-2xl overflow-hidden flex flex-col anim-modal-panel animate-unlock-rise"
+        style={{ boxShadow: 'var(--shadow-panel)' }}
+        className="w-full max-w-md bg-[#141922] border border-[#39465A] rounded-2xl overflow-hidden flex flex-col anim-modal-panel animate-unlock-rise"
       >
         <div className="p-5 border-b border-[#283140] bg-[#1A212D] flex items-center gap-3">
           <div

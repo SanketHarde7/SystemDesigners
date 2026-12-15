@@ -1376,7 +1376,7 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel"
+            className="w-full max-w-lg bg-[#141922] border border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel"
           >
             <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
               <div className="flex items-center gap-2.5">
@@ -1454,7 +1454,7 @@ export default function App() {
                 </div>
                 <div className="p-3 rounded-xl bg-[#1A212D] border border-[#39465A]">
                   <span className="text-[10px] text-emerald-400 font-bold block">1-YEAR STORAGE</span>
-                  <span className="text-base font-bold text-emerald-300">{storageTbPerYear} TB / yr</span>
+                  <span className="text-base font-bold font-mono tabular-nums text-emerald-300">{storageTbPerYear} TB / yr</span>
                 </div>
               </div>
             </div>
@@ -1463,7 +1463,7 @@ export default function App() {
       )}
 
       {incidentNotice && (
-        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-rose-950 text-rose-100 border-2 border-rose-500 shadow-[var(--shadow-panel)] flex items-center gap-3 text-xs font-bold">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 px-4 py-2 rounded-xl bg-rose-950 text-rose-100 border border-rose-500 shadow-[var(--shadow-panel)] flex items-center gap-3 text-xs font-bold">
           <span>{incidentNotice}</span>
           <button
             type="button"

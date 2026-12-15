@@ -29,7 +29,7 @@ export function ConceptCodexModal({ onClose }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] flex flex-col max-h-[86vh] overflow-hidden anim-modal-panel"
+        className="w-full max-w-3xl bg-[#141922] border border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] flex flex-col max-h-[86vh] overflow-hidden anim-modal-panel"
       >
         <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
           <div className="flex items-center gap-3">
@@ -107,7 +107,7 @@ export function ConceptCodexModal({ onClose }) {
                 key={w.id}
                 style={{
                   background: 'var(--surface-gradient-card)',
-                  boxShadow: `0 3px 0 ${meta.shadowColor}`
+                  boxShadow: 'var(--shadow-card)'
                 }}
                 className="p-3.5 rounded-xl border border-[#334054] space-y-2.5 flex flex-col justify-between"
               >

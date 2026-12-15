@@ -54,7 +54,7 @@ export function NodePortHandles({
             'transform var(--motion-fast) var(--ease-productive), opacity var(--motion-short) var(--ease-productive)',
           ...(!canAcceptWire && isPrimaryOut ? { backgroundColor: accentColor } : undefined)
         }}
-        className={`absolute ${POSITION_CLASSES[port]} w-4 h-4 rounded-full border-2 flex items-center justify-center z-20 ${
+        className={`absolute ${POSITION_CLASSES[port]} w-4 h-4 rounded-full border flex items-center justify-center z-20 ${
           isNear
             ? 'bg-emerald-400 border-white scale-[1.4] cursor-pointer'
             : canAcceptWire

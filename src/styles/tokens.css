@@ -7,13 +7,15 @@
 :root {
   /* 1. Surfaces & Depth */
   --bg-canvas: #0d1117;
-  --bg-canvas-dot: rgba(148, 163, 184, 0.16);
-  --bg-surface: #141922;
-  --bg-surface-elevated: #1b222d;
-  --bg-surface-subtle: #10141b;
-  --bg-surface-hover: #242d3b;
-  --surface-gradient-card: linear-gradient(180deg, #1f2735 0%, #171d27 100%);
-  --surface-gradient-panel: linear-gradient(180deg, #181f29 0%, #12171f 100%);
+  --bg-canvas-gradient: linear-gradient(180deg, #111620 0%, #0b0e14 100%);
+  --bg-canvas-dot: rgba(148, 163, 184, 0.12);
+  --bg-canvas-dot-center: rgba(226, 232, 240, 0.25);
+  --bg-surface: #151b26;
+  --bg-surface-elevated: #1c2432;
+  --bg-surface-subtle: #10151d;
+  --bg-surface-hover: #242e3f;
+  --surface-gradient-card: linear-gradient(180deg, #1d2534 0%, #151b26 100%);
+  --surface-gradient-panel: linear-gradient(180deg, #171e2a 0%, #121720 100%);
   --overlay-backdrop: rgba(7, 10, 15, 0.76);
 
   /* 2. Typography Ink (WCAG AA/AAA Contrast on #141922 & #1B222D) */
@@ -22,11 +24,12 @@
   --text-muted: #94a3b8;
   --text-dim: #64748b;
 
-  /* 3. Borders, Radii, Spacing, Solid Shadows (Zero Neon Glow / Zero Blur) */
-  --border-subtle: #283140;
-  --border-strong: #39465a;
-  --border-card: #334054;
+  /* 3. 1px Subtle Borders & Soft Shadows (Zero Solid Lip Shadows / Zero Glow) */
+  --border-subtle: #273142;
+  --border-strong: #39475e;
+  --border-card: #303c50;
   --border-focus: #60a5fa;
+  --ring-selected: rgba(226, 232, 240, 0.8);
 
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -39,11 +42,11 @@
   --space-4: 16px;
   --space-5: 20px;
 
-  --shadow-card: 0 3px 0 #080b10, 0 8px 18px rgba(3, 6, 12, 0.42);
-  --shadow-card-active: 0 4px 0 #080b10, 0 10px 22px rgba(3, 6, 12, 0.56);
-  --shadow-card-drag: 0 12px 26px rgba(3, 6, 12, 0.65), 0 4px 0 #080b10;
-  --shadow-panel: 0 8px 24px rgba(3, 6, 12, 0.55);
-  --shadow-btn: 0 2px 0 #080b10;
+  --shadow-card: 0 2px 6px rgba(2, 5, 10, 0.42), 0 8px 18px rgba(2, 5, 10, 0.32);
+  --shadow-card-active: 0 4px 10px rgba(2, 5, 10, 0.52), 0 12px 26px rgba(2, 5, 10, 0.44);
+  --shadow-card-drag: 0 14px 28px rgba(2, 5, 10, 0.62), 0 4px 10px rgba(2, 5, 10, 0.42);
+  --shadow-panel: 0 10px 28px rgba(2, 5, 10, 0.55), 0 2px 8px rgba(2, 5, 10, 0.34);
+  --shadow-btn: 0 1px 3px rgba(2, 5, 10, 0.36);
 
   /* 3b. Motion Durations & Easing Families */
   --motion-fast: 70ms;
@@ -61,44 +64,44 @@
   --motion-enter-overlay: var(--motion-short);
   --motion-exit-overlay: var(--motion-fast);
 
-  /* 4. Meaningful Category Hues (Muted-Vibrant, Balanced Across Hues) */
-  --cat-network: #2dd4bf;
-  --cat-network-tint: rgba(45, 212, 191, 0.14);
-  --cat-network-border: rgba(45, 212, 191, 0.42);
-  --cat-network-depth: #115e59;
+  /* 4. Muted Category Hues (Subordinate to Health Status Colors) */
+  --cat-network: #4ea8a0;
+  --cat-network-tint: rgba(78, 168, 160, 0.12);
+  --cat-network-border: rgba(78, 168, 160, 0.36);
+  --cat-network-depth: #1e4b48;
 
-  --cat-compute: #fb923c;
-  --cat-compute-tint: rgba(251, 146, 60, 0.14);
-  --cat-compute-border: rgba(251, 146, 60, 0.44);
-  --cat-compute-depth: #9a3412;
+  --cat-compute: #c78854;
+  --cat-compute-tint: rgba(199, 136, 84, 0.12);
+  --cat-compute-border: rgba(199, 136, 84, 0.36);
+  --cat-compute-depth: #6b4122;
 
-  --cat-cache: #facc15;
-  --cat-cache-tint: rgba(250, 204, 21, 0.13);
-  --cat-cache-border: rgba(250, 204, 21, 0.42);
-  --cat-cache-depth: #854d0e;
+  --cat-cache: #baa556;
+  --cat-cache-tint: rgba(186, 165, 86, 0.12);
+  --cat-cache-border: rgba(186, 165, 86, 0.36);
+  --cat-cache-depth: #605323;
 
-  --cat-messaging: #c084fc;
-  --cat-messaging-tint: rgba(192, 132, 252, 0.14);
-  --cat-messaging-border: rgba(192, 132, 252, 0.42);
-  --cat-messaging-depth: #6b21a8;
+  --cat-messaging: #9d7bc7;
+  --cat-messaging-tint: rgba(157, 123, 199, 0.12);
+  --cat-messaging-border: rgba(157, 123, 199, 0.36);
+  --cat-messaging-depth: #4f396d;
 
-  --cat-storage: #60a5fa;
-  --cat-storage-tint: rgba(96, 165, 250, 0.14);
-  --cat-storage-border: rgba(96, 165, 250, 0.44);
-  --cat-storage-depth: #1e40af;
+  --cat-storage: #6a95c9;
+  --cat-storage-tint: rgba(106, 149, 201, 0.12);
+  --cat-storage-border: rgba(106, 149, 201, 0.36);
+  --cat-storage-depth: #29456b;
 
-  /* 5. Operational Status & Game Progression Accents */
-  --status-ok: #34d399;
-  --status-ok-bg: rgba(16, 185, 129, 0.14);
-  --status-ok-border: rgba(52, 211, 153, 0.36);
+  /* 5. Operational Health Accents (Bright exclusively for Green / Amber / Red health) */
+  --status-ok: #22c55e;
+  --status-ok-bg: rgba(34, 197, 94, 0.14);
+  --status-ok-border: rgba(34, 197, 94, 0.42);
 
-  --status-warn: #fbbf24;
+  --status-warn: #f59e0b;
   --status-warn-bg: rgba(245, 158, 11, 0.14);
-  --status-warn-border: rgba(251, 191, 36, 0.38);
+  --status-warn-border: rgba(245, 158, 11, 0.44);
 
-  --status-danger: #fb7185;
-  --status-danger-bg: rgba(244, 63, 94, 0.15);
-  --status-danger-border: rgba(251, 113, 133, 0.42);
+  --status-danger: #f43f5e;
+  --status-danger-bg: rgba(244, 63, 94, 0.16);
+  --status-danger-border: rgba(244, 63, 94, 0.45);
 
   --status-info: #60a5fa;
   --status-info-bg: rgba(59, 130, 246, 0.14);

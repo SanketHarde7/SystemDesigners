@@ -13,7 +13,7 @@ export const COMPONENT_CATEGORIES = {
     tint: 'var(--cat-network-tint)',
     border: 'var(--cat-network-border)',
     depth: 'var(--cat-network-depth)',
-    hex: '#2DD4BF',
+    hex: '#4EA8A0',
     badgeClass: 'cat-badge-network',
     dotStyle: { backgroundColor: 'var(--cat-network)' }
   },
@@ -25,7 +25,7 @@ export const COMPONENT_CATEGORIES = {
     tint: 'var(--cat-compute-tint)',
     border: 'var(--cat-compute-border)',
     depth: 'var(--cat-compute-depth)',
-    hex: '#FB923C',
+    hex: '#C78854',
     badgeClass: 'cat-badge-compute',
     dotStyle: { backgroundColor: 'var(--cat-compute)' }
   },
@@ -37,7 +37,7 @@ export const COMPONENT_CATEGORIES = {
     tint: 'var(--cat-cache-tint)',
     border: 'var(--cat-cache-border)',
     depth: 'var(--cat-cache-depth)',
-    hex: '#FACC15',
+    hex: '#BAA556',
     badgeClass: 'cat-badge-cache',
     dotStyle: { backgroundColor: 'var(--cat-cache)' }
   },
@@ -49,7 +49,7 @@ export const COMPONENT_CATEGORIES = {
     tint: 'var(--cat-messaging-tint)',
     border: 'var(--cat-messaging-border)',
     depth: 'var(--cat-messaging-depth)',
-    hex: '#C084FC',
+    hex: '#9D7BC7',
     badgeClass: 'cat-badge-messaging',
     dotStyle: { backgroundColor: 'var(--cat-messaging)' }
   },
@@ -61,7 +61,7 @@ export const COMPONENT_CATEGORIES = {
     tint: 'var(--cat-storage-tint)',
     border: 'var(--cat-storage-border)',
     depth: 'var(--cat-storage-depth)',
-    hex: '#60A5FA',
+    hex: '#6A95C9',
     badgeClass: 'cat-badge-storage',
     dotStyle: { backgroundColor: 'var(--cat-storage)' }
   }

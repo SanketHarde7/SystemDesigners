@@ -22,7 +22,7 @@ export function IaCExportModal({ nodes, onClose }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] flex flex-col max-h-[82vh] overflow-hidden anim-modal-panel"
+        className="w-full max-w-2xl bg-[#141922] border border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] flex flex-col max-h-[82vh] overflow-hidden anim-modal-panel"
       >
         <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
           <div className="flex items-center gap-2.5">

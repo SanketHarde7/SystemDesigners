@@ -26,7 +26,7 @@ export default function PredictionCardModal({
       data-prediction-card="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] anim-modal-backdrop p-4"
     >
-      <div className="w-full max-w-md rounded-2xl border-2 border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel">
+      <div className="w-full max-w-md rounded-2xl border border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel">
         <div className="px-4 py-3 bg-[#1A212D] border-b border-[#283140] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-black text-slate-100 uppercase tracking-wide">
             <Sparkles className="w-4 h-4 text-[#2DD4BF]" />
@@ -59,14 +59,14 @@ export default function PredictionCardModal({
                   key={origIdx}
                   type="button"
                   onClick={() => onSelectPrediction && onSelectPrediction(origIdx)}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl border-2 text-xs font-semibold transition-all flex items-center gap-2.5 ${
+                  className={`w-full text-left px-3 py-2.5 rounded-xl border text-xs font-semibold transition-colors flex items-center gap-2.5 ${
                     selected
                       ? 'border-[#60A5FA] bg-[#242D3B] text-slate-100'
                       : 'border-[#283140] bg-[#1A212D] hover:border-[#39465A] text-slate-300'
                   }`}
                 >
                   <span
-                    className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                    className={`w-4 h-4 rounded-full border shrink-0 flex items-center justify-center ${
                       selected ? 'border-[#60A5FA] bg-[#2563EB]' : 'border-[#39465A] bg-[#10141B]'
                     }`}
                   >
@@ -83,7 +83,7 @@ export default function PredictionCardModal({
             disabled={!hasSelection}
             data-run-after-predict="true"
             onClick={onConfirmRun}
-            className={`w-full h-9 rounded-xl border-2 text-xs font-black flex items-center justify-center gap-1.5 transition-all ${
+            className={`w-full h-9 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 transition-colors ${
               hasSelection
                 ? 'tactile-btn-blue'
                 : 'border-[#283140] bg-[#10141B] text-slate-500 cursor-not-allowed'

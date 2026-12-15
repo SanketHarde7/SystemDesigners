@@ -88,12 +88,12 @@ export function SiegeReportModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col max-h-[90vh] anim-modal-panel"
+        className="w-full max-w-2xl bg-[#141922] border border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col max-h-[90vh] anim-modal-panel"
       >
         <div className="p-4 border-b border-[#283140] flex items-center justify-between gap-4 bg-[#1A212D]">
           <div className="flex items-center gap-3">
             <div
-              className={`w-10 h-10 rounded-xl border-2 flex items-center justify-center ${
+              className={`w-10 h-10 rounded-xl border flex items-center justify-center ${
                 isSuccess
                   ? 'bg-emerald-950/70 border-emerald-500 text-emerald-400'
                   : 'bg-rose-950/70 border-rose-500 text-rose-400'
@@ -904,7 +904,7 @@ export function SiegeReportModal({
                           key={idx}
                           type="button"
                           onClick={() => handleSelectQuizOption(idx)}
-                          className={`w-full text-left p-2.5 rounded-xl border-2 text-[11px] transition-all flex items-start gap-2.5 ${
+                          className={`w-full text-left p-2.5 rounded-xl border text-[11px] transition-colors flex items-start gap-2.5 ${
                             isPicked
                               ? isCorrect
                                 ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200 font-semibold'
