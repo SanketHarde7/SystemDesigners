@@ -31,6 +31,8 @@ export function TurretNode({
   isDragging = false,
   isJustDropped = false,
   isDimmedByAlert = false,
+  isWireEndpointHighlight = false,
+  forceShowHoverTooltip = false,
   animationMode = 'full',
   tierUpgradeDeltaPreview = null,
   flipQuickBar = false,
@@ -52,7 +54,10 @@ export function TurretNode({
   onUpdateCount,
   onDeleteNode
 }) {
+  const [isCardHovered, setIsCardHovered] = useState(false);
+  const [isCardFocused, setIsCardFocused] = useState(false);
   const showDetails = Boolean(isSelected || zoom >= 1.15);
+  const showHoverSummary = Boolean(!isDragging && !isWiring && (forceShowHoverTooltip || isCardHovered || isCardFocused));
   const reg = WEAPON_REGISTRY[node.type];
   if (!reg) return null;
 
@@ -214,6 +219,22 @@ export function TurretNode({
       data-group-id={node.groupId || node.id}
       data-category={meta.category}
       data-tier-level={currentTier}
+      data-wire-endpoint-highlight={isWireEndpointHighlight ? 'true' : 'false'}
+      tabIndex={0}
+      aria-label={`${meta.shortName} Tier ${currentTier}, ${statusText}`}
+      onMouseEnter={() => setIsCardHovered(true)}
+      onMouseLeave={() => setIsCardHovered(false)}
+      onFocus={(e) => {
+        if (e.target === e.currentTarget) setIsCardFocused(true);
+      }}
+      onBlur={() => setIsCardFocused(false)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect && onSelect(e);
+        }
+      }}
       onClick={(e) => {
         if (isSpacePanning) return;
         onSelect(e);
@@ -256,15 +277,32 @@ export function TurretNode({
       className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between ${
         isDragging ? 'card-dragging z-40' : isJustDropped || isRecovering ? 'card-settle z-20' : 'card-interactive z-10'
       } ${
-        isSpacePanning
-          ? 'cursor-grab'
-          : canAcceptWire
+        isWiring && canAcceptWire
           ? 'cursor-pointer hover:ring-2 hover:ring-emerald-400'
+          : isWireEndpointHighlight
+          ? 'ring-2 ring-slate-200/70'
+          : isSpacePanning
+          ? 'cursor-grab'
           : 'cursor-grab active:cursor-grabbing'
       } ${cardStyleClass} ${
         currentTier === 3 ? 'border-l-[5px] border-[2px]' : 'border-l-[4px]'
       } ${isDead ? 'grayscale border-dashed border-rose-500' : ''}`}
     >
+      {/* Part 3 Hover Summary Tooltip (Health, Load %, Requests/s) */}
+      {showHoverSummary && (
+        <div
+          data-card-hover-tooltip="true"
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 ${
+            isSelected && !showQuickBarBelow ? '-bottom-9' : '-top-9'
+          } px-2.5 py-1 rounded-lg bg-[#0D1117] border border-[#39465A] shadow-[var(--shadow-btn)] font-mono text-[10px] text-slate-200 whitespace-nowrap z-40 flex items-center gap-2 tabular-nums`}
+        >
+          <span className={statusTextClass}>{statusText}</span>
+          <span className="text-slate-600">·</span>
+          <span>Load {loadPct}%</span>
+          <span className="text-slate-600">·</span>
+          <span>{Math.round(status?.incomingRps || 0).toLocaleString()} requests/second</span>
+        </div>
+      )}
       {/* Overload subtle slow shimmer (no flash; paused cleanly in Calm/Off via ambient-motion) */}
       {isOverloaded && !isDead && !isUnconnected && animationMode !== 'off' && (
         <div

@@ -56,13 +56,17 @@ export function ComponentPaletteRail({
   maxPower = 999999,
   isSandboxMode = false,
   defaultCollapsed = false,
-  defaultExpandedAll = false
+  defaultExpandedAll = false,
+  tooltipDelayMs = 300,
+  forceHoveredWeaponId = null
 }) {
   const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
   const [activeCat, setActiveCat] = useState(null);
   const [pinnedCat, setPinnedCat] = useState(null);
+  const [delayedTooltipId, setDelayedTooltipId] = useState(forceHoveredWeaponId);
   const rootRef = useRef(null);
   const hoverTimerRef = useRef(null);
+  const itemTipTimerRef = useRef(null);
 
   const visibleWeapons = useMemo(() => {
     return Array.isArray(allowedWeapons) && allowedWeapons.length > 0
@@ -85,8 +89,34 @@ export function ComponentPaletteRail({
     }
   };
 
+  const clearItemTipTimer = () => {
+    if (itemTipTimerRef.current) {
+      clearTimeout(itemTipTimerRef.current);
+      itemTipTimerRef.current = null;
+    }
+  };
+
+  const scheduleItemTooltip = (weaponId) => {
+    clearItemTipTimer();
+    if (tooltipDelayMs <= 0) {
+      setDelayedTooltipId(weaponId);
+      return;
+    }
+    itemTipTimerRef.current = setTimeout(() => {
+      setDelayedTooltipId(weaponId);
+    }, tooltipDelayMs);
+  };
+
+  const hideItemTooltip = () => {
+    clearItemTipTimer();
+    setDelayedTooltipId(forceHoveredWeaponId);
+  };
+
   useEffect(() => {
-    return () => clearHoverTimer();
+    return () => {
+      clearHoverTimer();
+      clearItemTipTimer();
+    };
   }, []);
 
   useEffect(() => {
@@ -141,11 +171,17 @@ export function ComponentPaletteRail({
               e.preventDefault();
               return;
             }
+            hideItemTooltip();
             e.dataTransfer.setData('application/x-arch-weapon', weapon.id);
             e.dataTransfer.effectAllowed = 'copy';
           }}
+          onMouseEnter={() => scheduleItemTooltip(weapon.id)}
+          onMouseLeave={() => hideItemTooltip()}
+          onFocus={() => scheduleItemTooltip(weapon.id)}
+          onBlur={() => hideItemTooltip()}
           onClick={() => {
             if (!isInteractive) return;
+            hideItemTooltip();
             sfx.playDeploy();
             onDeployWeapon && onDeployWeapon(weapon.id);
           }}
@@ -213,6 +249,19 @@ export function ComponentPaletteRail({
             {weapon.inProduction || meta.roleSummary}
           </div>
         </button>
+
+        {delayedTooltipId === weapon.id && (
+          <div
+            data-palette-delayed-tooltip={weapon.id}
+            role="tooltip"
+            className="pointer-events-none mt-1 rounded-lg bg-[#0D1117] border border-[#39465A] px-2.5 py-2 shadow-[var(--shadow-panel)] text-[11px] leading-snug text-slate-200 z-50"
+          >
+            <div className="font-bold text-slate-100">{meta.shortName}</div>
+            <div className="text-slate-300 mt-0.5">
+              {COMPONENT_DISPLAY_NAMES[weapon.id]?.tooltip || weapon.desc || meta.roleSummary}
+            </div>
+          </div>
+        )}
 
         {onOpenTutorial && isUnlocked && (
           <button

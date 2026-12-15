@@ -51,12 +51,12 @@ export function NodePortHandles({
         }}
         className={`absolute ${POSITION_CLASSES[port]} w-4 h-4 rounded-full border-2 flex items-center justify-center z-20 ${
           isNear
-            ? 'bg-emerald-400 border-white scale-[1.35] cursor-pointer'
+            ? 'bg-emerald-400 border-white scale-[1.4] cursor-pointer'
             : canAcceptWire
-            ? 'bg-emerald-700/80 border-emerald-400 scale-110 cursor-pointer'
+            ? 'bg-emerald-700/80 border-emerald-400 scale-110 cursor-pointer hover:scale-[1.3] focus-visible:scale-[1.3]'
             : isPrimaryOut
-            ? 'border-[#0D1117] hover:scale-125 cursor-crosshair'
-            : 'bg-[#1A212D] border-[#94A3B8] hover:border-white hover:scale-125 cursor-crosshair'
+            ? 'border-[#0D1117] hover:scale-[1.3] focus-visible:scale-[1.3] cursor-crosshair'
+            : 'bg-[#1A212D] border-[#94A3B8] hover:border-white hover:scale-[1.3] focus-visible:scale-[1.3] cursor-crosshair'
         }`}
       >
         <span
@@ -68,6 +68,14 @@ export function NodePortHandles({
               : 'bg-slate-200'
           }`}
         />
+        {isNear && (
+          <span
+            data-port-snap-hint="true"
+            className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#0D1117] border border-emerald-400 text-[9px] font-mono font-bold text-emerald-300 whitespace-nowrap"
+          >
+            Snap
+          </span>
+        )}
       </button>
     );
   });

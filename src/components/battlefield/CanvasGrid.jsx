@@ -110,7 +110,11 @@ export function CanvasGrid({
   const [draggingNodeId, setDraggingNodeId] = useState(null);
   const [draggingIngress, setDraggingIngress] = useState(false);
   const [justDroppedId, setJustDroppedId] = useState(null);
-  const [hoveredEdgeKey, setHoveredEdgeKey] = useState(null);
+  const [hoveredEdgeState, setHoveredEdgeState] = useState(null);
+  const hoveredEdgeKey = hoveredEdgeState?.key || null;
+  const hoveredWireEndpoints = hoveredEdgeState
+    ? new Set([hoveredEdgeState.from, hoveredEdgeState.to].filter(Boolean))
+    : new Set();
   const [alertFocusNodeId, setAlertFocusNodeId] = useState(null);
   const dropSettleTimerRef = useRef(null);
   const prevAlertedNodesRef = useRef(new Set());
@@ -681,7 +685,9 @@ export function CanvasGrid({
         metrics={metrics}
         trafficProfile={trafficProfile}
         hoveredEdgeKey={hoveredEdgeKey}
-        onHoverEdge={setHoveredEdgeKey}
+        onHoverEdge={(key, edgeObj) =>
+          setHoveredEdgeState(key && edgeObj ? { key, from: edgeObj.from, to: edgeObj.to } : null)
+        }
         renderLayer="wires"
       />
 
@@ -711,6 +717,7 @@ export function CanvasGrid({
         {/* Draggable Traffic Origin Card ("Users") — 4-sided bidirectional handles + draggable body */}
         <div
           data-node-id={USER_NODE_ID}
+          data-wire-endpoint-highlight={hoveredWireEndpoints.has(USER_NODE_ID) ? 'true' : 'false'}
           style={{
             left: `${ingressPos.x}px`,
             top: `${ingressPos.y}px`,
@@ -727,7 +734,9 @@ export function CanvasGrid({
             }
           }}
           onClick={(e) => e.stopPropagation()}
-          className={`absolute pointer-events-auto p-2 rounded-xl border-2 border-[#39465A] flex flex-col justify-between ${
+          className={`absolute pointer-events-auto p-2 rounded-xl border-2 ${
+            hoveredWireEndpoints.has(USER_NODE_ID) ? 'border-slate-300 ring-2 ring-slate-200/50' : 'border-[#39465A]'
+          } flex flex-col justify-between ${
             draggingIngress
               ? 'card-dragging z-40'
               : justDroppedId === USER_NODE_ID
@@ -787,6 +796,7 @@ export function CanvasGrid({
                   isDragging={draggingNodeId === node.id}
                   isJustDropped={justDroppedId === node.id}
                   isDimmedByAlert={Boolean(alertFocusNodeId && alertFocusNodeId !== node.id)}
+                  isWireEndpointHighlight={hoveredWireEndpoints.has(node.id)}
                   animationMode={animationMode}
                   flipQuickBar={node.y * zoom + pan.y < 95}
                   zoom={zoom}
@@ -832,7 +842,9 @@ export function CanvasGrid({
         metrics={metrics}
         trafficProfile={trafficProfile}
         hoveredEdgeKey={hoveredEdgeKey}
-        onHoverEdge={setHoveredEdgeKey}
+        onHoverEdge={(key, edgeObj) =>
+          setHoveredEdgeState(key && edgeObj ? { key, from: edgeObj.from, to: edgeObj.to } : null)
+        }
         renderLayer="labels"
       />
 

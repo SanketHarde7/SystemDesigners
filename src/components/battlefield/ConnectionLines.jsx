@@ -32,8 +32,8 @@ export function ConnectionLines({
   const [localHoverKey, setLocalHoverKey] = useState(null);
   const hoveredEdgeKey =
     controlledHoverKey !== undefined ? controlledHoverKey : localHoverKey;
-  const setHover = edgeKey => {
-    if (onHoverEdge) onHoverEdge(edgeKey);
+  const setHover = (edgeKey, edgeObj = null) => {
+    if (onHoverEdge) onHoverEdge(edgeKey, edgeObj);
     else setLocalHoverKey(edgeKey);
   };
 
@@ -152,13 +152,14 @@ export function ConnectionLines({
               <g
                 key={edge.key}
                 data-wire-edge={`${edge.from}->${edge.to}`}
+                data-wire-hovered={isHovered ? 'true' : 'false'}
                 data-wire-selected={isSelected ? 'true' : 'false'}
                 data-wire-health={edge.telemetry.healthStatus}
                 data-wire-width={sw}
                 data-wire-breaker={edge.telemetry.circuitBreakerBlocked ? 'OPEN' : 'CLOSED'}
                 data-dot-kinds={dotKinds.join(' ')}
-                onMouseEnter={() => setHover(edge.key)}
-                onMouseLeave={() => setHover(null)}
+                onMouseEnter={() => setHover(edge.key, edge)}
+                onMouseLeave={() => setHover(null, null)}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (onSelectEdge) {
@@ -195,7 +196,7 @@ export function ConnectionLines({
                   d={edge.curve.d}
                   fill="none"
                   stroke={edge.telemetry.color}
-                  strokeWidth={isSelected ? sw + 0.8 : sw}
+                  strokeWidth={isSelected ? sw + 1.2 : isHovered ? sw + 1.8 : sw}
                   opacity={zeroFlow ? 0.45 : 1}
                   strokeDasharray={zeroFlow ? '5 5' : '6 6'}
                   markerEnd={`url(#${edge.telemetry.markerId})`}
@@ -222,13 +223,14 @@ export function ConnectionLines({
             <g
               key={edge.key}
               data-wire-edge={`${edge.from}->${edge.to}`}
+              data-wire-hovered={isHovered ? 'true' : 'false'}
               data-wire-selected={isSelected ? 'true' : 'false'}
               data-wire-health={telemetry.healthStatus}
               data-wire-width={sw}
               data-wire-breaker={telemetry.circuitBreakerBlocked ? 'OPEN' : 'CLOSED'}
               data-dot-kinds={dotKinds.join(' ')}
-              onMouseEnter={() => setHover(edge.key)}
-              onMouseLeave={() => setHover(null)}
+              onMouseEnter={() => setHover(edge.key, edge)}
+              onMouseLeave={() => setHover(null, null)}
               onClick={(e) => {
                 e.stopPropagation();
                 if (onSelectEdge) {
@@ -277,7 +279,7 @@ export function ConnectionLines({
                     d={curve.d}
                     fill="none"
                     stroke={telemetry.color}
-                    strokeWidth={isSelected ? sw + 0.8 : sw}
+                    strokeWidth={isSelected ? sw + 1.2 : isHovered ? sw + 1.8 : sw}
                     opacity={zeroFlow ? 0.45 : 1}
                     strokeDasharray={zeroFlow ? '5 5' : '6 6'}
                     markerEnd={`url(#${telemetry.markerId})`}
@@ -327,7 +329,7 @@ export function ConnectionLines({
           const text = `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs} milliseconds · ${telemetry.errorPct}% errors`;
           const w = Math.max(150, text.length * 6.0 + 18);
           const tx = curve.midX;
-          const ty = curve.midY - 42;
+          const ty = curve.midY - 46;
           return (
             <g
               transform={`translate(${tx}, ${ty})`}

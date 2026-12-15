@@ -288,3 +288,47 @@
 .tier-up-float {
   animation: tierFloatUp var(--motion-long) var(--ease-expressive) both;
 }
+
+/* Part 3: Consistent keyboard focus-visible, subtle button press & hover states */
+button:focus-visible,
+[role='button']:focus-visible,
+[role='tab']:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--ring-focus, #E2E8F0);
+  outline-offset: 2px;
+}
+
+button:not(:disabled) {
+  transition: transform var(--motion-fast) var(--ease-productive),
+    background-color var(--motion-fast) var(--ease-productive),
+    border-color var(--motion-fast) var(--ease-productive),
+    opacity var(--motion-fast) var(--ease-productive);
+}
+
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.card-interactive {
+  transition: transform var(--motion-fast) var(--ease-productive),
+    box-shadow var(--motion-fast) var(--ease-productive),
+    border-color var(--motion-fast) var(--ease-productive),
+    opacity var(--motion-short) var(--ease-productive);
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+}
+
+[data-animation='off'] button,
+[data-animation='off'] .card-interactive {
+  transition-duration: 0ms !important;
+}
+
+[data-animation='off'] button:not(:disabled):active,
+[data-animation='off'] .card-interactive:hover {
+  transform: none !important;
+}
