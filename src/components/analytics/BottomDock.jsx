@@ -11,6 +11,7 @@ import {
 import { LiveTimelineBar } from './LiveTimelineBar';
 import { LogsPanel } from '../observability/LogsPanel';
 import { ReplayScrubberBar } from './ReplayScrubberBar';
+import { Presence } from '../shared/Presence';
 import { UI_DOCK_STRINGS } from '../../constants/uiStrings';
 
 const DOCK_TABS = [
@@ -36,6 +37,7 @@ export function BottomDock({
   isReplayActive = false,
   expanded: controlledExpanded = undefined,
   activeTab: controlledTab = undefined,
+  animationMode = 'full',
   onToggleExpanded = null,
   onSelectTab = null,
   onToggleRun,
@@ -167,61 +169,67 @@ export function BottomDock({
         </div>
       </div>
 
-      {/* Expandable Layer 3 Body */}
-      {isExpanded && (
-        <div
-          data-testid="bottom-dock-body"
-          className="border-t border-[#283140] bg-[#10141B] max-h-[260px] flex flex-col overflow-hidden"
-        >
-          {activeTab === 'charts' && (
-            <div className="overflow-y-auto">
-              <LiveTimelineBar
-                liveSession={liveSession}
-                mission={mission}
-                metrics={metrics}
-                onToggleRun={onToggleRun}
-                onStepOnce={onStepOnce}
-                onToggleSpeed={onToggleSpeed}
-                onTriggerSpike={onTriggerSpike}
-                onTriggerSlowdown={onTriggerSlowdown}
-                onResetLive={onResetLive}
-                forceExpanded
-                embeddedMode
-              />
-            </div>
-          )}
+      {/* Expandable Layer 3 Body (Transform + Opacity slide, chart fade-in) */}
+      <Presence show={isExpanded} preset="dockDrawer" animationMode={animationMode}>
+        {({ style: dockStyle, phase: dockPhase, isExiting }) => (
+          <div
+            data-testid="bottom-dock-body"
+            data-presence-state={dockPhase}
+            style={{ ...dockStyle, pointerEvents: isExiting ? 'none' : undefined }}
+            className="border-t border-[#283140] bg-[#10141B] max-h-[260px] flex flex-col overflow-hidden"
+          >
+            <div key={activeTab} className="anim-tab-crossfade flex-1 flex flex-col min-h-0">
+              {activeTab === 'charts' && (
+                <div className="overflow-y-auto">
+                  <LiveTimelineBar
+                    liveSession={liveSession}
+                    mission={mission}
+                    metrics={metrics}
+                    onToggleRun={onToggleRun}
+                    onStepOnce={onStepOnce}
+                    onToggleSpeed={onToggleSpeed}
+                    onTriggerSpike={onTriggerSpike}
+                    onTriggerSlowdown={onTriggerSlowdown}
+                    onResetLive={onResetLive}
+                    forceExpanded
+                    embeddedMode
+                  />
+                </div>
+              )}
 
-          {activeTab === 'logs' && (
-            <div className="h-[240px] flex flex-col">
-              <LogsPanel
-                logSource={logSource}
-                selectedNodeId={null}
-                nodes={nodes}
-              />
-            </div>
-          )}
+              {activeTab === 'logs' && (
+                <div className="h-[240px] flex flex-col">
+                  <LogsPanel
+                    logSource={logSource}
+                    selectedNodeId={null}
+                    nodes={nodes}
+                  />
+                </div>
+              )}
 
-          {activeTab === 'replay' && (
-            <div className="p-2">
-              {hasReplay ? (
-                <ReplayScrubberBar
-                  replay={testReplay}
-                  replayIdx={replayIdx}
-                  isPlaying={isReplayPlaying}
-                  isActive={isReplayActive}
-                  onSelectSecond={onSelectReplaySecond}
-                  onTogglePlay={onToggleReplayPlay}
-                  onExitReplay={onExitReplay}
-                />
-              ) : (
-                <div className="py-6 text-center text-xs text-slate-400">
-                  Run <strong className="text-slate-200">Test Design</strong> to capture a second-by-second replay timeline.
+              {activeTab === 'replay' && (
+                <div className="p-2">
+                  {hasReplay ? (
+                    <ReplayScrubberBar
+                      replay={testReplay}
+                      replayIdx={replayIdx}
+                      isPlaying={isReplayPlaying}
+                      isActive={isReplayActive}
+                      onSelectSecond={onSelectReplaySecond}
+                      onTogglePlay={onToggleReplayPlay}
+                      onExitReplay={onExitReplay}
+                    />
+                  ) : (
+                    <div className="py-6 text-center text-xs text-slate-400">
+                      Run <strong className="text-slate-200">Test Design</strong> to capture a second-by-second replay timeline.
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </Presence>
     </section>
   );
 }

@@ -134,7 +134,14 @@
 
 .scale-bar-fill {
   transform-origin: left center;
-  transition: transform var(--motion-medium) var(--ease-productive);
+  transition: transform var(--motion-medium) var(--ease-productive),
+    background-color var(--motion-medium) var(--ease-productive);
+}
+
+.transition-health {
+  transition: background-color var(--motion-medium) var(--ease-productive),
+    border-color var(--motion-medium) var(--ease-productive),
+    color var(--motion-medium) var(--ease-productive);
 }
 
 /* Category Badge Utilities Driven by Tokens */
@@ -315,7 +322,8 @@ button:not(:disabled):active {
 .card-interactive {
   transition: transform var(--motion-fast) var(--ease-productive),
     box-shadow var(--motion-fast) var(--ease-productive),
-    border-color var(--motion-fast) var(--ease-productive),
+    border-color var(--motion-medium) var(--ease-productive),
+    background-color var(--motion-medium) var(--ease-productive),
     opacity var(--motion-short) var(--ease-productive);
 }
 
@@ -324,11 +332,134 @@ button:not(:disabled):active {
 }
 
 [data-animation='off'] button,
-[data-animation='off'] .card-interactive {
+[data-animation='off'] .card-interactive,
+[data-animation='off'] .transition-health,
+[data-animation='off'] .scale-bar-fill {
   transition-duration: 0ms !important;
 }
 
 [data-animation='off'] button:not(:disabled):active,
 [data-animation='off'] .card-interactive:hover {
   transform: none !important;
+}
+
+/* Part 4: Purposeful UI Animations (Transform + Opacity only; exit slightly faster than enter) */
+@keyframes cardEnterAnim {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.anim-card-enter {
+  animation: cardEnterAnim var(--motion-medium) var(--ease-productive) both;
+}
+
+@keyframes cardExitAnim {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+.anim-card-exit {
+  animation: cardExitAnim 160ms var(--ease-productive) forwards;
+  pointer-events: none !important;
+}
+
+@keyframes wireDrawIn {
+  from {
+    stroke-dashoffset: 240;
+    opacity: 0.15;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.anim-wire-create {
+  animation: wireDrawIn var(--motion-medium) var(--ease-productive) both;
+}
+
+.anim-wire-exit {
+  opacity: 0 !important;
+  transition: opacity 160ms var(--ease-productive) !important;
+  pointer-events: none !important;
+}
+
+@keyframes popoverFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.anim-popover {
+  animation: popoverFadeSlide var(--motion-short) var(--ease-productive) both;
+}
+
+@keyframes tabCrossfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.anim-tab-crossfade {
+  animation: tabCrossfade var(--motion-short) var(--ease-productive) both;
+}
+
+@keyframes modalBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.anim-modal-backdrop {
+  animation: modalBackdropFade var(--motion-medium) var(--ease-productive) both;
+}
+
+@keyframes modalPanelSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.anim-modal-panel {
+  animation: modalPanelSlide var(--motion-medium) var(--ease-productive) both;
+}
+
+[data-animation='off'] .anim-card-enter,
+[data-animation='off'] .anim-card-exit,
+[data-animation='off'] .anim-wire-create,
+[data-animation='off'] .anim-wire-exit,
+[data-animation='off'] .anim-popover,
+[data-animation='off'] .anim-tab-crossfade,
+[data-animation='off'] .anim-modal-backdrop,
+[data-animation='off'] .anim-modal-panel {
+  animation: none !important;
+  transition: none !important;
 }

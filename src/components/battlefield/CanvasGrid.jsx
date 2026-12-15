@@ -7,6 +7,8 @@ import { getPortCoords, NODE_WIDTH, NODE_HEIGHT, INGRESS_WIDTH, INGRESS_HEIGHT }
 import { USER_NODE_ID } from '../../engine/graph';
 import { getGroupId } from '../../engine/groups';
 import { MOTION_DURATIONS } from '../../constants/motionTokens';
+import { getPresetDurations } from '../../constants/motion';
+import { Presence, useListPresence } from '../shared/Presence';
 import { TrafficMixBar } from '../shared/VisualSymbols';
 import {
   Users,
@@ -88,8 +90,18 @@ export function CanvasGrid({
   onRevealScenarioHint = null,
   animationMode = 'full',
   spikePulseTrigger = 0,
+  newlyAddedNodeIds = null,
+  creatingEdgeKey = null,
   defaultObjectiveOpen = false
 }) {
+  const { exitMs: itemExitMs } = getPresetDurations('card', animationMode);
+  const renderedNodeEntries = useListPresence(nodes, n => n.id, itemExitMs, animationMode);
+  const renderedConnEntries = useListPresence(connections, c => `${c.from}->${c.to}`, itemExitMs, animationMode);
+  const renderedNodes = renderedNodeEntries.map(e => e.item);
+  const renderedConnections = renderedConnEntries.map(e => e.item);
+  const exitingNodeIds = new Set(renderedNodeEntries.filter(e => e.isExiting).map(e => e.key));
+  const exitingEdgeKeys = new Set(renderedConnEntries.filter(e => e.isExiting).map(e => e.key));
+  const creatingEdgeKeys = creatingEdgeKey ? new Set([creatingEdgeKey]) : null;
   const containerRef = useRef(null);
   const draggingNodeRef = useRef(null);
   const draggingIngressRef = useRef(false);
@@ -672,8 +684,8 @@ export function CanvasGrid({
 
       {/* 1. Full-Viewport Infinite Connections Layer (Wires underneath cards) */}
       <ConnectionLines
-        nodes={nodes}
-        connections={connections}
+        nodes={renderedNodes}
+        connections={renderedConnections}
         ingressPos={ingressPos}
         pan={pan}
         zoom={zoom}
@@ -682,6 +694,8 @@ export function CanvasGrid({
         onRemoveConnection={onRemoveConnection}
         selectedEdgeKey={selectedEdgeKey}
         onSelectEdge={onSelectEdge}
+        exitingEdgeKeys={exitingEdgeKeys}
+        creatingEdgeKeys={creatingEdgeKeys}
         metrics={metrics}
         trafficProfile={trafficProfile}
         hoveredEdgeKey={hoveredEdgeKey}
@@ -773,30 +787,34 @@ export function CanvasGrid({
           <TrafficMixBar trafficProfile={trafficProfile} compact />
         </div>
 
-        {/* Draggable Architecture Node Cards */}
+        {/* Draggable Architecture Node Cards (keep removed cards briefly mounted while exiting) */}
         <div className="pointer-events-auto">
           {(() => {
             const counts = {};
-            nodes.forEach(n => {
+            renderedNodes.forEach(n => {
               const gid = getGroupId(n);
               counts[gid] = (counts[gid] || 0) + 1;
             });
             const seen = {};
-            return nodes.map(node => {
+            return renderedNodes.map(node => {
               const gid = getGroupId(node);
               seen[gid] = (seen[gid] || 0) + 1;
+              const isExitingCard = exitingNodeIds.has(node.id);
+              const isEnteringCard = Boolean(newlyAddedNodeIds?.has(node.id)) && !isExitingCard;
               return (
                 <TurretNode
                   key={node.id}
                   node={node}
                   groupCount={counts[gid] || 1}
                   groupIndex={seen[gid]}
-                  isSelected={selectedNodeId === node.id}
+                  isSelected={selectedNodeId === node.id && !isExitingCard}
                   isSpacePanning={isSpacePanning}
                   isDragging={draggingNodeId === node.id}
                   isJustDropped={justDroppedId === node.id}
                   isDimmedByAlert={Boolean(alertFocusNodeId && alertFocusNodeId !== node.id)}
                   isWireEndpointHighlight={hoveredWireEndpoints.has(node.id)}
+                  isEntering={isEnteringCard}
+                  isExiting={isExitingCard}
                   animationMode={animationMode}
                   flipQuickBar={node.y * zoom + pan.y < 95}
                   zoom={zoom}
@@ -829,8 +847,8 @@ export function CanvasGrid({
 
       {/* 2b. Wire Telemetry Labels Layer (Always above cards so labels never hide) */}
       <ConnectionLines
-        nodes={nodes}
-        connections={connections}
+        nodes={renderedNodes}
+        connections={renderedConnections}
         ingressPos={ingressPos}
         pan={pan}
         zoom={zoom}
@@ -839,6 +857,8 @@ export function CanvasGrid({
         onRemoveConnection={onRemoveConnection}
         selectedEdgeKey={selectedEdgeKey}
         onSelectEdge={onSelectEdge}
+        exitingEdgeKeys={exitingEdgeKeys}
+        creatingEdgeKeys={creatingEdgeKeys}
         metrics={metrics}
         trafficProfile={trafficProfile}
         hoveredEdgeKey={hoveredEdgeKey}
@@ -890,11 +910,14 @@ export function CanvasGrid({
                   />
                 </button>
 
-                {showObjective && (
-                  <div
-                    data-testid="objective-popover"
-                    className="p-3.5 rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] space-y-2.5 w-[380px] max-w-[calc(100vw-2rem)]"
-                  >
+                <Presence show={showObjective} preset="popover" animationMode={animationMode}>
+                  {({ style: objStyle, phase: objPhase, isExiting: objExiting }) => (
+                    <div
+                      data-testid="objective-popover"
+                      data-presence-state={objPhase}
+                      style={{ ...objStyle, pointerEvents: objExiting ? 'none' : undefined }}
+                      className="p-3.5 rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] space-y-2.5 w-[380px] max-w-[calc(100vw-2rem)]"
+                    >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
@@ -1055,8 +1078,9 @@ export function CanvasGrid({
                         })}
                       </div>
                     )}
-                  </div>
-                )}
+                    </div>
+                  )}
+                </Presence>
               </>
             );
           })()}

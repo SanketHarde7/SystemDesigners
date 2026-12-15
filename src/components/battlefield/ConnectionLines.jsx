@@ -23,6 +23,8 @@ export function ConnectionLines({
   onRemoveConnection,
   selectedEdgeKey = null,
   onSelectEdge = null,
+  exitingEdgeKeys = null,
+  creatingEdgeKeys = null,
   metrics,
   trafficProfile,
   hoveredEdgeKey: controlledHoverKey = undefined,
@@ -211,7 +213,10 @@ export function ConnectionLines({
           const { curve, telemetry } = edge;
           const dotKinds = describeEdgeDotKinds(telemetry);
           const isHovered = hoveredEdgeKey === edge.key;
-          const isSelected = selectedEdgeKey === edge.key;
+          const edgePairKey = `${edge.from}->${edge.to}`;
+          const isSelected = selectedEdgeKey === edge.key || selectedEdgeKey === edgePairKey;
+          const isExiting = Boolean(exitingEdgeKeys?.has(edgePairKey));
+          const isCreating = Boolean(creatingEdgeKeys?.has(edgePairKey));
           const zeroFlow = Boolean(telemetry.isDashedZero);
           const sw = telemetry.strokeWidth || 2.2;
           const pillWidth = Math.max(52, telemetry.label.length * 5.8 + 12);
@@ -222,17 +227,20 @@ export function ConnectionLines({
           return (
             <g
               key={edge.key}
-              data-wire-edge={`${edge.from}->${edge.to}`}
+              data-wire-edge={edgePairKey}
               data-wire-hovered={isHovered ? 'true' : 'false'}
               data-wire-selected={isSelected ? 'true' : 'false'}
+              data-wire-exiting={isExiting ? 'true' : 'false'}
+              data-wire-creating={isCreating ? 'true' : 'false'}
               data-wire-health={telemetry.healthStatus}
               data-wire-width={sw}
               data-wire-breaker={telemetry.circuitBreakerBlocked ? 'OPEN' : 'CLOSED'}
               data-dot-kinds={dotKinds.join(' ')}
-              onMouseEnter={() => setHover(edge.key, edge)}
+              onMouseEnter={() => !isExiting && setHover(edge.key, edge)}
               onMouseLeave={() => setHover(null, null)}
               onClick={(e) => {
                 e.stopPropagation();
+                if (isExiting) return;
                 if (onSelectEdge) {
                   onSelectEdge({
                     from: edge.from,
@@ -240,16 +248,12 @@ export function ConnectionLines({
                     telemetry,
                     implicit: false
                   });
-                } else if (onRemoveConnection) {
-                  onRemoveConnection(edge.from, edge.to);
                 }
               }}
-              className="pointer-events-auto cursor-pointer group"
+              className={`pointer-events-auto cursor-pointer group ${isExiting ? 'anim-wire-exit' : ''}`}
             >
               <title>
-                {onSelectEdge
-                  ? `${Math.round(telemetry.rps).toLocaleString()} requests per second · ${telemetry.latencyMs} milliseconds delay · ${telemetry.errorPct}% errors (click to inspect)`
-                  : `${Math.round(telemetry.rps).toLocaleString()} requests per second · ${telemetry.latencyMs} milliseconds delay · ${telemetry.errorPct}% errors (click to remove)`}
+                {`${Math.round(telemetry.rps).toLocaleString()} requests per second · ${telemetry.latencyMs} milliseconds delay · ${telemetry.errorPct}% errors (click to select)`}
               </title>
               {showWires && (
                 <>
@@ -280,10 +284,10 @@ export function ConnectionLines({
                     fill="none"
                     stroke={telemetry.color}
                     strokeWidth={isSelected ? sw + 1.2 : isHovered ? sw + 1.8 : sw}
-                    opacity={zeroFlow ? 0.45 : 1}
-                    strokeDasharray={zeroFlow ? '5 5' : '6 6'}
+                    opacity={isExiting ? 0 : zeroFlow ? 0.45 : 1}
+                    strokeDasharray={isCreating ? '240' : zeroFlow ? '5 5' : '6 6'}
                     markerEnd={`url(#${telemetry.markerId})`}
-                    className={zeroFlow ? '' : isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}
+                    className={`${isCreating ? 'anim-wire-create ' : ''}${zeroFlow ? '' : isSiegeRunning ? 'animate-flow-fast' : 'animate-flow-line'}`}
                   />
                 </>
               )}

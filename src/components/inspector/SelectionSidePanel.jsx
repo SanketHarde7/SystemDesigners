@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Gauge,
@@ -15,6 +15,7 @@ import { getComponentMeta } from '../../constants/architectureSymbols';
 import { USER_NODE_ID } from '../../engine/graph';
 import { ComponentIcon } from '../shared/VisualSymbols';
 import { UI_PANEL_STRINGS } from '../../constants/uiStrings';
+import { usePresence } from '../shared/Presence';
 import { sfx } from '../../engine/audioManager';
 import {
   computeInspectorDerived,
@@ -45,6 +46,8 @@ function getEntityDisplayName(id, nodes) {
 export function SelectionSidePanel({
   selectedNode = null,
   selectedEdge = null,
+  isOpen = undefined,
+  animationMode = 'full',
   nodes = [],
   metrics = null,
   nodeHistory = {},
@@ -68,6 +71,20 @@ export function SelectionSidePanel({
 }) {
   const [localTab, setLocalTab] = useState(initialTab);
   const activeTab = controlledTab || localTab;
+  const lastValidRef = useRef({ node: selectedNode, edge: selectedEdge });
+  if (selectedNode || selectedEdge) {
+    lastValidRef.current = { node: selectedNode, edge: selectedEdge };
+  }
+
+  const shouldShow =
+    isOpen !== undefined
+      ? Boolean(isOpen && (selectedNode || selectedEdge))
+      : Boolean(selectedNode || selectedEdge);
+  const { mounted, phase, isExiting, style: presenceStyle } = usePresence(
+    shouldShow,
+    'panelRight',
+    animationMode
+  );
 
   const setActiveTab = (nextTab) => {
     setLocalTab(nextTab);
@@ -80,24 +97,27 @@ export function SelectionSidePanel({
     }
   }, [selectedNode?.id, selectedEdge?.from, selectedEdge?.to, initialTab, controlledTab]);
 
-  // Layer 2 rule: stays closed when nothing is selected
-  if (!selectedNode && !selectedEdge) return null;
+  // Layer 2 rule: unmounts once slide-out finishes when nothing is selected
+  if (!mounted) return null;
+
+  const activeNode = selectedNode || (isExiting ? lastValidRef.current.node : null);
+  const activeEdge = selectedEdge || (isExiting ? lastValidRef.current.edge : null);
 
   // --- CARD SELECTION MODE ---
-  if (selectedNode) {
-    const derived = computeInspectorDerived(selectedNode, nodes, budget, currentCost);
+  if (activeNode) {
+    const derived = computeInspectorDerived(activeNode, nodes, budget, currentCost);
     if (!derived) return null;
 
     const { reg, meta } = derived;
-    const nodeStatus = metrics?.nodeStatus?.[selectedNode.id] || null;
-    const nodeMetric = metrics?.nodeMetrics?.[selectedNode.id] || null;
+    const nodeStatus = metrics?.nodeStatus?.[activeNode.id] || null;
+    const nodeMetric = metrics?.nodeMetrics?.[activeNode.id] || null;
     const loadPct = Math.round((nodeStatus?.loadRatio || 0) * 100);
     const errPct = Math.round(((nodeMetric?.errorRate ?? nodeStatus?.errorRate) || 0) * 100);
 
     const setConfig = (key, value) => {
       sfx.playTurretUpgrade();
       if (onUpdateNodeConfig) {
-        onUpdateNodeConfig(selectedNode.id, key, value);
+        onUpdateNodeConfig(activeNode.id, key, value);
       }
     };
 
@@ -105,6 +125,11 @@ export function SelectionSidePanel({
       <aside
         data-testid="selection-side-panel"
         data-selection-kind="card"
+        data-presence-state={phase}
+        style={{
+          ...presenceStyle,
+          pointerEvents: isExiting ? 'none' : undefined
+        }}
         className="w-[384px] bg-[#141922] border-l border-[#283140] flex flex-col h-full z-20 select-none shrink-0"
       >
         {/* Header */}
@@ -120,7 +145,7 @@ export function SelectionSidePanel({
               <div className="flex items-center gap-1.5">
                 <h2 className="text-sm font-bold text-slate-100 truncate">{meta.shortName}</h2>
                 <span className="px-1.5 py-0.5 rounded bg-[#10141B] border border-[#283140] text-[10px] font-mono font-bold text-slate-300 tabular-nums">
-                  Tier {selectedNode.tier || 1}
+                  Tier {activeNode.tier || 1}
                 </span>
               </div>
               <div className="text-[11px] text-slate-400 truncate mt-0.5">{meta.techTag}</div>
@@ -132,7 +157,7 @@ export function SelectionSidePanel({
               <button
                 type="button"
                 data-testid="inspector-what-is-this"
-                onClick={() => onOpenTutorial(selectedNode.type)}
+                onClick={() => onOpenTutorial(activeNode.type)}
                 className="p-1.5 rounded-lg hover:bg-[#242D3B] text-slate-300 hover:text-slate-100"
                 title={`What is ${meta.shortName}?`}
               >
@@ -180,8 +205,8 @@ export function SelectionSidePanel({
           </div>
         </div>
 
-        {/* Tab Body */}
-        <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+        {/* Tab Body (quick crossfade, zero layout jump) */}
+        <div key={activeTab} className="anim-tab-crossfade flex-1 min-h-0 overflow-hidden flex flex-col">
           {activeTab === 'overview' && (
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
               {/* Compact Live Summary Strip */}
@@ -224,7 +249,7 @@ export function SelectionSidePanel({
               )}
 
               <ScaleOverviewSection
-                selectedNode={selectedNode}
+                selectedNode={activeNode}
                 derived={derived}
                 budget={budget}
                 currentCost={currentCost}
@@ -237,7 +262,7 @@ export function SelectionSidePanel({
           {activeTab === 'behavior' && (
             <div className="flex-1 overflow-y-auto p-3.5 text-xs">
               <BehaviorRulesSection
-                selectedNode={selectedNode}
+                selectedNode={activeNode}
                 derived={derived}
                 onToggleStateful={onToggleStateful}
                 setConfig={setConfig}
@@ -251,7 +276,7 @@ export function SelectionSidePanel({
                 nodes={nodes}
                 metrics={metrics}
                 nodeHistory={nodeHistory}
-                selectedNodeId={selectedNode.id}
+                selectedNodeId={activeNode.id}
                 onSelectNode={(id) => id && onSelectNode && onSelectNode(id)}
               />
             </div>
@@ -261,7 +286,7 @@ export function SelectionSidePanel({
             <div className="flex-1 min-h-0 flex flex-col">
               <LogsPanel
                 logSource={logSource}
-                selectedNodeId={selectedNode.id}
+                selectedNodeId={activeNode.id}
                 nodes={nodes}
               />
             </div>
@@ -274,7 +299,7 @@ export function SelectionSidePanel({
             type="button"
             data-testid="panel-delete-node"
             title={UI_PANEL_STRINGS.scaleLabels.removeCardTooltip}
-            onClick={() => onDeleteNode && onDeleteNode(selectedNode.id)}
+            onClick={() => onDeleteNode && onDeleteNode(activeNode.id)}
             className="w-full h-9 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -286,12 +311,13 @@ export function SelectionSidePanel({
   }
 
   // --- WIRE SELECTION MODE ---
-  const edgeKey = `${selectedEdge.from}->${selectedEdge.to}`;
-  const fromName = getEntityDisplayName(selectedEdge.from, nodes);
-  const toName = getEntityDisplayName(selectedEdge.to, nodes);
-  const fromNode = nodes.find(n => n.id === selectedEdge.from) || null;
-  const toNode = nodes.find(n => n.id === selectedEdge.to) || null;
-  const edgeMetric = metrics?.edgeTraffic?.[edgeKey] || selectedEdge.telemetry || {};
+  if (!activeEdge) return null;
+  const edgeKey = `${activeEdge.from}->${activeEdge.to}`;
+  const fromName = getEntityDisplayName(activeEdge.from, nodes);
+  const toName = getEntityDisplayName(activeEdge.to, nodes);
+  const fromNode = nodes.find(n => n.id === activeEdge.from) || null;
+  const toNode = nodes.find(n => n.id === activeEdge.to) || null;
+  const edgeMetric = metrics?.edgeTraffic?.[edgeKey] || activeEdge.telemetry || {};
   const rps = Math.round(edgeMetric.rps || 0);
   const retryRps = Math.round(edgeMetric.retryRps || 0);
   const errorPct = Math.round((edgeMetric.errorRate || 0) * 100);
@@ -303,6 +329,11 @@ export function SelectionSidePanel({
       data-testid="selection-side-panel"
       data-selection-kind="wire"
       data-selected-wire={edgeKey}
+      data-presence-state={phase}
+      style={{
+        ...presenceStyle,
+        pointerEvents: isExiting ? 'none' : undefined
+      }}
       className="w-[384px] bg-[#141922] border-l border-[#283140] flex flex-col h-full z-20 select-none shrink-0"
     >
       <div className="p-3 border-b border-[#283140] flex items-start justify-between gap-2 bg-[#1A212D]">
@@ -355,7 +386,7 @@ export function SelectionSidePanel({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+      <div key={activeTab} className="anim-tab-crossfade flex-1 min-h-0 overflow-hidden flex flex-col">
         {activeTab === 'overview' && (
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-2 font-mono">
@@ -464,16 +495,16 @@ export function SelectionSidePanel({
         <button
           type="button"
           data-testid="remove-selected-wire-btn"
-          disabled={!onRemoveConnection || selectedEdge.implicit}
+          disabled={!onRemoveConnection || activeEdge.implicit}
           onClick={() => {
             if (onRemoveConnection) {
-              onRemoveConnection(selectedEdge.from, selectedEdge.to);
+              onRemoveConnection(activeEdge.from, activeEdge.to);
             }
           }}
           className="w-full h-9 rounded-lg bg-rose-950/60 hover:bg-rose-900 disabled:opacity-40 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
         >
           <Unplug className="w-3.5 h-3.5" />
-          <span>{selectedEdge.implicit ? 'Default Entry Connection' : 'Remove Wire'}</span>
+          <span>{activeEdge.implicit ? 'Default Entry Connection' : 'Remove Wire'}</span>
         </button>
       </div>
     </aside>

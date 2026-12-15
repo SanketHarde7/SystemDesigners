@@ -23,6 +23,7 @@ import {
 import { ANIMATION_MODES } from '../../constants/motionTokens';
 import { LEARN_CHAPTERS } from '../../constants/curriculum';
 import { UI_HEADER_STRINGS } from '../../constants/uiStrings';
+import { Presence } from '../shared/Presence';
 
 function computeServiceGoalStatus(mission, metrics) {
   const latency = Math.round(metrics?.latencyMs ?? 0);
@@ -221,11 +222,14 @@ export function Header({
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
         </button>
 
-        {missionMenuOpen && (
-          <div
-            data-testid="mission-selector-menu"
-            className="absolute left-0 top-10 w-[380px] max-h-[75vh] overflow-y-auto rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] p-2.5 space-y-2 z-50"
-          >
+        <Presence show={missionMenuOpen} preset="popover" animationMode={animationMode}>
+          {({ style: menuStyle, phase: menuPhase, isExiting }) => (
+            <div
+              data-testid="mission-selector-menu"
+              data-presence-state={menuPhase}
+              style={{ ...menuStyle, pointerEvents: isExiting ? 'none' : undefined }}
+              className="absolute left-0 top-10 w-[380px] max-h-[75vh] overflow-y-auto rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] p-2.5 space-y-2 z-50"
+            >
             {/* Track Filter Tabs */}
             <div className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#10141B] border border-[#283140] text-[11px]">
               {[
@@ -360,8 +364,9 @@ export function Header({
                   })}
               </div>
             )}
-          </div>
-        )}
+            </div>
+          )}
+        </Presence>
       </div>
 
       {/* 2. Center: Budget & Power + ONE Service-Goal Status Chip */}
@@ -423,11 +428,14 @@ export function Header({
             <span>{UI_HEADER_STRINGS.moreMenu.label}</span>
           </button>
 
-          {moreMenuOpen && (
-            <div
-              data-testid="more-menu-dropdown"
-              className="absolute right-0 top-10 w-72 rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] p-2.5 space-y-2.5 z-50 text-xs"
-            >
+          <Presence show={moreMenuOpen} preset="popover" animationMode={animationMode}>
+            {({ style: moreStyle, phase: morePhase, isExiting }) => (
+              <div
+                data-testid="more-menu-dropdown"
+                data-presence-state={morePhase}
+                style={{ ...moreStyle, pointerEvents: isExiting ? 'none' : undefined }}
+                className="absolute right-0 top-10 w-72 rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] p-2.5 space-y-2.5 z-50 text-xs"
+              >
               {/* Profile & XP Summary inside More Menu */}
               <div className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140] space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -576,8 +584,9 @@ export function Header({
                   </span>
                 </button>
               </div>
-            </div>
-          )}
+              </div>
+            )}
+          </Presence>
         </div>
       </div>
     </header>

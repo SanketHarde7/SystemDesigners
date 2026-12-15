@@ -24,9 +24,9 @@ export default function PredictionCardModal({
   return (
     <div
       data-prediction-card="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] anim-modal-backdrop p-4"
     >
-      <div className="w-full max-w-md rounded-2xl border-2 border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden">
+      <div className="w-full max-w-md rounded-2xl border-2 border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel">
         <div className="px-4 py-3 bg-[#1A212D] border-b border-[#283140] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-black text-slate-100 uppercase tracking-wide">
             <Sparkles className="w-4 h-4 text-[#2DD4BF]" />

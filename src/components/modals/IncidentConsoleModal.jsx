@@ -83,8 +83,8 @@ export default function IncidentConsoleModal({
   const poolPct = Math.round((effectiveMetrics?.connectionPoolLoad ?? 0) * 100);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] p-4">
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl border-2 border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay-backdrop)] anim-modal-backdrop p-4">
+      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl border-2 border-[#39465A] bg-[#141922] shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 bg-[#1A212D] border-b border-[#283140]">
           <div className="flex items-center gap-3 min-w-0">

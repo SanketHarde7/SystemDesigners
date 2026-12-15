@@ -23,6 +23,8 @@ import {
 } from './cardVisuals';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
 import { NodePortHandles } from './NodePortHandles';
+import { Presence } from '../shared/Presence';
+import { getPresetDurations } from '../../constants/motion';
 
 export function TurretNode({
   node,
@@ -33,6 +35,8 @@ export function TurretNode({
   isDimmedByAlert = false,
   isWireEndpointHighlight = false,
   forceShowHoverTooltip = false,
+  isEntering = false,
+  isExiting = false,
   animationMode = 'full',
   tierUpgradeDeltaPreview = null,
   flipQuickBar = false,
@@ -56,8 +60,21 @@ export function TurretNode({
 }) {
   const [isCardHovered, setIsCardHovered] = useState(false);
   const [isCardFocused, setIsCardFocused] = useState(false);
+  const [portsVisible, setPortsVisible] = useState(() => !isEntering || animationMode === 'off');
+
+  useEffect(() => {
+    if (!isEntering || animationMode === 'off') {
+      setPortsVisible(true);
+      return undefined;
+    }
+    setPortsVisible(false);
+    const { enterMs } = getPresetDurations('card', animationMode);
+    const timer = setTimeout(() => setPortsVisible(true), enterMs);
+    return () => clearTimeout(timer);
+  }, [isEntering, animationMode]);
+
   const showDetails = Boolean(isSelected || zoom >= 1.15);
-  const showHoverSummary = Boolean(!isDragging && !isWiring && (forceShowHoverTooltip || isCardHovered || isCardFocused));
+  const showHoverSummary = Boolean(!isDragging && !isWiring && !isExiting && (forceShowHoverTooltip || isCardHovered || isCardFocused));
   const reg = WEAPON_REGISTRY[node.type];
   if (!reg) return null;
 
@@ -273,12 +290,23 @@ export function TurretNode({
       data-recovering={isRecovering ? 'true' : 'false'}
       data-failing={isFailing ? 'true' : 'false'}
       data-alert-dimmed={isDimmedByAlert ? 'true' : 'false'}
+      data-card-exiting={isExiting ? 'true' : 'false'}
       // IMPORTANT: Never use transition-all on positionable nodes; animating left/top causes wire lag during drag!
       className={`absolute rounded-xl select-none p-2.5 flex flex-col justify-between ${
-        isDragging ? 'card-dragging z-40' : isJustDropped || isRecovering ? 'card-settle z-20' : 'card-interactive z-10'
+        isExiting
+          ? 'anim-card-exit z-10'
+          : isEntering
+          ? 'anim-card-enter card-interactive z-20'
+          : isDragging
+          ? 'card-dragging z-40'
+          : isJustDropped || isRecovering
+          ? 'card-settle z-20'
+          : 'card-interactive z-10'
       } ${
         isWiring && canAcceptWire
           ? 'cursor-pointer hover:ring-2 hover:ring-emerald-400'
+          : isSelected
+          ? 'ring-2 ring-slate-200/75'
           : isWireEndpointHighlight
           ? 'ring-2 ring-slate-200/70'
           : isSpacePanning
@@ -292,7 +320,7 @@ export function TurretNode({
       {showHoverSummary && (
         <div
           data-card-hover-tooltip="true"
-          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 ${
+          className={`anim-popover pointer-events-none absolute left-1/2 -translate-x-1/2 ${
             isSelected && !showQuickBarBelow ? '-bottom-9' : '-top-9'
           } px-2.5 py-1 rounded-lg bg-[#0D1117] border border-[#39465A] shadow-[var(--shadow-btn)] font-mono text-[10px] text-slate-200 whitespace-nowrap z-40 flex items-center gap-2 tabular-nums`}
         >
@@ -351,76 +379,81 @@ export function TurretNode({
       )}
 
       {/* Tactile Floating Quick-Action Bar */}
-      {/* Compact Layer 2 Floating Micro Toolbar: Tier, Behavior, Delete */}
-      {isSelected && (
-        <div
-          data-testid="card-floating-toolbar"
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className={`absolute ${
-            showQuickBarBelow ? '-bottom-11' : '-top-11'
-          } left-1/2 -translate-x-1/2 bg-[#1A212D] border border-[#39465A] shadow-[var(--shadow-panel)] rounded-lg px-1.5 py-1 flex items-center gap-1 z-30 whitespace-nowrap`}
-        >
-          <button
-            type="button"
-            disabled={currentTier <= 1}
-            onClick={() => onDowngradeTier && onDowngradeTier(node.id)}
-            title="Decrease Tier"
-            aria-label="Decrease Tier"
-            className="px-1.5 py-0.5 rounded bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-[10px] font-mono font-bold text-slate-100 flex items-center"
+      {/* Compact Layer 2 Floating Micro Toolbar: Tier, Behavior, Delete (fade+rise Presence) */}
+      <Presence show={isSelected && !isExiting} preset="toolbar" animationMode={animationMode}>
+        {({ style: tbStyle, phase: tbPhase }) => (
+          <div
+            data-testid="card-floating-toolbar"
+            data-presence-state={tbPhase}
+            style={tbStyle}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className={`absolute ${
+              showQuickBarBelow ? '-bottom-11' : '-top-11'
+            } left-1/2 bg-[#1A212D] border border-[#39465A] shadow-[var(--shadow-panel)] rounded-lg px-1.5 py-1 flex items-center gap-1 z-30 whitespace-nowrap`}
           >
-            <ChevronDown className="w-3 h-3" />
-          </button>
-          <span className="text-[10px] font-mono font-bold text-slate-100 px-1 tabular-nums">
-            T{currentTier}
-          </span>
-          <button
-            type="button"
-            disabled={currentTier >= maxTier}
-            onClick={() => onUpgradeTier && onUpgradeTier(node.id)}
-            title="Increase Tier"
-            aria-label="Increase Tier"
-            className="px-1.5 py-0.5 rounded bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-30 text-[10px] font-mono font-bold text-white flex items-center"
-          >
-            <ChevronUp className="w-3 h-3" />
-          </button>
+            <button
+              type="button"
+              disabled={currentTier <= 1}
+              onClick={() => onDowngradeTier && onDowngradeTier(node.id)}
+              title="Decrease Tier"
+              aria-label="Decrease Tier"
+              className="px-1.5 py-0.5 rounded bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-[10px] font-mono font-bold text-slate-100 flex items-center"
+            >
+              <ChevronDown className="w-3 h-3" />
+            </button>
+            <span className="text-[10px] font-mono font-bold text-slate-100 px-1 tabular-nums">
+              T{currentTier}
+            </span>
+            <button
+              type="button"
+              disabled={currentTier >= maxTier}
+              onClick={() => onUpgradeTier && onUpgradeTier(node.id)}
+              title="Increase Tier"
+              aria-label="Increase Tier"
+              className="px-1.5 py-0.5 rounded bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-30 text-[10px] font-mono font-bold text-white flex items-center"
+            >
+              <ChevronUp className="w-3 h-3" />
+            </button>
 
-          <div className="w-[1px] h-3.5 bg-[#283140] mx-0.5" />
+            <div className="w-[1px] h-3.5 bg-[#283140] mx-0.5" />
 
-          <button
-            type="button"
-            data-testid="card-toolbar-behavior"
-            onClick={() => {
-              if (onOpenBehaviorTab) onOpenBehaviorTab(node.id);
-              else if (onDoubleClick) onDoubleClick();
-            }}
-            title="Open Behavior settings"
-            className="px-2 py-0.5 rounded bg-[#242D3B] hover:bg-[#2F3A4C] text-slate-100 text-[10px] font-semibold flex items-center gap-1"
-          >
-            <Sliders className="w-3 h-3 text-slate-300" />
-            <span>Behavior</span>
-          </button>
+            <button
+              type="button"
+              data-testid="card-toolbar-behavior"
+              onClick={() => {
+                if (onOpenBehaviorTab) onOpenBehaviorTab(node.id);
+                else if (onDoubleClick) onDoubleClick();
+              }}
+              title="Open Behavior settings"
+              className="px-2 py-0.5 rounded bg-[#242D3B] hover:bg-[#2F3A4C] text-slate-100 text-[10px] font-semibold flex items-center gap-1"
+            >
+              <Sliders className="w-3 h-3 text-slate-300" />
+              <span>Behavior</span>
+            </button>
 
-          <button
-            type="button"
-            data-testid="card-toolbar-delete"
-            onClick={() => onDeleteNode && onDeleteNode(node.id)}
-            title="Delete Card (Del)"
-            aria-label="Delete Card"
-            className="p-1 rounded bg-rose-950/70 hover:bg-rose-700 text-rose-300 hover:text-white transition-colors"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              data-testid="card-toolbar-delete"
+              onClick={() => onDeleteNode && onDeleteNode(node.id)}
+              title="Delete Card (Del)"
+              aria-label="Delete Card"
+              className="p-1 rounded bg-rose-950/70 hover:bg-rose-700 text-rose-300 hover:text-white transition-colors"
+            >
+              <Trash2 className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+      </Presence>
 
-      {/* 4-sided Bidirectional Port Handles */}
+      {/* 4-sided Bidirectional Port Handles (appear after card settles) */}
       <NodePortHandles
         nodeId={node.id}
         isSpacePanning={isSpacePanning}
         canAcceptWire={canAcceptWire}
         nearPort={nearPort}
         accentColor={meta.accent}
+        visible={portsVisible}
         onStartWire={onStartWire}
         onCompleteWire={onCompleteWire}
       />
@@ -491,7 +524,7 @@ export function TurretNode({
         /* Layer 1 Summary Card Footer: One Health Bar ONLY */
         <div className="pt-1.5 border-t border-[#283140] relative z-[1]">
           <div className="flex items-center justify-between text-[10px] mb-1">
-            <span className={`font-semibold flex items-center gap-1.5 truncate ${statusTextClass}`}>
+            <span className={`font-semibold flex items-center gap-1.5 truncate transition-health ${statusTextClass}`}>
               {isUnconnected ? (
                 <>
                   <Unplug className="w-3 h-3 shrink-0" />
@@ -499,7 +532,7 @@ export function TurretNode({
                 </>
               ) : (
                 <>
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 transition-health ${statusDot}`} />
                   <span className="truncate">{statusText}</span>
                 </>
               )}
@@ -529,7 +562,7 @@ export function TurretNode({
                 </span>
               )}
             </div>
-            <span className={`text-[10px] font-bold flex items-center gap-1 truncate ${statusTextClass}`}>
+            <span className={`text-[10px] font-bold flex items-center gap-1 truncate transition-health ${statusTextClass}`}>
               {isUnconnected ? (
                 <>
                   <Unplug className="w-3 h-3 shrink-0" />
@@ -537,7 +570,7 @@ export function TurretNode({
                 </>
               ) : (
                 <>
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot}`} />
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 transition-health ${statusDot}`} />
                   <span className="truncate">{statusText}</span>
                 </>
               )}
@@ -590,7 +623,7 @@ export function TurretNode({
                         transformBox: 'fill-box',
                         transformOrigin: 'center bottom',
                         transform: `scaleY(${Math.max(0.08, rawFill).toFixed(3)})`,
-                        transition: 'transform var(--motion-medium) var(--ease-productive)'
+                        transition: 'transform var(--motion-medium) var(--ease-productive), fill var(--motion-medium) var(--ease-productive)'
                       }}
                     />
                   )}
@@ -700,13 +733,34 @@ export function TurretNode({
                   <svg width="16" height="10" viewBox="0 0 16 10" aria-hidden="true">
                     <circle cx="2.5" cy="7.5" r="1.6" fill="currentColor" />
                     <circle cx="13.5" cy="7.5" r="1.6" fill="currentColor" />
-                    {status?.circuitBreakerState === 'OPEN' ? (
-                      <line x1="2.5" y1="7.5" x2="11" y2="1.5" stroke="#FBBF24" strokeWidth="2" strokeLinecap="round" />
-                    ) : status?.circuitBreakerState === 'HALF_OPEN' ? (
-                      <line x1="2.5" y1="7.5" x2="12.5" y2="4" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
-                    ) : (
-                      <line x1="2.5" y1="7.5" x2="13.5" y2="7.5" stroke="#34D399" strokeWidth="2" strokeLinecap="round" />
-                    )}
+                    <line
+                      x1="2.5"
+                      y1="7.5"
+                      x2="13.5"
+                      y2="7.5"
+                      stroke={
+                        status?.circuitBreakerState === 'OPEN'
+                          ? '#FBBF24'
+                          : status?.circuitBreakerState === 'HALF_OPEN'
+                            ? '#FACC15'
+                            : '#34D399'
+                      }
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      style={{
+                        transformOrigin: '2.5px 7.5px',
+                        transform:
+                          status?.circuitBreakerState === 'OPEN'
+                            ? 'rotate(-36deg)'
+                            : status?.circuitBreakerState === 'HALF_OPEN'
+                              ? 'rotate(-18deg)'
+                              : 'rotate(0deg)',
+                        transition:
+                          animationMode === 'off'
+                            ? 'none'
+                            : 'transform var(--motion-short) var(--ease-productive), stroke var(--motion-short) var(--ease-productive)'
+                      }}
+                    />
                   </svg>
                   <span>{status?.circuitBreakerState === 'OPEN' ? 'Open' : status?.circuitBreakerState === 'HALF_OPEN' ? 'Testing' : 'Closed'}</span>
                 </span>
@@ -736,7 +790,7 @@ export function TurretNode({
           {/* Bottom Row: Visual Pool Slots (Server) or Load Bar */}
           <div className="pt-1 border-t border-[#283140]">
             <div className="flex items-center justify-between text-[10px] mb-1">
-              <span className={`font-bold flex items-center gap-1.5 ${statusTextClass}`}>
+              <span className={`font-bold flex items-center gap-1.5 transition-health ${statusTextClass}`}>
                 {isUnconnected ? (
                   <>
                     <Unplug className="w-3 h-3" />
@@ -744,7 +798,7 @@ export function TurretNode({
                   </>
                 ) : (
                   <>
-                    <span className={`w-1.5 h-1.5 rounded-full ${statusDot}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full transition-health ${statusDot}`} />
                     <span>{statusText}</span>
                   </>
                 )}
@@ -801,7 +855,7 @@ export function TurretNode({
                       return (
                         <span
                           key={idx}
-                          className={`h-full flex-1 rounded-[2px] border ${slotColor}`}
+                          className={`h-full flex-1 rounded-[2px] border transition-health ${slotColor}`}
                         />
                       );
                     })}

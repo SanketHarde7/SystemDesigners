@@ -19,6 +19,7 @@ export function NodePortHandles({
   canAcceptWire = false,
   nearPort = null,
   accentColor = '#2DD4BF',
+  visible = true,
   onStartWire,
   onCompleteWire
 }) {
@@ -32,21 +33,25 @@ export function NodePortHandles({
         data-port={port}
         data-node-port={`${nodeId}:${port}`}
         data-port-near={isNear ? 'true' : 'false'}
+        data-port-visible={visible ? 'true' : 'false'}
+        tabIndex={visible ? 0 : -1}
         title="Port — Drag to connect or drop wire here"
         onMouseDown={(e) => {
-          if (isSpacePanning || e.button === 1) return;
+          if (!visible || isSpacePanning || e.button === 1) return;
           e.stopPropagation();
           if (onStartWire) onStartWire(nodeId, e, port);
         }}
         onMouseUp={(e) => {
-          if (canAcceptWire) {
+          if (visible && canAcceptWire) {
             e.stopPropagation();
             if (onCompleteWire) onCompleteWire(nodeId, port);
           }
         }}
         style={{
+          opacity: visible ? 1 : 0,
+          pointerEvents: visible ? 'auto' : 'none',
           transition:
-            'transform var(--motion-fast) var(--ease-productive), opacity var(--motion-fast) var(--ease-productive)',
+            'transform var(--motion-fast) var(--ease-productive), opacity var(--motion-short) var(--ease-productive)',
           ...(!canAcceptWire && isPrimaryOut ? { backgroundColor: accentColor } : undefined)
         }}
         className={`absolute ${POSITION_CLASSES[port]} w-4 h-4 rounded-full border-2 flex items-center justify-center z-20 ${

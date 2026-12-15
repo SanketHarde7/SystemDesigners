@@ -13,12 +13,12 @@ export function UnlockCelebrationModal({ weaponId, onWatchTutorial = null, onClo
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 select-none"
+      className="fixed inset-0 bg-[var(--overlay-backdrop)] anim-modal-backdrop flex items-center justify-center p-4 z-50 select-none"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{ boxShadow: `0 6px 0 ${meta.shadowColor}, var(--shadow-panel)` }}
-        className="w-full max-w-md bg-[#141922] border-2 border-[#39465A] rounded-2xl overflow-hidden flex flex-col animate-unlock-rise"
+        className="w-full max-w-md bg-[#141922] border-2 border-[#39465A] rounded-2xl overflow-hidden flex flex-col anim-modal-panel animate-unlock-rise"
       >
         <div className="p-5 border-b border-[#283140] bg-[#1A212D] flex items-center gap-3">
           <div

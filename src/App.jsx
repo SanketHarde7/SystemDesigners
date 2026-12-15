@@ -44,6 +44,7 @@ import { ComponentPaletteRail } from './components/arsenal/ComponentPaletteRail'
 import { SelectionSidePanel } from './components/inspector/SelectionSidePanel';
 import { AnalyticsPanel } from './components/analytics/AnalyticsPanel';
 import { BottomDock } from './components/analytics/BottomDock';
+import { Presence } from './components/shared/Presence';
 import { SiegeReportModal } from './components/modals/SiegeReportModal';
 import { UnlockCelebrationModal } from './components/modals/UnlockCelebrationModal';
 import { ConceptCodexModal } from './components/modals/ConceptCodexModal';
@@ -114,6 +115,13 @@ export default function App() {
   const [isDockExpanded, setIsDockExpanded] = useState(false);
   const [dockTab, setDockTab] = useState('charts');
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [newlyAddedNodeIds, setNewlyAddedNodeIds] = useState(() => new Set());
+  const [creatingEdgeKey, setCreatingEdgeKey] = useState(null);
+  const [undoToast, setUndoToast] = useState(null);
+  const undoStackRef = useRef([]);
+  const undoToastTimerRef = useRef(null);
+  const addNodeTimerRef = useRef(null);
+  const addEdgeTimerRef = useRef(null);
   const viewportCenterRef = useRef(null);
 
   const [unlockedWeapons, setUnlockedWeapons] = useState(() => {
@@ -277,6 +285,10 @@ export default function App() {
     setSelectedEdge(null);
     setSidePanelTab('overview');
     setIsInspectorOpen(false);
+    undoStackRef.current = [];
+    setUndoToast(null);
+    setNewlyAddedNodeIds(new Set());
+    setCreatingEdgeKey(null);
     setSiegeReport(null);
     setTestReplay(null);
     setIsScrubReplayActive(false);
@@ -628,6 +640,11 @@ export default function App() {
         return;
       }
       sfx.playTurretUpgrade();
+      const prevIds = new Set(nodes.map(n => n.id));
+      const newIds = added.nodes.filter(n => !prevIds.has(n.id)).map(n => n.id);
+      if (newIds.length > 0) {
+        markNodesAsNewlyAdded(newIds);
+      }
       setNodes(added.nodes);
       setConnections(added.connections);
       return;
@@ -642,12 +659,55 @@ export default function App() {
     if (!tryRecordIncidentAction(`Removed ${reg?.name || target.type} copy (${newCount})`)) {
       return;
     }
+    pushUndoSnapshot('Card removed.');
     sfx.playLaserShot();
     setNodes(removed.nodes);
     setConnections(removed.connections);
     if (selectedNodeId === removed.removedId) {
       setSelectedNodeId(id);
     }
+  };
+
+  const markNodesAsNewlyAdded = (ids = []) => {
+    if (addNodeTimerRef.current) clearTimeout(addNodeTimerRef.current);
+    setNewlyAddedNodeIds(new Set(ids));
+    addNodeTimerRef.current = setTimeout(() => {
+      setNewlyAddedNodeIds(new Set());
+    }, 340);
+  };
+
+  const showUndoBanner = (message) => {
+    if (undoToastTimerRef.current) clearTimeout(undoToastTimerRef.current);
+    setUndoToast({ id: Date.now(), message });
+    undoToastTimerRef.current = setTimeout(() => {
+      setUndoToast(null);
+    }, 6000);
+  };
+
+  const pushUndoSnapshot = (message = 'Change saved') => {
+    const nextEntry = {
+      nodes: nodes.map(n => ({ ...n })),
+      connections: connections.map(c => ({ ...c })),
+      selectedNodeId,
+      message
+    };
+    undoStackRef.current = [...undoStackRef.current.slice(-24), nextEntry];
+  };
+
+  const handleUndo = () => {
+    const stack = undoStackRef.current;
+    if (!stack || stack.length === 0) return;
+    const prev = stack[stack.length - 1];
+    undoStackRef.current = stack.slice(0, -1);
+    if (undoToastTimerRef.current) clearTimeout(undoToastTimerRef.current);
+    setUndoToast(null);
+    setNodes(prev.nodes);
+    setConnections(prev.connections);
+    if (prev.selectedNodeId) {
+      setSelectedEdge(null);
+      setSelectedNodeId(prev.selectedNodeId);
+    }
+    sfx.playTurretUpgrade();
   };
 
   const handleToggleStateful = (id) => {
@@ -685,9 +745,11 @@ export default function App() {
     if (target.type === 'SERVER' || target.type === 'LAMBDA') {
       lastServiceRetryConfigRef.current = [target];
     }
+    pushUndoSnapshot('Card removed.');
     sfx.playLaserShot();
     setNodes(prev => prev.filter(n => n.id !== id));
     setConnections(prev => prev.filter(c => c.from !== id && c.to !== id));
+    showUndoBanner('Card removed.');
     if (selectedNodeId === id) {
       setSelectedNodeId(null);
       setIsInspectorOpen(false);
@@ -700,6 +762,15 @@ export default function App() {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
+      const tag = document.activeElement?.tagName?.toLowerCase();
+      const isEditing = tag === 'input' || tag === 'textarea';
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !isEditing) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+
       if (e.key === 'Escape') {
         setSelectedNodeId(null);
         setSelectedEdge(null);
@@ -718,8 +789,7 @@ export default function App() {
       }
 
       if (!selectedNodeId && !selectedEdge) return;
-      const tag = document.activeElement?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea') return;
+      if (isEditing) return;
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
@@ -733,7 +803,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedNodeId, selectedEdge]);
+  }, [selectedNodeId, selectedEdge, nodes, connections]);
 
   const handleResetMission = () => {
     sfx.playTurretUpgrade();
@@ -745,6 +815,10 @@ export default function App() {
     setSelectedEdge(null);
     setSidePanelTab('overview');
     setIsInspectorOpen(false);
+    undoStackRef.current = [];
+    setUndoToast(null);
+    setNewlyAddedNodeIds(new Set());
+    setCreatingEdgeKey(null);
     setIncidentActions([]);
     setIncidentNotice('');
     setRevealedHintsCount(0);
@@ -806,6 +880,9 @@ export default function App() {
 
     sfx.playTurretUpgrade();
     emitUiEvent('wire_connected', { fromId, toId, fromPort, toPort });
+    if (addEdgeTimerRef.current) clearTimeout(addEdgeTimerRef.current);
+    setCreatingEdgeKey(`${fromId}->${toId}`);
+    addEdgeTimerRef.current = setTimeout(() => setCreatingEdgeKey(null), 300);
     setConnections(prev => [...prev, { from: fromId, to: toId, fromPort, toPort }]);
   };
 
@@ -814,6 +891,7 @@ export default function App() {
     if (!exists) return;
     if (!tryRecordIncidentAction(`Removed wire ${fromId} -> ${toId}`)) return;
 
+    pushUndoSnapshot('Wire removed.');
     setConnections(prev => prev.filter(c => !(c.from === fromId && c.to === toId)));
     if (selectedEdge && selectedEdge.from === fromId && selectedEdge.to === toId) {
       setSelectedEdge(null);
@@ -859,6 +937,7 @@ export default function App() {
       x: targetX,
       y: targetY
     };
+    markNodesAsNewlyAdded([newId]);
     setNodes(prev => [...prev, newNode]);
     setSelectedEdge(null);
     setSelectedNodeId(newId);
@@ -1069,6 +1148,7 @@ export default function App() {
           currentPower={metrics.totalPower}
           budget={mission.budget}
           maxPower={mission.maxPower}
+          animationMode={animationMode}
         />
 
         <CanvasGrid
@@ -1151,62 +1231,94 @@ export default function App() {
           }}
           animationMode={animationMode}
           spikePulseTrigger={spikePulseTrigger}
+          newlyAddedNodeIds={newlyAddedNodeIds}
+          creatingEdgeKey={creatingEdgeKey}
         />
 
-        {showSelectionPanel && (
-          <SelectionSidePanel
-            selectedNode={selectedNode}
-            selectedEdge={selectedEdge}
-            nodes={nodes}
-            metrics={activeMetrics}
-            nodeHistory={activeNodeHistory}
-            logSource={logSourceRef.current}
-            budget={mission.budget}
-            currentCost={metrics.totalCost}
-            maxPower={mission.maxPower}
-            currentPower={metrics.totalPower}
-            activeTab={sidePanelTab}
-            onSelectTab={setSidePanelTab}
-            onClose={() => {
-              setSelectedNodeId(null);
-              setSelectedEdge(null);
-              setIsInspectorOpen(false);
-            }}
-            onSelectNode={(id, targetTab = 'overview') => {
-              setSelectedEdge(null);
-              setSelectedNodeId(id);
-              setSidePanelTab(targetTab);
-              setIsInspectorOpen(true);
-            }}
-            onSetTier={handleSetTier}
-            onUpdateCount={handleUpdateCount}
-            onToggleStateful={handleToggleStateful}
-            onUpdateNodeConfig={handleUpdateNodeConfig}
-            onDeleteNode={handleDeleteNode}
-            onRemoveConnection={handleRemoveConnection}
-            onOpenTutorial={(componentId) =>
-              setActiveTutorial({ componentId, unlockedBanner: false })
-            }
-          />
-        )}
+        <SelectionSidePanel
+          selectedNode={selectedNode}
+          selectedEdge={selectedEdge}
+          isOpen={showSelectionPanel}
+          animationMode={animationMode}
+          nodes={nodes}
+          metrics={activeMetrics}
+          nodeHistory={activeNodeHistory}
+          logSource={logSourceRef.current}
+          budget={mission.budget}
+          currentCost={metrics.totalCost}
+          maxPower={mission.maxPower}
+          currentPower={metrics.totalPower}
+          activeTab={sidePanelTab}
+          onSelectTab={setSidePanelTab}
+          onClose={() => {
+            setSelectedNodeId(null);
+            setSelectedEdge(null);
+            setIsInspectorOpen(false);
+          }}
+          onSelectNode={(id, targetTab = 'overview') => {
+            setSelectedEdge(null);
+            setSelectedNodeId(id);
+            setSidePanelTab(targetTab);
+            setIsInspectorOpen(true);
+          }}
+          onSetTier={handleSetTier}
+          onUpdateCount={handleUpdateCount}
+          onToggleStateful={handleToggleStateful}
+          onUpdateNodeConfig={handleUpdateNodeConfig}
+          onDeleteNode={handleDeleteNode}
+          onRemoveConnection={handleRemoveConnection}
+          onOpenTutorial={(componentId) =>
+            setActiveTutorial({ componentId, unlockedBanner: false })
+          }
+        />
 
-        {showAnalyticsDrawer && (
-          <aside className="w-[360px] bg-[#141922] border-l border-[#283140] flex flex-col h-full z-20 shrink-0">
-            <AnalyticsPanel
-              mission={canvasMission}
-              nodes={nodes}
-              connections={connections}
-              metrics={activeMetrics}
-              selectedNodeId={selectedNodeId}
-              onOpenInspector={() => {
-                setIsAnalyticsOpen(false);
-                if (selectedNodeId) setIsInspectorOpen(true);
-              }}
-              onClose={() => setIsAnalyticsOpen(false)}
-              onChangeDrawerTab={(tab) => handleOpenObservabilityTab(tab)}
-            />
-          </aside>
-        )}
+        <Presence show={showAnalyticsDrawer} preset="panelRight" animationMode={animationMode}>
+          {({ style: anaStyle, phase: anaPhase, isExiting }) => (
+            <aside
+              data-presence-state={anaPhase}
+              style={{ ...anaStyle, pointerEvents: isExiting ? 'none' : undefined }}
+              className="w-[360px] bg-[#141922] border-l border-[#283140] flex flex-col h-full z-20 shrink-0"
+            >
+              <AnalyticsPanel
+                mission={canvasMission}
+                nodes={nodes}
+                connections={connections}
+                metrics={activeMetrics}
+                selectedNodeId={selectedNodeId}
+                onOpenInspector={() => {
+                  setIsAnalyticsOpen(false);
+                  if (selectedNodeId) setIsInspectorOpen(true);
+                }}
+                onClose={() => setIsAnalyticsOpen(false)}
+                onChangeDrawerTab={(tab) => handleOpenObservabilityTab(tab)}
+              />
+            </aside>
+          )}
+        </Presence>
+
+        {/* Card Removal Undo Toast */}
+        <div className="pointer-events-none fixed bottom-14 left-1/2 -translate-x-1/2 z-50">
+          <Presence show={Boolean(undoToast)} preset="popover" animationMode={animationMode}>
+            {({ style: toastStyle, phase: toastPhase, isExiting }) => (
+              <div
+                data-testid="undo-toast"
+                data-presence-state={toastPhase}
+                style={{ ...toastStyle, pointerEvents: isExiting ? 'none' : 'auto' }}
+                className="px-3.5 py-2 rounded-lg bg-[#1A212D] border border-[#39465A] shadow-[var(--shadow-panel)] flex items-center gap-3 text-xs text-slate-100 font-medium"
+              >
+                <span>{undoToast?.message || 'Card removed.'}</span>
+                <button
+                  type="button"
+                  data-testid="undo-toast-btn"
+                  onClick={handleUndo}
+                  className="px-2 py-0.5 rounded bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-[11px]"
+                >
+                  Undo
+                </button>
+              </div>
+            )}
+          </Presence>
+        </div>
       </div>
 
       <BottomDock
@@ -1221,6 +1333,7 @@ export default function App() {
         isReplayActive={isScrubReplayActive}
         expanded={isDockExpanded}
         activeTab={dockTab}
+        animationMode={animationMode}
         onToggleExpanded={setIsDockExpanded}
         onSelectTab={(tab) => {
           setDockTab(tab);
@@ -1259,11 +1372,11 @@ export default function App() {
       {isCalculatorOpen && (
         <div
           onClick={() => setIsCalculatorOpen(false)}
-          className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50"
+          className="fixed inset-0 bg-[var(--overlay-backdrop)] anim-modal-backdrop flex items-center justify-center p-4 z-50"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden"
+            className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden anim-modal-panel"
           >
             <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
               <div className="flex items-center gap-2.5">

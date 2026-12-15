@@ -23,6 +23,7 @@ import {
 } from '../../constants/themeTokens';
 import { ComponentIcon } from '../shared/VisualSymbols';
 import { UI_PALETTE_STRINGS, COMPONENT_DISPLAY_NAMES } from '../../constants/uiStrings';
+import { Presence } from '../shared/Presence';
 import { sfx } from '../../engine/audioManager';
 
 const CATEGORY_ICONS = {
@@ -58,12 +59,14 @@ export function ComponentPaletteRail({
   defaultCollapsed = false,
   defaultExpandedAll = false,
   tooltipDelayMs = 300,
-  forceHoveredWeaponId = null
+  forceHoveredWeaponId = null,
+  animationMode = 'full'
 }) {
   const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
   const [activeCat, setActiveCat] = useState(null);
   const [pinnedCat, setPinnedCat] = useState(null);
   const [delayedTooltipId, setDelayedTooltipId] = useState(forceHoveredWeaponId);
+  const lastGroupRef = useRef(null);
   const rootRef = useRef(null);
   const hoverTimerRef = useRef(null);
   const itemTipTimerRef = useRef(null);
@@ -254,7 +257,7 @@ export function ComponentPaletteRail({
           <div
             data-palette-delayed-tooltip={weapon.id}
             role="tooltip"
-            className="pointer-events-none mt-1 rounded-lg bg-[#0D1117] border border-[#39465A] px-2.5 py-2 shadow-[var(--shadow-panel)] text-[11px] leading-snug text-slate-200 z-50"
+            className="anim-popover pointer-events-none mt-1 rounded-lg bg-[#0D1117] border border-[#39465A] px-2.5 py-2 shadow-[var(--shadow-panel)] text-[11px] leading-snug text-slate-200 z-50"
           >
             <div className="font-bold text-slate-100">{meta.shortName}</div>
             <div className="text-slate-300 mt-0.5">
@@ -374,44 +377,56 @@ export function ComponentPaletteRail({
         })}
       </div>
 
-      {/* Category Popout Flyout (opens on hover or click) */}
-      {openGroup && (
-        <div
-          data-palette-flyout={openGroup.catKey}
-          onMouseEnter={() => clearHoverTimer()}
-          className="absolute left-full top-1.5 ml-1.5 w-72 max-h-[calc(100vh-140px)] overflow-y-auto rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] p-2.5 space-y-2 z-50"
-        >
-          <div className="flex items-center justify-between pb-1.5 border-b border-[#283140]">
-            <div className="flex items-center gap-2">
-              <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: openGroup.cat.color }}
-              />
-              <span className="text-xs font-bold text-slate-100">
-                {openGroup.cat.label}
-              </span>
-              <span className="text-[10px] font-mono text-slate-400">
-                ({openGroup.items.length})
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setPinnedCat(null);
-                setActiveCat(null);
-              }}
-              aria-label="Close component flyout"
-              className="p-1 rounded-md hover:bg-[#242D3B] text-slate-400 hover:text-slate-100"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+      {/* Category Popout Flyout (opens on hover or click, slides out cleanly with Presence) */}
+      {(() => {
+        if (openGroup) lastGroupRef.current = openGroup;
+        const displayGroup = openGroup || lastGroupRef.current;
+        return (
+          <Presence show={Boolean(openGroup)} preset="flyoutLeft" animationMode={animationMode}>
+            {({ style: flyStyle, phase: flyPhase, isExiting }) =>
+              displayGroup ? (
+                <div
+                  data-palette-flyout={displayGroup.catKey}
+                  data-presence-state={flyPhase}
+                  style={{ ...flyStyle, pointerEvents: isExiting ? 'none' : undefined }}
+                  onMouseEnter={() => clearHoverTimer()}
+                  className="absolute left-full top-1.5 ml-1.5 w-72 max-h-[calc(100vh-140px)] overflow-y-auto rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] p-2.5 space-y-2 z-50"
+                >
+                  <div className="flex items-center justify-between pb-1.5 border-b border-[#283140]">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{ backgroundColor: displayGroup.cat.color }}
+                      />
+                      <span className="text-xs font-bold text-slate-100">
+                        {displayGroup.cat.label}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        ({displayGroup.items.length})
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinnedCat(null);
+                        setActiveCat(null);
+                      }}
+                      aria-label="Close component flyout"
+                      className="p-1 rounded-md hover:bg-[#242D3B] text-slate-400 hover:text-slate-100"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
 
-          <div className="space-y-1.5">
-            {openGroup.items.map(renderWeaponItem)}
-          </div>
-        </div>
-      )}
+                  <div className="space-y-1.5">
+                    {displayGroup.items.map(renderWeaponItem)}
+                  </div>
+                </div>
+              ) : null
+            }
+          </Presence>
+        );
+      })()}
 
       {/* Optional SSR Expanded View when mounted inside legacy WeaponTray wrapper */}
       {defaultExpandedAll && (

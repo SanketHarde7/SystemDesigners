@@ -60,12 +60,12 @@ export function CustomMissionModal({ onCreateMission, onClose }) {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 select-none"
+      className="fixed inset-0 bg-[var(--overlay-backdrop)] anim-modal-backdrop flex items-center justify-center p-4 z-50 select-none"
     >
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col"
+        className="w-full max-w-lg bg-[#141922] border-2 border-[#39465A] rounded-2xl shadow-[var(--shadow-panel)] overflow-hidden flex flex-col anim-modal-panel"
       >
         <div className="p-4 border-b border-[#283140] flex items-center justify-between bg-[#1A212D]">
           <div className="flex items-center gap-2.5">
