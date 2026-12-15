@@ -136,8 +136,10 @@ describe('Phase 2: Centralized Design-Token Theme & Visual Structure', () => {
         userLevel={{ level: 2, title: 'Systems Engineer', xp: 480, xpPct: 19 }}
         starsTotal={4}
         isSiegeRunning={false}
+        defaultMoreOpen
       />
     );
+    expect(headerHtml).toContain('data-now-status="true"');
     expect(headerHtml).toContain('data-xp-level="true"');
     expect(headerHtml).toContain('Lvl 2');
     expect(headerHtml).toContain('480 XP');
@@ -150,10 +152,10 @@ describe('Phase 2: Centralized Design-Token Theme & Visual Structure', () => {
         metrics={{ latencyMs: 32, serverLoad: 0.4, dbLoad: 0.3, netIncomingRps: 500 }}
         trafficProfile={m.trafficProfile}
         lastChangeDelta={{ label: 'Added Cache', summary: 'Lat 84ms -> 32ms', improved: true, ts: 1 }}
+        defaultObjectiveOpen
       />
     );
-    expect(canvasHtml).toContain('data-now-status="true"');
-    expect(canvasHtml).toContain('data-next-step="true"');
+    expect(canvasHtml).toContain('data-testid="objective-chip"');
     expect(canvasHtml).toContain('data-change-delta="true"');
     expect(canvasHtml).toContain('Added Cache: Lat 84ms -&gt; 32ms');
     expect(canvasHtml).toContain('Teaching model (not a benchmark)');

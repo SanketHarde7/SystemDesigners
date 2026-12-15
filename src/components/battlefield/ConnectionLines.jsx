@@ -21,6 +21,8 @@ export function ConnectionLines({
   isSiegeRunning,
   activeWire,
   onRemoveConnection,
+  selectedEdgeKey = null,
+  onSelectEdge = null,
   metrics,
   trafficProfile,
   hoveredEdgeKey: controlledHoverKey = undefined,
@@ -143,21 +145,43 @@ export function ConnectionLines({
           implicitIngress.map(edge => {
             const dotKinds = describeEdgeDotKinds(edge.telemetry);
             const isHovered = hoveredEdgeKey === edge.key;
+            const isSelected = selectedEdgeKey === edge.key;
             const sw = edge.telemetry.strokeWidth || 2.2;
             const zeroFlow = Boolean(edge.telemetry.isDashedZero);
             return (
               <g
                 key={edge.key}
                 data-wire-edge={`${edge.from}->${edge.to}`}
+                data-wire-selected={isSelected ? 'true' : 'false'}
                 data-wire-health={edge.telemetry.healthStatus}
                 data-wire-width={sw}
                 data-wire-breaker={edge.telemetry.circuitBreakerBlocked ? 'OPEN' : 'CLOSED'}
                 data-dot-kinds={dotKinds.join(' ')}
                 onMouseEnter={() => setHover(edge.key)}
                 onMouseLeave={() => setHover(null)}
-                className="pointer-events-auto cursor-default"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onSelectEdge) {
+                    onSelectEdge({
+                      from: edge.from,
+                      to: edge.to,
+                      telemetry: edge.telemetry,
+                      implicit: true
+                    });
+                  }
+                }}
+                className="pointer-events-auto cursor-pointer"
               >
                 <path d={edge.curve.d} fill="none" stroke="transparent" strokeWidth="18" />
+                {isSelected && (
+                  <path
+                    d={edge.curve.d}
+                    fill="none"
+                    stroke="#E2E8F0"
+                    strokeWidth={sw + 4}
+                    opacity="0.35"
+                  />
+                )}
                 {!zeroFlow && (
                   <path
                     d={edge.curve.d}
@@ -171,7 +195,7 @@ export function ConnectionLines({
                   d={edge.curve.d}
                   fill="none"
                   stroke={edge.telemetry.color}
-                  strokeWidth={sw}
+                  strokeWidth={isSelected ? sw + 0.8 : sw}
                   opacity={zeroFlow ? 0.45 : 1}
                   strokeDasharray={zeroFlow ? '5 5' : '6 6'}
                   markerEnd={`url(#${edge.telemetry.markerId})`}
@@ -186,6 +210,7 @@ export function ConnectionLines({
           const { curve, telemetry } = edge;
           const dotKinds = describeEdgeDotKinds(telemetry);
           const isHovered = hoveredEdgeKey === edge.key;
+          const isSelected = selectedEdgeKey === edge.key;
           const zeroFlow = Boolean(telemetry.isDashedZero);
           const sw = telemetry.strokeWidth || 2.2;
           const pillWidth = Math.max(52, telemetry.label.length * 5.8 + 12);
@@ -197,6 +222,7 @@ export function ConnectionLines({
             <g
               key={edge.key}
               data-wire-edge={`${edge.from}->${edge.to}`}
+              data-wire-selected={isSelected ? 'true' : 'false'}
               data-wire-health={telemetry.healthStatus}
               data-wire-width={sw}
               data-wire-breaker={telemetry.circuitBreakerBlocked ? 'OPEN' : 'CLOSED'}
@@ -205,16 +231,37 @@ export function ConnectionLines({
               onMouseLeave={() => setHover(null)}
               onClick={(e) => {
                 e.stopPropagation();
-                if (onRemoveConnection) onRemoveConnection(edge.from, edge.to);
+                if (onSelectEdge) {
+                  onSelectEdge({
+                    from: edge.from,
+                    to: edge.to,
+                    telemetry,
+                    implicit: false
+                  });
+                } else if (onRemoveConnection) {
+                  onRemoveConnection(edge.from, edge.to);
+                }
               }}
               className="pointer-events-auto cursor-pointer group"
             >
               <title>
-                {`${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err (click to remove)`}
+                {onSelectEdge
+                  ? `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err (click to inspect)`
+                  : `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err (click to remove)`}
               </title>
               {showWires && (
                 <>
                   <path d={curve.d} fill="none" stroke="transparent" strokeWidth="18" />
+
+                  {isSelected && (
+                    <path
+                      d={curve.d}
+                      fill="none"
+                      stroke="#E2E8F0"
+                      strokeWidth={sw + 4}
+                      opacity="0.35"
+                    />
+                  )}
 
                   {!zeroFlow && (
                     <path
@@ -230,7 +277,7 @@ export function ConnectionLines({
                     d={curve.d}
                     fill="none"
                     stroke={telemetry.color}
-                    strokeWidth={sw}
+                    strokeWidth={isSelected ? sw + 0.8 : sw}
                     opacity={zeroFlow ? 0.45 : 1}
                     strokeDasharray={zeroFlow ? '5 5' : '6 6'}
                     markerEnd={`url(#${telemetry.markerId})`}
@@ -254,8 +301,8 @@ export function ConnectionLines({
                     height="18"
                     rx="5"
                     fill="#141922"
-                    stroke={telemetry.color}
-                    strokeWidth={isHovered ? '2' : '1.4'}
+                    stroke={isSelected ? '#E2E8F0' : telemetry.color}
+                    strokeWidth={isSelected || isHovered ? '2' : '1.4'}
                   />
                   <text
                     x="0"

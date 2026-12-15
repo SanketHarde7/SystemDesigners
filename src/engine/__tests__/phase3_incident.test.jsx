@@ -280,6 +280,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       <TurretNode
         node={incidentMission.initialNodes[2]}
         isSelected={false}
+        zoom={1.25}
         status={metrics.nodeStatus['db-1']}
       />
     );
@@ -412,6 +413,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       <TurretNode
         node={incidentMission.initialNodes[1]}
         isSelected={false}
+        zoom={1.25}
         status={stormMetrics.nodeStatus['srv-1']}
       />
     );
@@ -422,6 +424,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       <TurretNode
         node={incidentMission.initialNodes[2]}
         isSelected={false}
+        zoom={1.25}
         status={stormMetrics.nodeStatus['db-1']}
       />
     );
@@ -443,6 +446,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       <TurretNode
         node={breakerNodes[1]}
         isSelected={false}
+        zoom={1.25}
         status={openFrame.metrics.nodeStatus['srv-1']}
       />
     );
@@ -548,6 +552,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         incidentReplayIdx={2}
         isReplayPlaying={false}
         onOpenIncidentConsole={() => {}}
+        defaultObjectiveOpen
       />
     );
     expect(canvasHtml).toContain('Actions: 3/4');
@@ -691,6 +696,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       <TurretNode
         node={incidentMission.initialNodes[2]}
         isSelected={false}
+        zoom={1.25}
         status={stormMetrics.nodeStatus['db-1']}
       />
     );

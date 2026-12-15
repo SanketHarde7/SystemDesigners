@@ -13,7 +13,7 @@ import { API_BASE_URL } from './constants/api';
 import { ARCHITECTURE_STAGES, getComponentMeta } from './constants/architectureSymbols';
 import { solveNetworkTopology } from './engine/simulation';
 import { inheritServiceRetryConfig } from './engine/retries';
-import { USER_NODE_ID, buildAutoConnections, buildGraphTopology } from './engine/graph';
+import { USER_NODE_ID } from './engine/graph';
 import { findNonOverlappingPosition, computeTidyPositions } from './engine/layout';
 import {
   expandNodesToCards,
@@ -35,16 +35,15 @@ import {
   getReplayLogsAt,
   getReplayNodeHistoryAt
 } from './engine/replayRecorder';
-import { ReplayScrubberBar } from './components/analytics/ReplayScrubberBar';
 import { sfx } from './engine/audioManager';
 import { emitUiEvent, setSoundEnabled } from './engine/uiEvents';
 import { getDefaultAnimationMode, normalizeAnimationMode } from './constants/motionTokens';
 import { Header } from './components/layout/Header';
 import { CanvasGrid } from './components/battlefield/CanvasGrid';
-import { WeaponTray } from './components/arsenal/WeaponTray';
-import { TurretInspector } from './components/arsenal/TurretInspector';
-import { ObservabilityPanel } from './components/observability/ObservabilityPanel';
-import { LiveTimelineBar } from './components/analytics/LiveTimelineBar';
+import { ComponentPaletteRail } from './components/arsenal/ComponentPaletteRail';
+import { SelectionSidePanel } from './components/inspector/SelectionSidePanel';
+import { AnalyticsPanel } from './components/analytics/AnalyticsPanel';
+import { BottomDock } from './components/analytics/BottomDock';
 import { SiegeReportModal } from './components/modals/SiegeReportModal';
 import { UnlockCelebrationModal } from './components/modals/UnlockCelebrationModal';
 import { ConceptCodexModal } from './components/modals/ConceptCodexModal';
@@ -108,9 +107,12 @@ export default function App() {
   const [connections, setConnections] = useState(() => migrateMissionTopology(mission).connections);
   const [ingressPos, setIngressPos] = useState({ x: 16, y: 185 });
   const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const [selectedEdge, setSelectedEdge] = useState(null);
+  const [sidePanelTab, setSidePanelTab] = useState('overview');
   const [isInspectorOpen, setIsInspectorOpen] = useState(false);
   const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
-  const [observabilityTab, setObservabilityTab] = useState('metrics');
+  const [isDockExpanded, setIsDockExpanded] = useState(false);
+  const [dockTab, setDockTab] = useState('charts');
   const [fitTrigger, setFitTrigger] = useState(0);
   const viewportCenterRef = useRef(null);
 
@@ -272,6 +274,8 @@ export default function App() {
     setConnections(expanded.connections);
     setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
+    setSelectedEdge(null);
+    setSidePanelTab('overview');
     setIsInspectorOpen(false);
     setSiegeReport(null);
     setTestReplay(null);
@@ -688,12 +692,19 @@ export default function App() {
       setSelectedNodeId(null);
       setIsInspectorOpen(false);
     }
+    if (selectedEdge && (selectedEdge.from === id || selectedEdge.to === id)) {
+      setSelectedEdge(null);
+      setIsInspectorOpen(false);
+    }
   };
 
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
+        setSelectedNodeId(null);
+        setSelectedEdge(null);
         setIsInspectorOpen(false);
+        setIsAnalyticsOpen(false);
         setIsBriefOpen(false);
         setIsIncidentConsoleOpen(false);
         setIsCodexOpen(false);
@@ -706,19 +717,23 @@ export default function App() {
         return;
       }
 
-      if (!selectedNodeId) return;
+      if (!selectedNodeId && !selectedEdge) return;
       const tag = document.activeElement?.tagName?.toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        handleDeleteNode(selectedNodeId);
+        if (selectedNodeId) {
+          handleDeleteNode(selectedNodeId);
+        } else if (selectedEdge && !selectedEdge.implicit) {
+          handleRemoveConnection(selectedEdge.from, selectedEdge.to);
+        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedNodeId]);
+  }, [selectedNodeId, selectedEdge]);
 
   const handleResetMission = () => {
     sfx.playTurretUpgrade();
@@ -727,6 +742,8 @@ export default function App() {
     setConnections(expanded.connections);
     setIngressPos({ x: 16, y: 185 });
     setSelectedNodeId(null);
+    setSelectedEdge(null);
+    setSidePanelTab('overview');
     setIsInspectorOpen(false);
     setIncidentActions([]);
     setIncidentNotice('');
@@ -798,10 +815,14 @@ export default function App() {
     if (!tryRecordIncidentAction(`Removed wire ${fromId} -> ${toId}`)) return;
 
     setConnections(prev => prev.filter(c => !(c.from === fromId && c.to === toId)));
+    if (selectedEdge && selectedEdge.from === fromId && selectedEdge.to === toId) {
+      setSelectedEdge(null);
+      setIsInspectorOpen(false);
+    }
   };
 
-  // Spawns new component near current visible viewport center with subtle stagger so cards don't overlap
-  const handleDeployWeapon = (weaponType) => {
+  // Spawns new component near drop target or visible viewport center without overlap
+  const handleDeployWeapon = (weaponType, explicitPos = null) => {
     const reg = WEAPON_REGISTRY[weaponType];
     if (!tryRecordIncidentAction(`Deployed ${reg?.name || weaponType}`)) return;
 
@@ -811,7 +832,8 @@ export default function App() {
       weaponType
     );
 
-    const center = viewportCenterRef.current ? viewportCenterRef.current() : { x: 485, y: 240 };
+    const center =
+      explicitPos || (viewportCenterRef.current ? viewportCenterRef.current() : { x: 485, y: 240 });
     const { x: targetX, y: targetY } = findNonOverlappingPosition({
       weaponType,
       existingNodes: nodes,
@@ -838,22 +860,11 @@ export default function App() {
       y: targetY
     };
     setNodes(prev => [...prev, newNode]);
+    setSelectedEdge(null);
     setSelectedNodeId(newId);
-  };
-
-  const handleSmartAutoWire = () => {
-    if (noAutoConnect) return;
-    if (!tryRecordIncidentAction('Auto-wired topology')) return;
-    sfx.playTurretUpgrade();
-    const autoEdges = buildAutoConnections(nodes);
-    const { ingressRoots } = buildGraphTopology(nodes, autoEdges);
-    const userEdges = ingressRoots.map(id => ({
-      from: USER_NODE_ID,
-      to: id,
-      fromPort: 'right',
-      toPort: 'left'
-    }));
-    setConnections([...userEdges, ...autoEdges]);
+    setSidePanelTab('overview');
+    setIsInspectorOpen(true);
+    setIsAnalyticsOpen(false);
   };
 
   // Auto-arranges nodes cleanly Left-to-Right across active stages on the open whiteboard
@@ -996,21 +1007,21 @@ export default function App() {
     prevAlertCountRef.current = activeAlerts.length;
   }, [activeAlerts.length]);
 
-  const showInspectorDrawer = Boolean(selectedNodeId && isInspectorOpen);
-  const showAnalyticsDrawer = Boolean(!showInspectorDrawer && isAnalyticsOpen);
+  const selectedNode = selectedNodeId ? nodes.find(n => n.id === selectedNodeId) || null : null;
+  const showSelectionPanel = Boolean(isInspectorOpen && (selectedNode || selectedEdge));
+  const showAnalyticsDrawer = Boolean(!showSelectionPanel && isAnalyticsOpen);
+  const selectedEdgeKey = selectedEdge ? `${selectedEdge.from}->${selectedEdge.to}` : null;
 
   const handleOpenObservabilityTab = (tabId) => {
-    setIsInspectorOpen(false);
-    if (isAnalyticsOpen && observabilityTab === tabId) {
-      setIsAnalyticsOpen(false);
-    } else {
-      setObservabilityTab(tabId);
-      setIsAnalyticsOpen(true);
-    }
+    setDockTab(tabId === 'metrics' ? 'charts' : tabId);
+    setIsDockExpanded(true);
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-[#0D1117] text-slate-100 overflow-hidden select-none">
+    <div
+      aria-label="ArchArsenal Workspace"
+      className="flex flex-col h-screen w-screen bg-[#0D1117] text-slate-100 overflow-hidden select-none"
+    >
       <Header
         missions={missions}
         currentMission={currentMissionIdx}
@@ -1022,18 +1033,14 @@ export default function App() {
         onChangeUsername={handleUpdateUsername}
         starsTotal={starsTotal}
         isSiegeRunning={isSiegeRunning}
-        siegeProgress={siegeProgress}
-        isAnalyticsOpen={isAnalyticsOpen}
-        observabilityTab={observabilityTab}
-        onOpenObservabilityTab={handleOpenObservabilityTab}
         onToggleAnalytics={() => {
           setIsInspectorOpen(false);
+          setSelectedNodeId(null);
+          setSelectedEdge(null);
           setIsAnalyticsOpen(v => !v);
         }}
         onTidyLayout={handleTidyLayout}
         onRunTest={() => handleInitiateSiege()}
-        onAutoWire={handleSmartAutoWire}
-        noAutoConnect={noAutoConnect}
         onResetMission={handleResetMission}
         onOpenBrief={() =>
           isIncidentMode ? setIsIncidentConsoleOpen(true) : setIsBriefOpen(true)
@@ -1051,6 +1058,19 @@ export default function App() {
       />
 
       <div className="flex-1 flex overflow-hidden relative">
+        <ComponentPaletteRail
+          unlockedWeapons={effectiveUnlockedWeapons}
+          allowedWeapons={isLearnTrack ? effectiveUnlockedWeapons : null}
+          onDeployWeapon={handleDeployWeapon}
+          onOpenTutorial={(componentId) =>
+            setActiveTutorial({ componentId, unlockedBanner: false })
+          }
+          currentCredits={metrics.totalCost}
+          currentPower={metrics.totalPower}
+          budget={mission.budget}
+          maxPower={mission.maxPower}
+        />
+
         <CanvasGrid
           mission={canvasMission}
           nodes={nodes}
@@ -1058,14 +1078,36 @@ export default function App() {
           ingressPos={ingressPos}
           onMoveIngress={(x, y) => setIngressPos({ x, y })}
           selectedNodeId={selectedNodeId}
+          selectedEdgeKey={selectedEdgeKey}
           onSelectNode={(id) => {
             setSelectedNodeId(id);
-            if (!id) setIsInspectorOpen(false);
+            setSelectedEdge(null);
+            setSidePanelTab('overview');
+            setIsInspectorOpen(Boolean(id));
+            if (id) setIsAnalyticsOpen(false);
+          }}
+          onSelectEdge={(edge) => {
+            setSelectedEdge(edge);
+            setSelectedNodeId(null);
+            setSidePanelTab('overview');
+            setIsInspectorOpen(Boolean(edge));
+            if (edge) setIsAnalyticsOpen(false);
           }}
           onDoubleClickNode={(id) => {
             setSelectedNodeId(id);
+            setSelectedEdge(null);
+            setSidePanelTab('overview');
             setIsInspectorOpen(true);
+            setIsAnalyticsOpen(false);
           }}
+          onOpenBehaviorTab={(id) => {
+            setSelectedNodeId(id);
+            setSelectedEdge(null);
+            setSidePanelTab('behavior');
+            setIsInspectorOpen(true);
+            setIsAnalyticsOpen(false);
+          }}
+          onDropWeapon={handleDeployWeapon}
           metrics={activeMetrics}
           trafficProfile={canvasMission.trafficProfile}
           isSiegeRunning={isSiegeRunning || liveSession.isRunning}
@@ -1076,12 +1118,9 @@ export default function App() {
           onDowngradeTier={handleDowngradeTier}
           onUpdateCount={handleUpdateCount}
           onDeleteNode={handleDeleteNode}
-          onAutoWire={noAutoConnect ? null : handleSmartAutoWire}
           activeAlerts={activeAlerts}
           onOpenObservability={(tab = 'logs') => {
-            setIsInspectorOpen(false);
-            setObservabilityTab(tab);
-            setIsAnalyticsOpen(true);
+            handleOpenObservabilityTab(tab);
           }}
           fitTrigger={fitTrigger}
           viewportCenterRef={viewportCenterRef}
@@ -1114,106 +1153,106 @@ export default function App() {
           spikePulseTrigger={spikePulseTrigger}
         />
 
-        {showInspectorDrawer && (
-          <TurretInspector
-            selectedNode={nodes.find(n => n.id === selectedNodeId)}
+        {showSelectionPanel && (
+          <SelectionSidePanel
+            selectedNode={selectedNode}
+            selectedEdge={selectedEdge}
             nodes={nodes}
-            onClose={() => setIsInspectorOpen(false)}
-            onOpenAnalytics={() => {
+            metrics={activeMetrics}
+            nodeHistory={activeNodeHistory}
+            logSource={logSourceRef.current}
+            budget={mission.budget}
+            currentCost={metrics.totalCost}
+            maxPower={mission.maxPower}
+            currentPower={metrics.totalPower}
+            activeTab={sidePanelTab}
+            onSelectTab={setSidePanelTab}
+            onClose={() => {
+              setSelectedNodeId(null);
+              setSelectedEdge(null);
               setIsInspectorOpen(false);
-              setIsAnalyticsOpen(true);
             }}
-            onOpenTutorial={(componentId) =>
-              setActiveTutorial({ componentId, unlockedBanner: false })
-            }
+            onSelectNode={(id, targetTab = 'overview') => {
+              setSelectedEdge(null);
+              setSelectedNodeId(id);
+              setSidePanelTab(targetTab);
+              setIsInspectorOpen(true);
+            }}
             onSetTier={handleSetTier}
             onUpdateCount={handleUpdateCount}
             onToggleStateful={handleToggleStateful}
             onUpdateNodeConfig={handleUpdateNodeConfig}
             onDeleteNode={handleDeleteNode}
-            budget={mission.budget}
-            currentCost={metrics.totalCost}
-            maxPower={mission.maxPower}
-            currentPower={metrics.totalPower}
+            onRemoveConnection={handleRemoveConnection}
+            onOpenTutorial={(componentId) =>
+              setActiveTutorial({ componentId, unlockedBanner: false })
+            }
           />
         )}
 
         {showAnalyticsDrawer && (
-          <ObservabilityPanel
-            activeTab={observabilityTab}
-            onChangeTab={setObservabilityTab}
-            mission={canvasMission}
-            nodes={nodes}
-            connections={connections}
-            metrics={activeMetrics}
-            nodeHistory={activeNodeHistory}
-            logSource={logSourceRef.current}
-            selectedNodeId={selectedNodeId}
-            onSelectNode={(id) => {
-              setSelectedNodeId(id);
-              setIsInspectorOpen(false);
-            }}
-            onOpenInspector={() => {
-              if (selectedNodeId) setIsInspectorOpen(true);
-            }}
-            onClose={() => setIsAnalyticsOpen(false)}
-          />
+          <aside className="w-[360px] bg-[#141922] border-l border-[#283140] flex flex-col h-full z-20 shrink-0">
+            <AnalyticsPanel
+              mission={canvasMission}
+              nodes={nodes}
+              connections={connections}
+              metrics={activeMetrics}
+              selectedNodeId={selectedNodeId}
+              onOpenInspector={() => {
+                setIsAnalyticsOpen(false);
+                if (selectedNodeId) setIsInspectorOpen(true);
+              }}
+              onClose={() => setIsAnalyticsOpen(false)}
+              onChangeDrawerTab={(tab) => handleOpenObservabilityTab(tab)}
+            />
+          </aside>
         )}
       </div>
 
-      {testReplay?.snapshots?.length > 0 && (
-        <ReplayScrubberBar
-          replay={testReplay}
-          replayIdx={replayIdx}
-          isPlaying={isScrubPlaying}
-          isActive={isScrubReplayActive}
-          onSelectSecond={(idx) => {
-            setIsScrubPlaying(false);
-            setIsScrubReplayActive(true);
-            setReplayIdx(idx);
-          }}
-          onTogglePlay={() => {
-            if (!isScrubReplayActive) {
-              setIsScrubReplayActive(true);
-              setReplayIdx(0);
-              setIsScrubPlaying(true);
-              return;
-            }
-            if (!isScrubPlaying && replayIdx >= (testReplay.snapshots.length - 1)) {
-              setReplayIdx(0);
-            }
-            setIsScrubPlaying(v => !v);
-          }}
-          onExitReplay={() => {
-            setIsScrubPlaying(false);
-            setIsScrubReplayActive(false);
-          }}
-        />
-      )}
-
-      <LiveTimelineBar
+      <BottomDock
         liveSession={liveSession}
         mission={liveSession.isRunning ? mission : canvasMission}
         metrics={activeMetrics}
+        nodes={nodes}
+        logSource={logSourceRef.current}
+        testReplay={testReplay}
+        replayIdx={replayIdx}
+        isReplayPlaying={isScrubPlaying}
+        isReplayActive={isScrubReplayActive}
+        expanded={isDockExpanded}
+        activeTab={dockTab}
+        onToggleExpanded={setIsDockExpanded}
+        onSelectTab={(tab) => {
+          setDockTab(tab);
+          setIsDockExpanded(true);
+        }}
         onToggleRun={handleToggleLiveRun}
         onStepOnce={handleStepLiveOnce}
         onToggleSpeed={handleToggleLiveSpeed}
         onTriggerSpike={handleTriggerLiveSpike}
         onTriggerSlowdown={handleTriggerLiveSlowdown}
         onResetLive={handleResetLive}
-      />
-
-      <WeaponTray
-        unlockedWeapons={effectiveUnlockedWeapons}
-        allowedWeapons={isLearnTrack ? effectiveUnlockedWeapons : null}
-        onDeployWeapon={handleDeployWeapon}
-        onOpenTutorial={(componentId) =>
-          setActiveTutorial({ componentId, unlockedBanner: false })
-        }
-        currentCredits={metrics.totalCost}
-        currentPower={metrics.totalPower}
-        budget={mission.budget}
-        maxPower={mission.maxPower}
+        onSelectReplaySecond={(idx) => {
+          setIsScrubPlaying(false);
+          setIsScrubReplayActive(true);
+          setReplayIdx(idx);
+        }}
+        onToggleReplayPlay={() => {
+          if (!isScrubReplayActive) {
+            setIsScrubReplayActive(true);
+            setReplayIdx(0);
+            setIsScrubPlaying(true);
+            return;
+          }
+          if (!isScrubPlaying && replayIdx >= ((testReplay?.snapshots?.length || 1) - 1)) {
+            setReplayIdx(0);
+          }
+          setIsScrubPlaying(v => !v);
+        }}
+        onExitReplay={() => {
+          setIsScrubPlaying(false);
+          setIsScrubReplayActive(false);
+        }}
       />
 
       {/* Traffic & Scale Estimator Modal */}

@@ -140,22 +140,24 @@ export function LiveTimelineBar({
   onToggleSpeed,
   onTriggerSpike,
   onTriggerSlowdown,
-  onResetLive
+  onResetLive,
+  forceExpanded = false,
+  embeddedMode = false
 }) {
   const [expanded, setExpanded] = useState(() =>
-    Boolean(liveSession?.isRunning || (liveSession?.history?.length || 0) > 0)
+    Boolean(forceExpanded || liveSession?.isRunning || (liveSession?.history?.length || 0) > 0)
   );
   const autoOpenedRef = useRef(expanded);
 
   useEffect(() => {
-    const active = Boolean(liveSession.isRunning || liveSession.history.length > 0);
+    const active = Boolean(forceExpanded || liveSession.isRunning || liveSession.history.length > 0);
     if (active && !autoOpenedRef.current) {
       autoOpenedRef.current = true;
       setExpanded(true);
     } else if (!active && liveSession.simTimeSec === 0) {
       autoOpenedRef.current = false;
     }
-  }, [liveSession.isRunning, liveSession.history.length, liveSession.simTimeSec]);
+  }, [forceExpanded, liveSession.isRunning, liveSession.history.length, liveSession.simTimeSec]);
 
   const history = liveSession.history || [];
   const fallbackMetrics = liveSession.lastMetrics || metrics;
@@ -189,28 +191,30 @@ export function LiveTimelineBar({
       {/* Compact Live Simulation Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleRun}
-            aria-label={liveSession.isRunning ? 'Pause Live Simulation' : 'Run Live Simulation'}
-            className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
-              liveSession.isRunning
-                ? 'bg-amber-600 hover:bg-amber-500 border-amber-500 text-white'
-                : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white'
-            }`}
-          >
-            {liveSession.isRunning ? (
-              <>
-                <Pause className="w-3 h-3 fill-current" />
-                <span>Pause</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3 h-3 fill-current" />
-                <span>Run</span>
-              </>
-            )}
-          </button>
+          {!embeddedMode && (
+            <button
+              type="button"
+              onClick={onToggleRun}
+              aria-label={liveSession.isRunning ? 'Pause Live Simulation' : 'Run Live Simulation'}
+              className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 transition-colors ${
+                liveSession.isRunning
+                  ? 'bg-amber-600 hover:bg-amber-500 border-amber-500 text-white'
+                  : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white'
+              }`}
+            >
+              {liveSession.isRunning ? (
+                <>
+                  <Pause className="w-3 h-3 fill-current" />
+                  <span>Pause</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Run</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -284,9 +288,11 @@ export function LiveTimelineBar({
             <span className="hidden sm:inline">Reset</span>
           </button>
 
-          <span className="ml-1 px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-mono text-[10px] font-bold text-slate-300">
-            t={Math.round(liveSession.simTimeSec)}s
-          </span>
+          {!embeddedMode && (
+            <span className="ml-1 px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-mono text-[10px] font-bold text-slate-300">
+              t={Math.round(liveSession.simTimeSec)}s
+            </span>
+          )}
         </div>
 
         {/* Live Telemetry Summary Pills + Expand Timeline Toggle */}
@@ -341,15 +347,17 @@ export function LiveTimelineBar({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setExpanded(v => !v)}
-            className="h-7 px-2.5 rounded-lg bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-slate-200 text-[11px] font-bold flex items-center gap-1"
-          >
-            <Activity className="w-3 h-3 text-[#2DD4BF]" />
-            <span>Timeline</span>
-            {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
-          </button>
+          {!embeddedMode && (
+            <button
+              type="button"
+              onClick={() => setExpanded(v => !v)}
+              className="h-7 px-2.5 rounded-lg bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-slate-200 text-[11px] font-bold flex items-center gap-1"
+            >
+              <Activity className="w-3 h-3 text-[#2DD4BF]" />
+              <span>Timeline</span>
+              {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+            </button>
+          )}
         </div>
       </div>
 

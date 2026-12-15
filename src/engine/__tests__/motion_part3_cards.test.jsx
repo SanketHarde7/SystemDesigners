@@ -17,6 +17,7 @@ describe('Part 3: Card internal load visuals, state transitions & tier upgrade e
       <TurretNode
         node={{ id: 'db-1', groupId: 'db-1', type: 'DATABASE', tier: 2, count: 1, x: 400, y: 180 }}
         isSelected={false}
+        zoom={1.25}
         status={{ loadRatio: 0.72, isUnconnected: false, hasWire: true }}
       />
     );
@@ -28,6 +29,7 @@ describe('Part 3: Card internal load visuals, state transitions & tier upgrade e
       <TurretNode
         node={{ id: 'srv-1', groupId: 'srv-1', type: 'SERVER', tier: 1, count: 1, x: 300, y: 180 }}
         isSelected={false}
+        zoom={1.25}
         status={{ loadRatio: 0.5, isUnconnected: false, hasWire: true, maxConnections: 100 }}
       />
     );
@@ -39,6 +41,7 @@ describe('Part 3: Card internal load visuals, state transitions & tier upgrade e
       <TurretNode
         node={{ id: 'srv-1', groupId: 'srv-1', type: 'SERVER', tier: 3, count: 1, x: 300, y: 180 }}
         isSelected={false}
+        zoom={1.25}
         status={{ loadRatio: 0.75, isUnconnected: false, hasWire: true, maxConnections: 550 }}
       />
     );
@@ -49,6 +52,7 @@ describe('Part 3: Card internal load visuals, state transitions & tier upgrade e
       <TurretNode
         node={{ id: 'q-1', groupId: 'q-1', type: 'MESSAGE_QUEUE', tier: 1, count: 1, x: 300, y: 180 }}
         isSelected={false}
+        zoom={1.25}
         status={{
           loadRatio: 0.8,
           isUnconnected: false,
@@ -65,6 +69,7 @@ describe('Part 3: Card internal load visuals, state transitions & tier upgrade e
       <TurretNode
         node={{ id: 'cache-1', groupId: 'cache-1', type: 'CACHE', tier: 2, count: 1, x: 300, y: 180 }}
         isSelected={false}
+        zoom={1.25}
         status={{ loadRatio: 0.4, isUnconnected: false, hasWire: true, cacheHitRate: 0.85 }}
       />
     );
@@ -75,6 +80,7 @@ describe('Part 3: Card internal load visuals, state transitions & tier upgrade e
       <TurretNode
         node={{ id: 'lb-1', groupId: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 1, x: 180, y: 180 }}
         isSelected={false}
+        zoom={1.25}
         animationMode="full"
         status={{ loadRatio: 0.65, isUnconnected: false, hasWire: true }}
       />
@@ -88,6 +94,7 @@ describe('Part 3: Card internal load visuals, state transitions & tier upgrade e
       <TurretNode
         node={{ id: 'lb-1', groupId: 'lb-1', type: 'LOAD_BALANCER', tier: 2, count: 1, x: 180, y: 180 }}
         isSelected={false}
+        zoom={1.25}
         animationMode="calm"
         status={{ loadRatio: 0.65, isUnconnected: false, hasWire: true }}
       />

@@ -50,8 +50,12 @@ export function CanvasGrid({
   ingressPos = { x: 16, y: 185 },
   onMoveIngress,
   selectedNodeId,
+  selectedEdgeKey = null,
   onSelectNode,
+  onSelectEdge = null,
   onDoubleClickNode,
+  onOpenBehaviorTab = null,
+  onDropWeapon = null,
   metrics,
   trafficProfile,
   isSiegeRunning,
@@ -62,7 +66,6 @@ export function CanvasGrid({
   onDowngradeTier,
   onUpdateCount,
   onDeleteNode,
-  onAutoWire,
   activeAlerts = [],
   onOpenObservability,
   fitTrigger = 0,
@@ -85,6 +88,7 @@ export function CanvasGrid({
   onRevealScenarioHint = null,
   animationMode = 'full',
   spikePulseTrigger = 0,
+  defaultObjectiveOpen = false
 }) {
   const containerRef = useRef(null);
   const draggingNodeRef = useRef(null);
@@ -113,6 +117,7 @@ export function CanvasGrid({
   const nearTargetPortRef = useRef(null);
   const [showHints, setShowHints] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
+  const [showObjective, setShowObjective] = useState(defaultObjectiveOpen);
 
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
@@ -556,10 +561,27 @@ export function CanvasGrid({
           handleCanvasMouseDown(e);
         }
       }}
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types?.includes('application/x-arch-weapon')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      }}
+      onDrop={(e) => {
+        const weaponId = e.dataTransfer?.getData('application/x-arch-weapon');
+        if (!weaponId || !onDropWeapon || !containerRef.current) return;
+        e.preventDefault();
+        const rect = containerRef.current.getBoundingClientRect();
+        const worldX = Math.round((e.clientX - rect.left - panRef.current.x) / zoomRef.current - 98);
+        const worldY = Math.round((e.clientY - rect.top - panRef.current.y) / zoomRef.current - 58);
+        onDropWeapon(weaponId, { x: worldX, y: worldY });
+      }}
       onClick={() => {
         if (justPannedRef.current || isSpacePressedRef.current) return;
         onSelectNode(null);
+        if (onSelectEdge) onSelectEdge(null);
         setShowAlerts(false);
+        setShowObjective(false);
       }}
       className={`relative flex-1 bg-[#0D1117] overflow-hidden select-none ${
         isPanDragging ? 'cursor-grabbing' : isSpacePanning ? 'cursor-grab' : 'cursor-default'
@@ -654,6 +676,8 @@ export function CanvasGrid({
         isSiegeRunning={isSiegeRunning}
         activeWire={activeWire}
         onRemoveConnection={onRemoveConnection}
+        selectedEdgeKey={selectedEdgeKey}
+        onSelectEdge={onSelectEdge}
         metrics={metrics}
         trafficProfile={trafficProfile}
         hoveredEdgeKey={hoveredEdgeKey}
@@ -765,14 +789,16 @@ export function CanvasGrid({
                   isDimmedByAlert={Boolean(alertFocusNodeId && alertFocusNodeId !== node.id)}
                   animationMode={animationMode}
                   flipQuickBar={node.y * zoom + pan.y < 95}
+                  zoom={zoom}
                   onSelect={(e) => {
                     e.stopPropagation();
                     onSelectNode(node.id);
                   }}
                   onDoubleClick={(e) => {
-                    e.stopPropagation();
+                    if (e) e.stopPropagation();
                     if (onDoubleClickNode) onDoubleClickNode(node.id);
                   }}
+                  onOpenBehaviorTab={onOpenBehaviorTab}
                   status={metrics.nodeStatus ? metrics.nodeStatus[node.id] : null}
                   onDragStart={(e) => handleNodeMouseDown(node, e)}
                   onStartWire={handleStartWire}
@@ -801,6 +827,8 @@ export function CanvasGrid({
         isSiegeRunning={isSiegeRunning}
         activeWire={activeWire}
         onRemoveConnection={onRemoveConnection}
+        selectedEdgeKey={selectedEdgeKey}
+        onSelectEdge={onSelectEdge}
         metrics={metrics}
         trafficProfile={trafficProfile}
         hoveredEdgeKey={hoveredEdgeKey}
@@ -808,14 +836,14 @@ export function CanvasGrid({
         renderLayer="labels"
       />
 
-      {/* 3. Top-Left Floating Mission & At-a-Glance Status Pill (Now / Next / Changed) */}
+      {/* 3. Compact Layer 1 "Objective" Chip (expands on click) */}
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onMouseDownCapture={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
-        className="absolute top-3 left-3.5 right-3.5 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none"
+        className="absolute top-3 left-3.5 z-20 flex flex-col items-start gap-2 pointer-events-none"
       >
-        <div className="pointer-events-auto flex flex-col gap-2 max-w-3xl">
+        <div className="pointer-events-auto flex flex-col gap-2 max-w-xl">
           {(() => {
             const isDegradedNow =
               activeAlerts.length > 0 ||
@@ -827,198 +855,199 @@ export function CanvasGrid({
               (metrics?.timeoutRate || 0) > 0.02 ||
               (metrics?.connectionPoolLoad || 0) > 0.95;
 
-            const nextStepLabel = (metrics?.unconnectedCount || 0) > 0 || metrics?.hasBrokenPath
-              ? 'Next: Wire disconnected cards'
-              : isDegradedNow
-              ? 'Next: Inspect degraded cards or Logs'
-              : mission?.mode === 'INCIDENT' && !incidentPredictionSelected
-              ? 'Next: Predict cause & Test Design'
-              : 'Next: Run Test Design';
-
             return (
-              <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-[#141922] border-2 border-[#39465A] shadow-[var(--shadow-panel)]">
-                <span
-                  className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
-                    mission?.mode === 'INCIDENT'
-                      ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
-                      : mission?.track === 'LEARN'
-                      ? 'bg-teal-950/70 border-teal-500/50 text-teal-300'
-                      : mission?.mode === 'SANDBOX_SCENARIO'
-                      ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
-                      : 'cat-badge-storage'
-                  }`}
+              <>
+                <button
+                  type="button"
+                  data-testid="objective-chip"
+                  aria-expanded={showObjective}
+                  onClick={() => setShowObjective(v => !v)}
+                  className="h-8 px-3 rounded-lg bg-[#141922] hover:bg-[#1A212D] border border-[#283140] hover:border-[#39465A] shadow-[var(--shadow-btn)] flex items-center gap-2 text-xs font-semibold text-slate-100 transition-colors"
                 >
-                  {mission?.track === 'LEARN'
-                    ? `Learn · Ch. ${mission.chapterOrder || 1} · Level ${mission.levelInChapter || 1}`
-                    : mission?.mode === 'SANDBOX_SCENARIO'
-                    ? 'Build From Scratch'
-                    : mission?.concept}
-                </span>
-                <span className="text-xs text-slate-200 font-semibold truncate max-w-[460px]">
-                  {mission?.mode === 'INCIDENT'
-                    ? (mission?.symptomTitle || mission?.objective)
-                    : mission?.track === 'LEARN'
-                    ? (mission?.objective || '')
-                    : mission?.mode === 'SANDBOX_SCENARIO'
-                    ? `SLOs: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% Avail · <=${mission?.slos?.p99Ms ?? 360}ms p99 · $${(mission?.budget ?? 3800).toLocaleString()}`
-                    : mission?.objective}
-                </span>
-
-                <span
-                  data-now-status="true"
-                  className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-bold inline-flex items-center gap-1 ${
-                    isDegradedNow
-                      ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
-                      : 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
-                  }`}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${isDegradedNow ? 'bg-rose-400' : 'bg-emerald-400'}`} />
-                  {metrics?.hasBrokenPath
-                    ? 'Broken Path'
-                    : `${isDegradedNow ? 'Degraded' : 'Steady'} · ${metrics?.latencyMs ?? 0}ms`}
-                </span>
-
-                <span
-                  data-next-step="true"
-                  className="px-2 py-0.5 rounded-md bg-[#1A212D] border border-[#283140] font-mono text-[10px] font-semibold text-sky-300"
-                >
-                  {nextStepLabel}
-                </span>
-
-                {lastChangeDelta && (
                   <span
-                    key={lastChangeDelta.ts}
-                    data-change-delta="true"
-                    className={`px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold animate-delta-pop ${
-                      lastChangeDelta.improved
-                        ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
-                        : 'bg-[#1A212D] border-[#39465A] text-amber-300'
+                    className={`w-2 h-2 rounded-full ${
+                      isDegradedNow ? 'bg-amber-400' : 'bg-emerald-400'
                     }`}
-                  >
-                    {lastChangeDelta.label}: {lastChangeDelta.summary}
-                  </span>
-                )}
+                  />
+                  <span>Objective</span>
+                  <ChevronRight
+                    className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-100 ${
+                      showObjective ? 'rotate-90' : ''
+                    }`}
+                  />
+                </button>
 
-                {mission?.mode === 'INCIDENT' ? (
-                  <>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
-                        incidentActionsUsed >= (incidentMaxActions ?? mission?.maxActions ?? 4)
-                          ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
-                          : 'bg-[#1A212D] border-[#39465A] text-slate-300'
-                      }`}
-                      title="Topology and configuration edits allowed for this incident"
-                    >
-                      Actions: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
-                    </span>
-                    {onOpenIncidentConsole && (
+                {showObjective && (
+                  <div
+                    data-testid="objective-popover"
+                    className="p-3.5 rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] space-y-2.5 w-[380px] max-w-[calc(100vw-2rem)]"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                            mission?.mode === 'INCIDENT'
+                              ? 'bg-rose-950/70 border-rose-500/50 text-rose-300'
+                              : mission?.track === 'LEARN'
+                              ? 'bg-teal-950/70 border-teal-500/50 text-teal-300'
+                              : mission?.mode === 'SANDBOX_SCENARIO'
+                              ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
+                              : 'cat-badge-storage'
+                          }`}
+                        >
+                          {mission?.track === 'LEARN'
+                            ? `Learn · Ch. ${mission.chapterOrder || 1} · Level ${mission.levelInChapter || 1}`
+                            : mission?.mode === 'SANDBOX_SCENARIO'
+                            ? 'Build From Scratch'
+                            : mission?.concept || 'Scenario'}
+                        </span>
+                        {mission?.mode === 'INCIDENT' && (
+                          <span className="px-2 py-0.5 rounded-md bg-[#1A212D] border border-[#283140] font-mono text-[10px] font-semibold text-slate-300">
+                            Actions: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
-                        onClick={onOpenIncidentConsole}
-                        className="px-2.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border border-[#39465A] bg-[#1A212D] hover:bg-[#242D3B] text-slate-100 transition-colors"
+                        onClick={() => setShowObjective(false)}
+                        className="p-0.5 rounded hover:bg-[#242D3B] text-slate-400 hover:text-slate-100"
+                        aria-label="Close Objective"
                       >
-                        <HelpCircle className="w-3 h-3 text-[#60A5FA]" />
-                        <span>Why?</span>
+                        <X className="w-3.5 h-3.5" />
                       </button>
-                    )}
-                  </>
-                ) : mission?.mode === 'SANDBOX_SCENARIO' ? (
-                  <button
-                    type="button"
-                    data-scenario-hint-btn="true"
-                    onClick={() => {
-                      const totalHints = (mission?.hints || mission?.progressiveHints || []).length;
-                      if (scenarioRevealedHintsCount === 0 && totalHints > 0 && onRevealScenarioHint) {
-                        onRevealScenarioHint();
-                        setShowHints(true);
-                      } else {
-                        setShowHints(v => !v);
-                      }
-                    }}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
-                      showHints
-                        ? 'bg-amber-600 border-amber-500 text-white'
-                        : 'bg-amber-950/50 border-amber-500/40 text-amber-300 hover:bg-amber-900/50'
-                    }`}
-                  >
-                    <HelpCircle className="w-3 h-3" />
-                    <span>
-                      {scenarioRevealedHintsCount > 0
-                        ? `Hints (${scenarioRevealedHintsCount})`
-                        : `Hint (-${mission?.hintCost ?? 1} ★)`}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setShowHints(v => !v)}
-                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-1 border transition-colors ${
-                      showHints
-                        ? 'bg-amber-600 border-amber-500 text-white'
-                        : 'bg-amber-950/50 border-amber-500/40 text-amber-300 hover:bg-amber-900/50'
-                    }`}
-                  >
-                    <HelpCircle className="w-3 h-3" />
-                    <span>Hints</span>
-                  </button>
-                )}
+                    </div>
 
-                {isDegradedNow && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (onOpenObservability) onOpenObservability('logs');
-                      else setShowAlerts(v => !v);
-                    }}
-                    data-degraded-pill="true"
-                    className="px-2 py-0.5 rounded-md bg-rose-950/80 hover:bg-rose-900/80 border border-rose-500/60 text-rose-300 text-[11px] font-bold flex items-center gap-1 transition-colors"
-                  >
-                    <AlertTriangle className="w-3 h-3 text-rose-400" />
-                    <span>Degraded · Inspect Logs</span>
-                  </button>
+                    <p className="text-xs text-slate-200 leading-relaxed font-medium">
+                      {mission?.mode === 'INCIDENT'
+                        ? (mission?.symptomTitle || mission?.objective)
+                        : mission?.mode === 'SANDBOX_SCENARIO'
+                        ? `${mission?.objective || ''} — Goals: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% availability, <= ${mission?.slos?.p99Ms ?? 360} ms slowest 1% latency, $${(mission?.budget ?? 3800).toLocaleString()} budget.`
+                        : mission?.objective}
+                    </p>
+
+                    {lastChangeDelta && (
+                      <div
+                        key={lastChangeDelta.ts}
+                        data-change-delta="true"
+                        className={`px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold ${
+                          lastChangeDelta.improved
+                            ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
+                            : 'bg-[#1A212D] border-[#39465A] text-amber-300'
+                        }`}
+                      >
+                        {lastChangeDelta.label}: {lastChangeDelta.summary}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {mission?.mode === 'INCIDENT' && onOpenIncidentConsole && (
+                        <button
+                          type="button"
+                          onClick={onOpenIncidentConsole}
+                          className="px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border border-[#39465A] bg-[#1A212D] hover:bg-[#242D3B] text-slate-100"
+                        >
+                          <HelpCircle className="w-3 h-3" />
+                          <span>Why?</span>
+                        </button>
+                      )}
+
+                      {mission?.mode === 'SANDBOX_SCENARIO' ? (
+                        <button
+                          type="button"
+                          data-scenario-hint-btn="true"
+                          onClick={() => {
+                            const totalHints = (mission?.hints || mission?.progressiveHints || []).length;
+                            if (scenarioRevealedHintsCount === 0 && totalHints > 0 && onRevealScenarioHint) {
+                              onRevealScenarioHint();
+                              setShowHints(true);
+                            } else {
+                              setShowHints(v => !v);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border ${
+                            showHints
+                              ? 'bg-amber-600 border-amber-500 text-white'
+                              : 'bg-amber-950/50 border-amber-500/40 text-amber-300 hover:bg-amber-900/50'
+                          }`}
+                        >
+                          <HelpCircle className="w-3 h-3" />
+                          <span>
+                            {scenarioRevealedHintsCount > 0
+                              ? `Hints (${scenarioRevealedHintsCount})`
+                              : `Hint (-${mission?.hintCost ?? 1} ★)`}
+                          </span>
+                        </button>
+                      ) : mission?.guidance?.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowHints(v => !v)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 border ${
+                            showHints
+                              ? 'bg-amber-600 border-amber-500 text-white'
+                              : 'bg-amber-950/50 border-amber-500/40 text-amber-300 hover:bg-amber-900/50'
+                          }`}
+                        >
+                          <HelpCircle className="w-3 h-3" />
+                          <span>Hints</span>
+                        </button>
+                      )}
+
+                      {isDegradedNow && onOpenObservability && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenObservability('logs')}
+                          data-degraded-pill="true"
+                          className="px-2.5 py-1 rounded-md bg-rose-950/70 hover:bg-rose-900/70 border border-rose-500/50 text-rose-200 text-[11px] font-semibold flex items-center gap-1"
+                        >
+                          <AlertTriangle className="w-3 h-3 text-rose-400" />
+                          <span>Degraded · Inspect Logs</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {mission?.mode === 'SANDBOX_SCENARIO' && Array.isArray(mission?.stages) && mission.stages.length > 0 && onSelectScenarioStage && (
+                      <div
+                        data-scenario-stages="true"
+                        className="pt-2 border-t border-[#283140] flex flex-wrap items-center gap-1.5"
+                      >
+                        <span className="text-[10px] font-mono font-bold uppercase text-slate-400 mr-1">
+                          Stage:
+                        </span>
+                        {mission.stages.map((s, idx) => {
+                          const isActive = idx === scenarioStageIdx;
+                          const shortLabel = (s.label || `Stage ${idx + 1}`).replace(/^Stage \d+:\s*/i, '');
+                          return (
+                            <button
+                              key={s.stage ?? idx}
+                              type="button"
+                              data-stage-btn={idx}
+                              onClick={() => onSelectScenarioStage(idx)}
+                              className={`px-2 py-1 rounded-md border text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+                                isActive
+                                  ? 'bg-emerald-700 border-emerald-500 text-white'
+                                  : 'bg-[#1A212D] border-[#283140] text-slate-300 hover:bg-[#242D3B]'
+                              }`}
+                            >
+                              <span className="font-mono">{idx + 1}.</span>
+                              <span>{shortLabel}</span>
+                              <span className={`font-mono text-[10px] ${isActive ? 'text-emerald-100' : 'text-slate-400'}`}>
+                                {Number(s.rps || 0).toLocaleString()}/s
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 )}
-              </div>
+              </>
             );
           })()}
-
-          {mission?.mode === 'SANDBOX_SCENARIO' && Array.isArray(mission?.stages) && mission.stages.length > 0 && onSelectScenarioStage && (
-            <div
-              data-scenario-stages="true"
-              className="px-2.5 py-1.5 rounded-xl bg-[#141922] border-2 border-[#39465A] shadow-[var(--shadow-panel)] flex flex-wrap items-center gap-1.5"
-            >
-              <span className="text-[10px] font-mono font-bold uppercase text-slate-400 mr-1">
-                Preview Stage:
-              </span>
-              {mission.stages.map((s, idx) => {
-                const isActive = idx === scenarioStageIdx;
-                const shortLabel = (s.label || `Stage ${idx + 1}`).replace(/^Stage \d+:\s*/i, '');
-                return (
-                  <button
-                    key={s.stage ?? idx}
-                    type="button"
-                    data-stage-btn={idx}
-                    onClick={() => onSelectScenarioStage(idx)}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold transition-colors flex items-center gap-1 ${
-                      isActive
-                        ? 'bg-emerald-600 border-emerald-500 text-white'
-                        : 'bg-[#1A212D] border-[#283140] text-slate-300 hover:bg-[#242D3B]'
-                    }`}
-                  >
-                    <span className="font-mono">{idx + 1}.</span>
-                    <span>{shortLabel}</span>
-                    <span className={`font-mono text-[10px] ${isActive ? 'text-emerald-100' : 'text-slate-400'}`}>
-                      {Number(s.rps || 0).toLocaleString()}/s
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
 
           {mission?.mode === 'INCIDENT' && incidentReplayKeyframes.length > 0 && (
             <div
               data-incident-replay="true"
-              className="px-3 py-2 rounded-xl bg-[#141922] border-2 border-[#39465A] shadow-[var(--shadow-panel)] flex flex-wrap items-center gap-2.5"
+              className="px-3 py-2 rounded-xl bg-[#141922] border border-[#39465A] shadow-[var(--shadow-panel)] flex flex-wrap items-center gap-2.5"
             >
               {onToggleReplayPlay && (
                 <button
@@ -1028,7 +1057,7 @@ export function CanvasGrid({
                   className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] flex items-center gap-1 ${
                     isReplayPlaying
                       ? 'bg-amber-600 border-amber-500 text-white'
-                      : 'bg-blue-600 border-blue-500 text-white'
+                      : 'bg-[#2563EB] border-[#3B82F6] text-white'
                   }`}
                 >
                   {isReplayPlaying ? <Pause className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
@@ -1044,7 +1073,7 @@ export function CanvasGrid({
                     onClick={() => onSelectReplayStep && onSelectReplayStep(idx)}
                     className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors ${
                       incidentReplayIdx === idx
-                        ? 'bg-blue-600 border-blue-500 text-white'
+                        ? 'bg-[#2563EB] border-[#3B82F6] text-white'
                         : 'bg-[#1A212D] border-[#283140] text-slate-300 hover:border-[#39465A]'
                     }`}
                   >
@@ -1070,18 +1099,11 @@ export function CanvasGrid({
                               ? 'Headroom plus controlled retries kept users served.'
                               : 'Watch wire dots, server slots, and DB tank above.'}
               </span>
-
-              <div className="hidden sm:flex items-center gap-2 ml-auto text-[10px] font-mono text-slate-400">
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#2DD4BF]" />Ok</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Fail</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-orange-400" />Retry</span>
-                <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Shed</span>
-              </div>
             </div>
           )}
 
           {showHints && mission?.mode === 'SANDBOX_SCENARIO' && (
-            <div data-scenario-hints="true" className="p-3.5 rounded-xl bg-[#1A212D] border-2 border-[#39465A] shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
+            <div data-scenario-hints="true" className="p-3.5 rounded-xl bg-[#1A212D] border border-[#39465A] shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
                   Paid Investigation Hints (-{mission?.hintCost ?? 1} ★ each)
@@ -1125,7 +1147,7 @@ export function CanvasGrid({
           )}
 
           {showHints && mission?.mode !== 'INCIDENT' && mission?.mode !== 'SANDBOX_SCENARIO' && mission?.guidance && (
-            <div className="p-3.5 rounded-xl bg-[#1A212D] border-2 border-[#39465A] shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
+            <div className="p-3.5 rounded-xl bg-[#1A212D] border border-[#39465A] shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-amber-400 uppercase tracking-wide">
                   Step-by-Step Guide
@@ -1152,32 +1174,18 @@ export function CanvasGrid({
           )}
 
           {showAlerts && !onOpenObservability && activeAlerts.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-[#1A212D] border-2 border-rose-500/70 shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
+            <div className="p-3.5 rounded-xl bg-[#1A212D] border border-rose-500/60 shadow-[var(--shadow-panel)] space-y-2 max-w-xl">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold text-rose-400 uppercase tracking-wide">
-                  Topology Warnings
+                  System Warnings
                 </span>
-                <div className="flex items-center gap-2">
-                  {onAutoWire && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onAutoWire();
-                        setShowAlerts(false);
-                      }}
-                      className="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold"
-                    >
-                      Auto-Fix Wires
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowAlerts(false)}
-                    className="text-slate-400 hover:text-slate-100"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAlerts(false)}
+                  className="text-slate-400 hover:text-slate-100"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
               <ul className="space-y-1 text-xs text-rose-300">
                 {activeAlerts.map((err, i) => (

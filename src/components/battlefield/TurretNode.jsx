@@ -34,10 +34,12 @@ export function TurretNode({
   animationMode = 'full',
   tierUpgradeDeltaPreview = null,
   flipQuickBar = false,
+  zoom = 1,
   groupCount = 1,
   groupIndex = 1,
   onSelect,
   onDoubleClick,
+  onOpenBehaviorTab = null,
   status,
   onDragStart,
   onStartWire,
@@ -50,6 +52,7 @@ export function TurretNode({
   onUpdateCount,
   onDeleteNode
 }) {
+  const showDetails = Boolean(isSelected || zoom >= 1.15);
   const reg = WEAPON_REGISTRY[node.type];
   if (!reg) return null;
 
@@ -310,80 +313,63 @@ export function TurretNode({
       )}
 
       {/* Tactile Floating Quick-Action Bar */}
+      {/* Compact Layer 2 Floating Micro Toolbar: Tier, Behavior, Delete */}
       {isSelected && (
         <div
+          data-testid="card-floating-toolbar"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           className={`absolute ${
-            showQuickBarBelow ? '-bottom-12' : '-top-12'
-          } left-1/2 -translate-x-1/2 bg-[#1A212D] border-2 border-[#39465A] shadow-[0_4px_12px_rgba(3,6,12,0.55)] rounded-xl px-1.5 py-1 flex items-center gap-1 z-30 whitespace-nowrap`}
+            showQuickBarBelow ? '-bottom-11' : '-top-11'
+          } left-1/2 -translate-x-1/2 bg-[#1A212D] border border-[#39465A] shadow-[var(--shadow-panel)] rounded-lg px-1.5 py-1 flex items-center gap-1 z-30 whitespace-nowrap`}
         >
           <button
             type="button"
             disabled={currentTier <= 1}
             onClick={() => onDowngradeTier && onDowngradeTier(node.id)}
-            title="Smaller Size (Refund)"
-            className="px-1.5 py-0.5 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-[10px] font-mono font-bold text-slate-100 flex items-center"
+            title="Decrease Tier"
+            aria-label="Decrease Tier"
+            className="px-1.5 py-0.5 rounded bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-[10px] font-mono font-bold text-slate-100 flex items-center"
           >
             <ChevronDown className="w-3 h-3" />
           </button>
-          <span className="text-[10px] font-mono font-bold text-slate-100 px-0.5">
+          <span className="text-[10px] font-mono font-bold text-slate-100 px-1 tabular-nums">
             T{currentTier}
           </span>
           <button
             type="button"
             disabled={currentTier >= maxTier}
             onClick={() => onUpgradeTier && onUpgradeTier(node.id)}
-            title="Upgrade Size Tier"
-            className="px-1.5 py-0.5 rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-30 text-[10px] font-mono font-bold text-white flex items-center"
+            title="Increase Tier"
+            aria-label="Increase Tier"
+            className="px-1.5 py-0.5 rounded bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-30 text-[10px] font-mono font-bold text-white flex items-center"
           >
             <ChevronUp className="w-3 h-3" />
           </button>
 
-          <div className="w-[1px] h-3.5 bg-[#39465A] mx-0.5" />
+          <div className="w-[1px] h-3.5 bg-[#283140] mx-0.5" />
 
           <button
             type="button"
-            disabled={groupCount <= 1}
-            onClick={() => onUpdateCount && onUpdateCount(node.id, groupCount - 1)}
-            title="Remove 1 sibling card"
-            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] disabled:opacity-30 text-slate-100"
+            data-testid="card-toolbar-behavior"
+            onClick={() => {
+              if (onOpenBehaviorTab) onOpenBehaviorTab(node.id);
+              else if (onDoubleClick) onDoubleClick();
+            }}
+            title="Open Behavior settings"
+            className="px-2 py-0.5 rounded bg-[#242D3B] hover:bg-[#2F3A4C] text-slate-100 text-[10px] font-semibold flex items-center gap-1"
           >
-            <Minus className="w-2.5 h-2.5" />
-          </button>
-          <span
-            data-group-count-badge="true"
-            style={{ color: meta.accent }}
-            className="text-[10px] font-mono font-bold px-0.5"
-            title={`${groupCount} cards in this group (budget-limited)`}
-          >
-            {groupCount}x
-          </span>
-          <button
-            type="button"
-            onClick={() => onUpdateCount && onUpdateCount(node.id, groupCount + 1)}
-            title="Add another unwired copy (separate card)"
-            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] text-slate-100"
-          >
-            <Plus className="w-2.5 h-2.5" />
-          </button>
-
-          <div className="w-[1px] h-3.5 bg-[#39465A] mx-0.5" />
-
-          <button
-            type="button"
-            onClick={onDoubleClick}
-            title="Inspect & Configure"
-            className="p-1 rounded-md bg-[#242D3B] hover:bg-[#2F3A4C] text-sky-300"
-          >
-            <Sliders className="w-3 h-3" />
+            <Sliders className="w-3 h-3 text-slate-300" />
+            <span>Behavior</span>
           </button>
 
           <button
             type="button"
+            data-testid="card-toolbar-delete"
             onClick={() => onDeleteNode && onDeleteNode(node.id)}
-            title="Remove (Del)"
-            className="p-1 rounded-md bg-rose-950/70 hover:bg-rose-600 text-rose-300 hover:text-white transition-colors"
+            title="Delete Card (Del)"
+            aria-label="Delete Card"
+            className="p-1 rounded bg-rose-950/70 hover:bg-rose-700 text-rose-300 hover:text-white transition-colors"
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -401,11 +387,11 @@ export function TurretNode({
         onCompleteWire={onCompleteWire}
       />
 
-      {/* Top Row */}
-      <div className="flex items-start justify-between gap-2 relative z-[1]">
+      {/* Top Row: Name + Tier (Minimal on Rest Card, Rich on Semantic Zoom / Select) */}
+      <div className="flex items-start justify-between gap-2 relative z-[1]" data-detail-level={showDetails ? 'detailed' : 'summary'}>
         <div className="flex items-center gap-2 min-w-0">
           <div
-            className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+            className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
               currentTier === 3
                 ? `ring-1 ${!isUnconnected && loadRatio > 0 ? 'animate-tier-ultra' : ''}`
                 : currentTier === 2
@@ -417,46 +403,80 @@ export function TurretNode({
               borderColor: currentTier >= 2 ? meta.accent : meta.iconBorder
             }}
           >
-            <ComponentIcon iconName={reg.icon} color={meta.accent} className="w-4 h-4" />
+            <ComponentIcon iconName={reg.icon} color={meta.accent} className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-bold text-slate-100 truncate leading-tight flex items-center gap-1">
+            <div className="text-[11px] font-bold text-slate-100 truncate leading-tight flex items-center gap-1">
               <span className="truncate">{meta.shortName}</span>
             </div>
-            <div className="text-[10px] text-slate-400 truncate mt-0.5">
-              {meta.tierNames[currentTier - 1] || tierData.name}
-            </div>
+            {showDetails ? (
+              <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                {meta.tierNames[currentTier - 1] || tierData.name}
+              </div>
+            ) : (
+              <div data-cap-readout="true" className="text-[10px] font-mono text-slate-300 font-semibold truncate mt-0.5 tabular-nums">
+                {totalRps}
+              </div>
+            )}
           </div>
         </div>
 
         <div className="flex flex-col items-end gap-1 shrink-0">
-          <TierStrengthBars tier={currentTier} maxTier={maxTier} activeColor={meta.accent} />
           <div className="flex items-center gap-1">
-            {currentTier >= 2 && (
-              <span
-                style={{
-                  backgroundColor: currentTier === 3 ? meta.accent : meta.iconBg,
-                  borderColor: currentTier === 3 ? meta.accent : meta.iconBorder,
-                  color: currentTier === 3 ? '#0D1117' : meta.accent
-                }}
-                className="px-1 py-0.5 rounded border font-mono text-[8.5px] font-extrabold leading-none"
-              >
-                T{currentTier}
-              </span>
-            )}
-            {groupCount > 1 && (
+            <span
+              data-card-tier-badge="true"
+              style={{
+                backgroundColor: currentTier === 3 ? meta.accent : meta.iconBg,
+                borderColor: currentTier === 3 ? meta.accent : meta.iconBorder,
+                color: currentTier === 3 ? '#0D1117' : meta.accent
+              }}
+              className="px-1.5 py-0.5 rounded border font-mono text-[9px] font-bold leading-none tabular-nums"
+            >
+              T{currentTier}
+            </span>
+            {showDetails && groupCount > 1 && (
               <span
                 data-instance-badge="true"
                 className="px-1 py-0.5 rounded border border-[#39465A] bg-[#10141B] font-mono text-[8.5px] font-bold text-slate-200 leading-none"
               >
-                #{groupIndex}
+                #{groupIndex} ({groupCount}x)
               </span>
             )}
           </div>
+          {showDetails && (
+            <TierStrengthBars tier={currentTier} maxTier={maxTier} activeColor={meta.accent} />
+          )}
         </div>
       </div>
 
-      {node.type === 'DATABASE' || node.type === 'SHARD_DB' ? (
+      {!showDetails ? (
+        /* Layer 1 Summary Card Footer: One Health Bar ONLY */
+        <div className="pt-1.5 border-t border-[#283140] relative z-[1]">
+          <div className="flex items-center justify-between text-[10px] mb-1">
+            <span className={`font-semibold flex items-center gap-1.5 truncate ${statusTextClass}`}>
+              {isUnconnected ? (
+                <>
+                  <Unplug className="w-3 h-3 shrink-0" />
+                  <span className="truncate">{statusText}</span>
+                </>
+              ) : (
+                <>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot}`} />
+                  <span className="truncate">{statusText}</span>
+                </>
+              )}
+            </span>
+          </div>
+          <div className="w-full h-1.5 bg-[#10141B] border border-[#283140] rounded-full overflow-hidden">
+            <div
+              className={`w-full h-full rounded-full scale-bar-fill ${barColor}`}
+              style={{
+                transform: `scaleX(${isUnconnected ? 1 : Math.max(0, Math.min(1, loadPct / 100))})`
+              }}
+            />
+          </div>
+        </div>
+      ) : node.type === 'DATABASE' || node.type === 'SHARD_DB' ? (
         <div className="flex items-stretch justify-between gap-2 pt-1 border-t border-[#283140] flex-1 min-h-0">
           <div className="flex flex-col justify-between min-w-0 flex-1 py-0.5">
             <div data-cap-readout="true" className="text-[10px] font-mono text-slate-200 font-bold truncate">{totalRps}</div>

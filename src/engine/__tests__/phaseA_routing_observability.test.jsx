@@ -436,6 +436,7 @@ describe('Phase A: Free Directed Routing & Engine Observability', () => {
         trafficProfile={{ read: 0.7, write: 0.3, static: 0, bot: 0 }}
         activeAlerts={[]}
         onOpenObservability={() => {}}
+        defaultObjectiveOpen
       />
     );
     expect(canvasDegradedHtml).toContain('Degraded · Inspect Logs');

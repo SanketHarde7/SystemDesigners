@@ -142,6 +142,7 @@ describe('Part 3: Cache chapter, working-set eviction model, and stampede protec
           metrics={{ errorRate: 0, nodeStatus: {} }}
           onSelectNode={() => {}}
           onMoveNode={() => {}}
+          defaultObjectiveOpen
         />
       );
       expect(canvasHtml).toContain(`Learn · Ch. 2 · Level ${idx + 1}`);
@@ -452,6 +453,7 @@ describe('Part 3: Cache chapter, working-set eviction model, and stampede protec
       <TurretNode
         node={cacheNode}
         nodes={[cacheNode]}
+        zoom={1.25}
         status={{
           isUnconnected: false,
           hasWire: true,

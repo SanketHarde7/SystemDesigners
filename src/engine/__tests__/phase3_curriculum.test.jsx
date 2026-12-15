@@ -173,7 +173,7 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
         onToggleAnalytics={() => {}}
       />
     );
-    expect(actionHeader).toContain('data-wire-btn="true"');
+    expect(actionHeader).not.toContain('data-wire-btn="true"');
   });
 
   it('implements capacity-aware Least-Conn vs equal-per-instance Round-Robin split in the engine', () => {
@@ -225,6 +225,7 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
           metrics={{ errorRate: 0, nodeStatus: {} }}
           onSelectNode={() => {}}
           onMoveNode={() => {}}
+          defaultObjectiveOpen
         />
       );
       expect(canvasHtml).toContain(`Learn · Ch. 1 · Level ${idx + 1}`);

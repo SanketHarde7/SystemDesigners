@@ -110,6 +110,7 @@ describe('Part 1: Motion foundation, canvas particles, micro-feel & sound hooks'
         starsTotal={0}
         isMuted
         animationMode="calm"
+        defaultMoreOpen
       />
     );
     // Uses transform scaleX instead of animating width

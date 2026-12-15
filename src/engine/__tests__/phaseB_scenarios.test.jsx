@@ -347,6 +347,7 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
         onSelectScenarioStage={() => {}}
         scenarioRevealedHintsCount={1}
         onRevealScenarioHint={() => {}}
+        defaultObjectiveOpen
       />
     );
     expect(canvasHtml).toContain('Build From Scratch');
@@ -395,7 +396,7 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
         onRunTest={() => {}}
       />
     );
-    expect(headerHtml).toContain('BUILD');
+    expect(headerHtml).toContain('Action');
     expect(headerHtml).toContain('Launch Day: Small Shop');
   });
 
