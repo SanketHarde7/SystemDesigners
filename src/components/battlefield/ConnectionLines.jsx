@@ -246,8 +246,8 @@ export function ConnectionLines({
             >
               <title>
                 {onSelectEdge
-                  ? `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err (click to inspect)`
-                  : `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err (click to remove)`}
+                  ? `${Math.round(telemetry.rps).toLocaleString()} requests per second · ${telemetry.latencyMs} milliseconds delay · ${telemetry.errorPct}% errors (click to inspect)`
+                  : `${Math.round(telemetry.rps).toLocaleString()} requests per second · ${telemetry.latencyMs} milliseconds delay · ${telemetry.errorPct}% errors (click to remove)`}
               </title>
               {showWires && (
                 <>
@@ -324,8 +324,8 @@ export function ConnectionLines({
         {/* 2b. Lightweight Hover Tooltip showing exact RPS, Latency ms, and Error % */}
         {showLabels && hoveredEdge && (() => {
           const { curve, telemetry } = hoveredEdge;
-          const text = `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs}ms · ${telemetry.errorPct}% err`;
-          const w = Math.max(122, text.length * 6.1 + 16);
+          const text = `${formatCompactRps(telemetry.rps)} · ${telemetry.latencyMs} milliseconds · ${telemetry.errorPct}% errors`;
+          const w = Math.max(150, text.length * 6.0 + 18);
           const tx = curve.midX;
           const ty = curve.midY - 42;
           return (

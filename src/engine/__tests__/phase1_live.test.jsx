@@ -117,13 +117,13 @@ describe('Phase 1: Live Simulation Mode', () => {
     );
 
     expect(html).toContain('Run');
-    expect(html).toContain('Step 1s');
-    expect(html).toContain('1x');
-    expect(html).toContain('Spike');
+    expect(html).toContain('Step 1 second');
+    expect(html).toContain('1x speed');
+    expect(html).toContain('Burst');
     expect(html).toContain('Reset');
-    expect(html).toContain('RPS');
-    expect(html).toContain('Latency');
-    expect(html).toContain('Error Rate');
-    expect(html).toContain('Queue Backlog');
+    expect(html).toContain('Requests per second (RPS)');
+    expect(html).toContain('Slowest 1% of requests (p99 latency)');
+    expect(html).toContain('Failed requests percentage');
+    expect(html).toContain('Waiting messages in queue');
   });
 });

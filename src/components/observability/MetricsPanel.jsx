@@ -173,15 +173,21 @@ export function MetricsPanel({
 
           {/* 4 Numeric KPI Tiles (Strictly 0 when rpsIn === 0) */}
           <div className="grid grid-cols-2 gap-2 font-mono">
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
-              <span className="text-[9px] text-slate-400 block">REQ IN / OUT</span>
+            <div
+              className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]"
+              title="Incoming requests received and outgoing requests forwarded per second."
+            >
+              <span className="text-[9px] text-slate-400 block">INCOMING / OUTGOING</span>
               <span className="text-sm font-bold text-slate-100">
                 {selectedMetrics.rpsIn.toLocaleString()}/s · {selectedMetrics.rpsOut.toLocaleString()}/s
               </span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
-              <span className="text-[9px] text-slate-400 block">ERROR RATE</span>
+            <div
+              className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]"
+              title="Percentage of incoming requests failing or timing out here."
+            >
+              <span className="text-[9px] text-slate-400 block">FAILURE PERCENTAGE</span>
               <span
                 className={`text-sm font-bold ${
                   selectedMetrics.errorRate > 0.05 ? 'text-rose-400' : 'text-emerald-400'
@@ -191,29 +197,35 @@ export function MetricsPanel({
               </span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
-              <span className="text-[9px] text-slate-400 block">LATENCY (P50 / P95 / P99)</span>
+            <div
+              className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]"
+              title="Response time for typical 50%, slow 5%, and slowest 1% of requests."
+            >
+              <span className="text-[9px] text-slate-400 block">RESPONSE SPEED (MEDIAN · 5% · SLOWEST 1%)</span>
               <span className="text-[11px] font-bold text-slate-100">
                 {selectedMetrics.p50Ms} / {selectedMetrics.p95Ms} / {selectedMetrics.p99Ms} ms
               </span>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+            <div
+              className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]"
+              title="Current processor or memory usage saturation percentage."
+            >
               <span className="text-[9px] text-slate-400 block">
                 {selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE'
-                  ? 'CPU / HIT RATE'
+                  ? 'PROCESSOR / HIT RATE'
                   : selectedMetrics.nodeType === 'MESSAGE_QUEUE'
-                    ? 'CPU / QUEUE DEPTH'
+                    ? 'PROCESSOR / QUEUE DEPTH'
                     : selectedMetrics.nodeType === 'SERVER' || selectedMetrics.nodeType === 'LAMBDA'
-                      ? 'CPU / CONN POOL'
+                      ? 'PROCESSOR / CONNECTION POOL'
                       : 'SATURATION'}
               </span>
               <span className="text-[11px] font-bold text-slate-100">
                 {selectedMetrics.cpuPct}%
                 {selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE'
-                  ? ` · ${Math.round((selectedMetrics.cacheHitRate || 0) * 100)}% hit${
+                  ? ` · ${Math.round((selectedMetrics.cacheHitRate || 0) * 100)}% hit rate${
                       (selectedMetrics.cacheEvictionsRps || 0) > 0
-                        ? ` · ${selectedMetrics.cacheEvictionsRps.toLocaleString()} evict/s`
+                        ? ` · ${selectedMetrics.cacheEvictionsRps.toLocaleString()} evictions per second`
                         : ''
                     }`
                   : selectedMetrics.nodeType === 'MESSAGE_QUEUE'
@@ -289,13 +301,14 @@ export function MetricsPanel({
           {selectedMetrics.rpsIn === 0 && (
             <div
               data-zero-traffic-metrics="true"
+              title="Zero traffic is currently entering this component."
               className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 font-mono text-[10px] text-amber-200 flex items-center justify-between gap-2"
             >
-              <span>Requests in: 0/s</span>
+              <span>Requests in: 0 requests per second</span>
               <span>
                 {selectedMetrics.nodeType === 'CACHE' || selectedMetrics.nodeType === 'SEARCH_ENGINE'
                   ? 'Hit rate: 0%'
-                  : 'Requests out: 0/s'}
+                  : 'Requests out: 0 requests per second'}
               </span>
             </div>
           )}
@@ -306,10 +319,10 @@ export function MetricsPanel({
                 height={48}
                 points={selectedSeries}
                 series={[
-                  { key: 'rpsIn', label: 'In', color: getCategoryToken(selectedMetrics.nodeType).color },
-                  { key: 'rpsOut', label: 'Out', color: 'var(--status-ok)' }
+                  { key: 'rpsIn', label: 'Requests In', color: getCategoryToken(selectedMetrics.nodeType).color },
+                  { key: 'rpsOut', label: 'Requests Out', color: 'var(--status-ok)' }
                 ]}
-                unit="/s"
+                unit="/second"
               />
             </div>
 
@@ -318,11 +331,11 @@ export function MetricsPanel({
                 height={48}
                 points={selectedSeries}
                 series={[
-                  { key: 'p50Ms', label: 'p50', color: 'var(--cat-network)' },
-                  { key: 'p95Ms', label: 'p95', color: 'var(--status-warn)' },
-                  { key: 'p99Ms', label: 'p99', color: 'var(--status-danger)' }
+                  { key: 'p50Ms', label: 'Median (p50)', color: 'var(--cat-network)' },
+                  { key: 'p95Ms', label: 'Slow 5% (p95)', color: 'var(--status-warn)' },
+                  { key: 'p99Ms', label: 'Slowest 1% (p99)', color: 'var(--status-danger)' }
                 ]}
-                unit="ms"
+                unit=" ms"
               />
             </div>
 
@@ -331,9 +344,9 @@ export function MetricsPanel({
                 height={48}
                 points={selectedSeries}
                 series={[
-                  { key: 'cpuPct', label: 'CPU %', color: getCategoryToken(selectedMetrics.nodeType).color },
+                  { key: 'cpuPct', label: 'Processor %', color: getCategoryToken(selectedMetrics.nodeType).color },
                   ...(selectedMetrics.nodeType === 'SERVER' || selectedMetrics.nodeType === 'LAMBDA'
-                    ? [{ key: 'poolPct', label: 'Pool %', color: 'var(--status-danger)' }]
+                    ? [{ key: 'poolPct', label: 'Connection Pool %', color: 'var(--status-danger)' }]
                     : [])
                 ]}
                 unit="%"
@@ -375,19 +388,19 @@ export function MetricsPanel({
                     <span className="font-bold text-slate-100 text-[11px] truncate">{nm.service}</span>
                     {isZeroTraffic && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-950 border border-amber-500/50 text-amber-300 text-[9px] font-bold shrink-0">
-                        0 req/s
+                        0 requests per second
                       </span>
                     )}
                   </div>
                   <span className="text-[10px] text-slate-400 shrink-0">
-                    {nm.rpsIn.toLocaleString()} in · {nm.rpsOut.toLocaleString()} out
+                    {nm.rpsIn.toLocaleString()} incoming · {nm.rpsOut.toLocaleString()} outgoing
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 mt-1 text-[10px]">
                   <span className={errPct > 5 ? 'text-rose-400 font-bold' : 'text-slate-400'}>
-                    Err {errPct}%
+                    Failed {errPct}%
                   </span>
-                  <span className="text-slate-400">p99 {nm.p99Ms}ms</span>
+                  <span className="text-slate-400">Slowest 1% (p99) {nm.p99Ms} ms</span>
                   <span
                     className={
                       nm.cpuPct > 100 || nm.poolPct > 95

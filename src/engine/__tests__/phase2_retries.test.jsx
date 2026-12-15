@@ -287,13 +287,13 @@ describe('Phase 2: Timeouts, Retries & Resilience Fixes', () => {
     const inspectorHtml = renderToStaticMarkup(
       <TurretInspector selectedNode={srvNode} budget={5000} currentCost={500} initialTab="rules" />
     );
-    expect(inspectorHtml).toContain('Request Timeout');
-    expect(inspectorHtml).toContain('Max Retries');
-    expect(inspectorHtml).toContain('Backoff Strategy');
-    expect(inspectorHtml).toContain('Retry Budget Cap');
-    expect(inspectorHtml).toContain('Circuit Breaker');
-    expect(inspectorHtml).toContain('Load Shedding');
-    expect(inspectorHtml).toContain('Idempotency Key');
+    expect(inspectorHtml).toContain('Maximum Wait Time (Request timeout)');
+    expect(inspectorHtml).toContain('Maximum Retry Attempts');
+    expect(inspectorHtml).toContain('Wait Between Retries (Backoff strategy)');
+    expect(inspectorHtml).toContain('Maximum Extra Retry Traffic (Retry budget)');
+    expect(inspectorHtml).toContain('Automatic Fault Cutout (Circuit breaker)');
+    expect(inspectorHtml).toContain('Drop Excess Traffic Early (Load shedding)');
+    expect(inspectorHtml).toContain('Duplicate Request Guard (Idempotency key)');
 
     const analyticsHtml = renderToStaticMarkup(
       <AnalyticsPanel
@@ -303,8 +303,8 @@ describe('Phase 2: Timeouts, Retries & Resilience Fixes', () => {
         metrics={{ serverLoad: 0.5, dbLoad: 0.5, latencyMs: 30, goodput: 1200, successRate: 1, attemptMultiplier: 1.5, totalAttemptsRps: 1800, timeoutMs: 250, maxRetries: 3 }}
       />
     );
-    expect(analyticsHtml).toContain('GOODPUT');
+    expect(analyticsHtml).toContain('DELIVERED (GOODPUT)');
     expect(analyticsHtml).toContain('SUCCESS RATE');
-    expect(analyticsHtml).toContain('ATTEMPTS');
+    expect(analyticsHtml).toContain('REQUEST ATTEMPTS');
   });
 });

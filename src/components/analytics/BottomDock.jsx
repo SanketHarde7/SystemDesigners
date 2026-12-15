@@ -11,11 +11,12 @@ import {
 import { LiveTimelineBar } from './LiveTimelineBar';
 import { LogsPanel } from '../observability/LogsPanel';
 import { ReplayScrubberBar } from './ReplayScrubberBar';
+import { UI_DOCK_STRINGS } from '../../constants/uiStrings';
 
 const DOCK_TABS = [
-  { id: 'charts', label: 'Charts', icon: Activity },
-  { id: 'logs', label: 'Logs', icon: Terminal },
-  { id: 'replay', label: 'Replay', icon: History }
+  { id: 'charts', label: UI_DOCK_STRINGS.tabs.charts.label, tooltip: UI_DOCK_STRINGS.tabs.charts.tooltip, icon: Activity },
+  { id: 'logs', label: UI_DOCK_STRINGS.tabs.logs.label, tooltip: UI_DOCK_STRINGS.tabs.logs.tooltip, icon: Terminal },
+  { id: 'replay', label: UI_DOCK_STRINGS.tabs.replay.label, tooltip: UI_DOCK_STRINGS.tabs.replay.tooltip, icon: History }
 ];
 
 /**
@@ -85,7 +86,8 @@ export function BottomDock({
             type="button"
             data-testid="bottom-dock-run-btn"
             onClick={onToggleRun}
-            aria-label={liveSession?.isRunning ? 'Pause Live Simulation' : 'Run Live Simulation'}
+            title={liveSession?.isRunning ? UI_DOCK_STRINGS.pauseTooltip : UI_DOCK_STRINGS.runTooltip}
+            aria-label={liveSession?.isRunning ? UI_DOCK_STRINGS.pauseLabel : UI_DOCK_STRINGS.runLabel}
             className={`h-7 px-2.5 rounded-lg border font-semibold text-[11px] flex items-center gap-1.5 transition-colors ${
               liveSession?.isRunning
                 ? 'bg-amber-600 hover:bg-amber-500 border-amber-500 text-white'
@@ -95,21 +97,27 @@ export function BottomDock({
             {liveSession?.isRunning ? (
               <>
                 <Pause className="w-3 h-3 fill-current" />
-                <span>Pause</span>
+                <span>{UI_DOCK_STRINGS.pauseLabel}</span>
               </>
             ) : (
               <>
                 <Play className="w-3 h-3 fill-current" />
-                <span>Run</span>
+                <span>{UI_DOCK_STRINGS.runLabel}</span>
               </>
             )}
           </button>
 
-          <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-            t = {simTimeSec}s
+          <span
+            className="font-mono text-[11px] text-slate-400 tabular-nums"
+            title="Current elapsed seconds in the live simulation."
+          >
+            {simTimeSec} seconds
           </span>
 
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#1A212D] border border-[#283140] font-mono text-[11px] text-slate-200 tabular-nums">
+          <span
+            className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#1A212D] border border-[#283140] font-mono text-[11px] text-slate-200 tabular-nums"
+            title="Current completed request rate and response latency."
+          >
             <span>{goodputVal.toLocaleString()}/s delivered</span>
             <span className="text-slate-500">·</span>
             <span>{latencyVal} ms</span>
@@ -128,6 +136,7 @@ export function BottomDock({
                   type="button"
                   data-testid={`dock-tab-${tab.id}`}
                   aria-selected={isTabActive}
+                  title={tab.tooltip}
                   onClick={() => setTab(tab.id)}
                   className={`h-6 px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors ${
                     isTabActive

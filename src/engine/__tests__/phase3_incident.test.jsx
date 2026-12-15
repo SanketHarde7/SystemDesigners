@@ -345,7 +345,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         isMuted={false}
       />
     );
-    expect(headerHighLat).toContain('1180ms');
+    expect(headerHighLat).toContain('1180 milliseconds');
     expect(headerHighLat).not.toContain('>ERR<');
 
     const analyticsHighLat = renderToStaticMarkup(
@@ -358,7 +358,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
       />
     );
     expect(analyticsHighLat).toContain('267%');
-    expect(analyticsHighLat).toContain('CONN POOL');
+    expect(analyticsHighLat).toContain('CONNECTION POOL');
   });
 
   it('Fix 4: server initializes empty leaderboard without fake players and LeaderboardModal shows empty state', () => {
@@ -555,7 +555,7 @@ describe('Phase 3 & Audit Fixes: Incidents, Pool Limits, Sync Scaling & Clean Lo
         defaultObjectiveOpen
       />
     );
-    expect(canvasHtml).toContain('Actions: 3/4');
+    expect(canvasHtml).toContain('Actions left: 3/4');
     expect(canvasHtml).toContain('Why?');
     expect(canvasHtml).toContain('data-incident-replay="true"');
     expect(canvasHtml).toContain('Failed requests spawn retry dots and crowd server slots.');

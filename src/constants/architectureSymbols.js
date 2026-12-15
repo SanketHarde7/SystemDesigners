@@ -1,5 +1,6 @@
 // Token-driven stage & component visual metadata (Network, Compute, Cache, Messaging, Storage)
 import { COMPONENT_CATEGORIES, getComponentCategoryKey } from './themeTokens';
+import { COMPONENT_DISPLAY_NAMES } from './uiStrings';
 
 function buildTokenVisuals(catKey) {
   const cat = COMPONENT_CATEGORIES[catKey] || COMPONENT_CATEGORIES.compute;
@@ -72,130 +73,130 @@ export const STAGE_MAP = Object.fromEntries(ARCHITECTURE_STAGES.map(s => [s.id, 
 
 export const COMPONENT_SYMBOLS = {
   CDN: {
-    shortName: 'CDN',
+    shortName: COMPONENT_DISPLAY_NAMES.CDN.name,
     techTag: 'Cloudflare / CloudFront',
     roleSummary: 'Serves static media near users',
     stage: 'EDGE',
     ...buildTokenVisuals('network'),
     glyph: '🌐',
-    tierNames: ['Regional', 'Global', 'Hyper-Edge']
+    tierNames: ['Regional Edge', 'Global Edge', 'Hyper-Edge']
   },
   FIREWALL: {
-    shortName: 'Firewall / WAF',
-    techTag: 'WAF & Rate Limiter',
-    roleSummary: 'Blocks DDoS & malicious bots',
+    shortName: COMPONENT_DISPLAY_NAMES.FIREWALL.name,
+    techTag: 'Web Application Firewall and Rate Limiter',
+    roleSummary: 'Blocks malicious bots and traffic floods',
     stage: 'EDGE',
     ...buildTokenVisuals('network'),
     glyph: '🛡️',
-    tierNames: ['Basic IP', 'Smart WAF', 'AI Shield']
+    tierNames: ['Basic Internet Filtering', 'Smart Bot Filtering', 'Adaptive Shield']
   },
   LOAD_BALANCER: {
-    shortName: 'Load Balancer',
-    techTag: 'ALB / HAProxy',
+    shortName: COMPONENT_DISPLAY_NAMES.LOAD_BALANCER.name,
+    techTag: 'Application Load Balancer / HAProxy',
     roleSummary: 'Splits traffic across servers',
     stage: 'ROUTING',
     ...buildTokenVisuals('network'),
     glyph: '🔀',
-    tierNames: ['NGINX', 'ALB HA', 'Global Mesh']
+    tierNames: ['Single Router', 'High-Availability Pair', 'Global Mesh']
   },
   REVERSE_PROXY: {
-    shortName: 'Reverse Proxy',
+    shortName: COMPONENT_DISPLAY_NAMES.REVERSE_PROXY.name,
     techTag: 'NGINX / Envoy',
-    roleSummary: 'Terminates TLS & pools sockets',
+    roleSummary: 'Handles encryption and reuses network sockets',
     stage: 'ROUTING',
     ...buildTokenVisuals('network'),
     glyph: '🔁',
-    tierNames: ['NGINX', 'HA Pair', 'Envoy Mesh']
+    tierNames: ['Single Proxy', 'High-Availability Pair', 'Proxy Mesh']
   },
   API_GATEWAY: {
-    shortName: 'API Gateway',
-    techTag: 'Kong / Envoy',
-    roleSummary: 'Handles auth & API routing',
+    shortName: COMPONENT_DISPLAY_NAMES.API_GATEWAY.name,
+    techTag: 'Kong / Envoy Gateway',
+    roleSummary: 'Handles authentication and interface routing',
     stage: 'ROUTING',
     ...buildTokenVisuals('network'),
     glyph: '🛂',
-    tierNames: ['REST GW', 'Envoy', 'Mesh GW']
+    tierNames: ['Standard Gateway', 'Cluster Gateway', 'Global Gateway']
   },
   SERVER: {
-    shortName: 'App Server',
-    techTag: 'EC2 / VM Cluster',
-    roleSummary: 'Runs core backend logic',
+    shortName: COMPONENT_DISPLAY_NAMES.SERVER.name,
+    techTag: 'Virtual Machine Cluster',
+    roleSummary: 'Runs core application logic',
     stage: 'COMPUTE',
     ...buildTokenVisuals('compute'),
     glyph: '⚙️',
-    tierNames: ['Small VM', 'Compute VM', 'Metal VM']
+    tierNames: ['Small Machine', 'Compute Machine', 'High-Power Machine']
   },
   WORKER: {
-    shortName: 'Worker',
+    shortName: COMPONENT_DISPLAY_NAMES.WORKER.name,
     techTag: 'Queue Consumer Pool',
-    roleSummary: 'Drains async queue jobs',
+    roleSummary: 'Reads and writes queued background jobs',
     stage: 'COMPUTE',
     ...buildTokenVisuals('compute'),
     glyph: '🔨',
-    tierNames: ['Small Pool', 'Auto Group', 'Batch Sink']
+    tierNames: ['Small Worker Pool', 'Auto-Scaling Pool', 'Dedicated Batch Pool']
   },
   LAMBDA: {
-    shortName: 'Serverless',
-    techTag: 'AWS Lambda / Cloud Run',
-    roleSummary: 'Auto-scales sudden spikes',
+    shortName: COMPONENT_DISPLAY_NAMES.LAMBDA.name,
+    techTag: 'Serverless Compute',
+    roleSummary: 'Scales automatically for sudden bursts',
     stage: 'COMPUTE',
     ...buildTokenVisuals('compute'),
     glyph: '⚡',
-    tierNames: ['512MB', '2GB Fast', 'Zero-Cold']
+    tierNames: ['512 Megabyte Function', '2 Gigabyte Fast', 'Warm Zero-Cold Start']
   },
   CACHE: {
-    shortName: 'Cache',
+    shortName: COMPONENT_DISPLAY_NAMES.CACHE.name,
     techTag: 'Redis / Memcached',
-    roleSummary: 'Answers hot reads in <1ms',
+    roleSummary: 'Answers repeated reads quickly from memory',
     stage: 'BUFFER',
     ...buildTokenVisuals('cache'),
     glyph: '🚀',
-    tierNames: ['Single RAM', 'Sentinel HA', 'Cluster']
+    tierNames: ['Single Memory Node', 'High-Availability Sentinel', 'Memory Cluster']
   },
   SEARCH_ENGINE: {
-    shortName: 'Search Index',
-    techTag: 'Elasticsearch',
-    roleSummary: 'Fast text & filter queries',
+    shortName: COMPONENT_DISPLAY_NAMES.SEARCH_ENGINE.name,
+    techTag: 'Elasticsearch / OpenSearch',
+    roleSummary: 'Fast full-text and filter queries',
     stage: 'BUFFER',
     ...buildTokenVisuals('cache'),
     glyph: '🔍',
-    tierNames: ['1-Node', '3-Node', 'NVMe Pro']
+    tierNames: ['Single Search Node', 'Three-Node Cluster', 'Fast Flash Storage Cluster']
   },
   MESSAGE_QUEUE: {
-    shortName: 'Message Queue',
-    techTag: 'Kafka / SQS',
+    shortName: COMPONENT_DISPLAY_NAMES.MESSAGE_QUEUE.name,
+    techTag: 'Kafka / Simple Queue Service',
     roleSummary: 'Smooths bursty write traffic',
     stage: 'BUFFER',
     ...buildTokenVisuals('messaging'),
     glyph: '📨',
-    tierNames: ['SQS Queue', 'Kafka 3x', 'Kafka 9x']
+    tierNames: ['Managed Queue', 'Replicated Stream', 'Partitioned Stream']
   },
   DATABASE: {
-    shortName: 'Primary / Replica',
-    techTag: 'PostgreSQL / RDS',
-    roleSummary: 'Primary writes + read replicas',
+    shortName: COMPONENT_DISPLAY_NAMES.DATABASE.name,
+    techTag: 'Relational Database (SQL)',
+    roleSummary: 'Primary writes with optional read copies',
     stage: 'STORAGE',
     ...buildTokenVisuals('storage'),
     glyph: '🗄️',
-    tierNames: ['Single DB', 'Read Pool', 'Multi-AZ']
+    tierNames: ['Single Primary', 'Primary and Read Pool', 'Multi-Zone Database']
   },
   SHARD_DB: {
-    shortName: 'Sharded DB',
-    techTag: 'DynamoDB / Cassandra',
-    roleSummary: 'Massive parallel write scale',
+    shortName: COMPONENT_DISPLAY_NAMES.SHARD_DB.name,
+    techTag: 'Partitioned Database (NoSQL)',
+    roleSummary: 'Scales writes across many data partitions',
     stage: 'STORAGE',
     ...buildTokenVisuals('storage'),
     glyph: '🧩',
-    tierNames: ['4-Shard', '16-Shard', '64-Shard']
+    tierNames: ['4 Partitions', '16 Partitions', '64 Partitions']
   },
   OBJECT_STORAGE: {
-    shortName: 'Object Storage',
-    techTag: 'Amazon S3 / GCS',
-    roleSummary: 'Stores images, videos & logs',
+    shortName: COMPONENT_DISPLAY_NAMES.OBJECT_STORAGE.name,
+    techTag: 'Cloud Object Bucket Storage',
+    roleSummary: 'Stores images, videos, and backups',
     stage: 'STORAGE',
     ...buildTokenVisuals('storage'),
     glyph: '📦',
-    tierNames: ['Standard', 'Multi-Key', 'Express']
+    tierNames: ['Standard Bucket', 'Multi-Region Bucket', 'Express Low-Latency']
   }
 };
 

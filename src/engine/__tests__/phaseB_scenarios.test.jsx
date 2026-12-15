@@ -318,8 +318,8 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
     expect(trayHtml).toContain('In production:');
     expect(trayHtml).toContain('Load Balancer');
     expect(trayHtml).toContain('Reverse Proxy');
-    expect(trayHtml).toContain('Worker');
-    expect(trayHtml).toContain('Primary / Replica');
+    expect(trayHtml).toContain('Background Worker');
+    expect(trayHtml).toContain('Primary and Replica database');
 
     const canvasHtml = renderToStaticMarkup(
       <CanvasGrid
@@ -600,7 +600,7 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
     const overviewHtml = renderToStaticMarkup(
       <MetricsPanel nodes={danglingNodes} metrics={obs.lastMetrics} nodeHistory={obs.nodeHistory} selectedNodeId={null} />
     );
-    expect(overviewHtml).toContain('0 req/s');
+    expect(overviewHtml).toContain('0 requests per second');
     expect(overviewHtml).toContain('Hit 0%');
     expect(overviewHtml).not.toMatch(/\b(unused|misplaced|dangling)\b/i);
 
@@ -608,7 +608,7 @@ describe('Phase B: Data-Driven Build-From-Scratch Scenarios', () => {
       <MetricsPanel nodes={danglingNodes} metrics={obs.lastMetrics} nodeHistory={obs.nodeHistory} selectedNodeId="cache-1" />
     );
     expect(cacheDetailHtml).toContain('data-zero-traffic-metrics="true"');
-    expect(cacheDetailHtml).toContain('Requests in: 0/s');
+    expect(cacheDetailHtml).toContain('Requests in: 0 requests per second');
     expect(cacheDetailHtml).toContain('Hit rate: 0%');
     expect(cacheDetailHtml).not.toMatch(/\b(unused|misplaced|dangling)\b/i);
   });

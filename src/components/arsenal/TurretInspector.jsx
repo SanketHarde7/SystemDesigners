@@ -4,6 +4,7 @@ import { getComponentMeta, STAGE_MAP } from '../../constants/architectureSymbols
 import { getNodeCapacity } from '../../engine/simulation';
 import { getGroupSiblings } from '../../engine/groups';
 import { ComponentIcon, TierStrengthBars } from '../shared/VisualSymbols';
+import { UI_BEHAVIOR_STRINGS, UI_PANEL_STRINGS } from '../../constants/uiStrings';
 import { sfx } from '../../engine/audioManager';
 import {
   X,
@@ -109,8 +110,11 @@ export function ScaleOverviewSection({
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="font-bold text-slate-100">Hardware Size (Scale Up)</span>
+        <div
+          className="flex items-center justify-between"
+          title={UI_PANEL_STRINGS.scaleLabels.hardwareTooltip}
+        >
+          <span className="font-bold text-slate-100">{UI_PANEL_STRINGS.scaleLabels.hardwareHeading}</span>
           <span className="text-[10px] font-mono text-slate-400">
             Tier {currentTier} / {maxTier}
           </span>
@@ -164,12 +168,12 @@ export function ScaleOverviewSection({
                   </div>
                   <div style={{ color: meta.accent }} className="text-[10px] font-mono font-bold">
                     {tData.writeRps
-                      ? `Read ${cap.readRps.toLocaleString()} · Write ${cap.writeRps.toLocaleString()}`
-                      : tData.rps && `${cap.rps.toLocaleString()} req/s`}
-                    {tData.hitRate && ` · ${Math.round(tData.hitRate * 100)}% Hit`}
-                    {cap.ramGb > 0 && ` · ${cap.ramGb} GB RAM`}
+                      ? `${cap.readRps.toLocaleString()} reads per second · ${cap.writeRps.toLocaleString()} writes per second`
+                      : tData.rps && `${cap.rps.toLocaleString()} requests per second`}
+                    {tData.hitRate && ` · ${Math.round(tData.hitRate * 100)}% Hit Rate`}
+                    {cap.ramGb > 0 && ` · ${cap.ramGb} gigabytes RAM`}
                     {tData.botFilterRate &&
-                      ` · ${Math.round(tData.botFilterRate * 100)}% Block`}
+                      ` · ${Math.round(tData.botFilterRate * 100)}% Blocked`}
                     {tData.staticOffload &&
                       ` · ${Math.round(tData.staticOffload * 100)}% Offload`}
                   </div>
@@ -198,16 +202,19 @@ export function ScaleOverviewSection({
       </div>
 
       <div className="pt-3 border-t border-[#283140] space-y-2.5">
-        <div className="flex items-center justify-between">
+        <div
+          className="flex items-center justify-between"
+          title={UI_PANEL_STRINGS.scaleLabels.copiesTooltip}
+        >
           <span className="font-bold text-slate-100 flex items-center gap-1.5">
             <Copy className="w-3.5 h-3.5" style={{ color: meta.accent }} />
-            <span>Cluster Copies (Scale Out)</span>
+            <span>{UI_PANEL_STRINGS.scaleLabels.copiesHeading}</span>
           </span>
           <span
             data-testid="inspector-cluster-count"
             className={`px-2 py-0.5 rounded-md border font-mono text-xs font-bold ${meta.badgeClass}`}
           >
-            {groupCount}x
+            {groupCount} copies
           </span>
         </div>
 
@@ -272,44 +279,49 @@ export function BehaviorRulesSection({
   return (
     <div className="space-y-3">
       {selectedNode.type === 'SERVER' && (
-        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
-          <div className="font-bold text-slate-100">User Session Storage</div>
+        <div
+          className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5"
+          title={UI_BEHAVIOR_STRINGS.sessionsTooltip}
+        >
+          <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.sessionsHeading}</div>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => isStateful && onToggleStateful(selectedNode.id)}
+              title="Store session state outside the server so any server can answer any user."
               className={`p-2.5 rounded-xl border text-left transition-colors ${
                 !isStateful
                   ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
                   : 'bg-[#10141B] border-[#283140] text-slate-400'
               }`}
             >
-              <div className="font-bold text-[11px]">Stateless</div>
+              <div className="font-bold text-[11px]">{UI_BEHAVIOR_STRINGS.statelessLabel}</div>
               <div className="text-[10px] opacity-80 mt-0.5">Any server works</div>
             </button>
             <button
               type="button"
               onClick={() => !isStateful && onToggleStateful(selectedNode.id)}
+              title="Keep session data inside local server memory."
               className={`p-2.5 rounded-xl border text-left transition-colors ${
                 isStateful
                   ? 'bg-amber-950/60 border-amber-500 text-amber-200'
                   : 'bg-[#10141B] border-[#283140] text-slate-400'
               }`}
             >
-              <div className="font-bold text-[11px]">Stateful RAM</div>
-              <div className="text-[10px] opacity-80 mt-0.5">Needs Sticky LB</div>
+              <div className="font-bold text-[11px]">{UI_BEHAVIOR_STRINGS.statefulLabel}</div>
+              <div className="text-[10px] opacity-80 mt-0.5">Pins user to one server</div>
             </button>
           </div>
           <div className="flex items-start gap-1.5 text-[11px] text-slate-400 pt-1">
             {isStateful ? (
               <>
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                <span>Local sessions break multi-server scaling unless LB uses IP-Hash.</span>
+                <span>Local sessions restrict server copies unless the balancer uses Same Server per User routing.</span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                <span>Recommended: store sessions externally so copies scale freely.</span>
+                <span>External sessions allow multiple copies to share user load freely.</span>
               </>
             )}
           </div>
@@ -317,13 +329,16 @@ export function BehaviorRulesSection({
       )}
 
       {(selectedNode.type === 'LOAD_BALANCER' || selectedNode.type === 'API_GATEWAY') && (
-        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
-          <div className="font-bold text-slate-100">Traffic Splitting Rule</div>
+        <div
+          className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5"
+          title={UI_BEHAVIOR_STRINGS.loadBalancingTooltip}
+        >
+          <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.loadBalancingHeading}</div>
           <div className="space-y-1.5">
             {[
-              { id: 'LEAST_CONN', label: 'Least Connections', hint: 'Capacity-aware balancing' },
-              { id: 'ROUND_ROBIN', label: 'Round Robin', hint: 'Equal rotation' },
-              { id: 'IP_HASH', label: 'IP-Hash (Sticky)', hint: 'Pins user to 1 server' }
+              { id: 'LEAST_CONN', label: 'Fewest Active Connections (Least Connections)', hint: 'Sends more work to stronger machines' },
+              { id: 'ROUND_ROBIN', label: 'Equal Turn Taking (Round Robin)', hint: 'Sends equal shares in fixed turns' },
+              { id: 'IP_HASH', label: 'Same Server per User (IP Hash)', hint: 'Sends returning users to one machine' }
             ].map(opt => {
               const active = (selectedNode.routingAlgo || 'LEAST_CONN') === opt.id;
               return (
@@ -331,7 +346,8 @@ export function BehaviorRulesSection({
                   key={opt.id}
                   type="button"
                   onClick={() => setConfig('routingAlgo', opt.id)}
-                  className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between ${
+                  title={opt.hint}
+                  className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 ${
                     active
                       ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
                       : 'bg-[#10141B] border-[#283140] text-slate-300 hover:border-[#39465A]'
@@ -348,13 +364,16 @@ export function BehaviorRulesSection({
 
       {(selectedNode.type === 'CACHE' || selectedNode.type === 'SEARCH_ENGINE') && (
         <div className="space-y-3">
-          <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
-            <div className="font-bold text-slate-100">Memory Cleanup (Eviction)</div>
-            <div className="grid grid-cols-3 gap-1.5">
+          <div
+            className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2"
+            title={UI_BEHAVIOR_STRINGS.cacheEvictionTooltip}
+          >
+            <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.cacheEvictionHeading}</div>
+            <div className="grid grid-cols-1 gap-1.5">
               {[
-                { id: 'LRU', label: 'LRU' },
-                { id: 'LFU', label: 'LFU +3%' },
-                { id: 'NO_EVICTION', label: 'No Evict' }
+                { id: 'LRU', label: 'Least Recently Used (LRU)' },
+                { id: 'LFU', label: 'Least Frequently Used (LFU)' },
+                { id: 'NO_EVICTION', label: 'Never Remove Old Items (No Eviction)' }
               ].map(opt => {
                 const active = (selectedNode.evictionPolicy || 'LRU') === opt.id;
                 return (
@@ -362,7 +381,8 @@ export function BehaviorRulesSection({
                     key={opt.id}
                     type="button"
                     onClick={() => setConfig('evictionPolicy', opt.id)}
-                    className={`py-2 px-1.5 rounded-lg text-[10px] font-mono font-bold border ${
+                    title={UI_BEHAVIOR_STRINGS.cacheEvictionTooltip}
+                    className={`py-2 px-2.5 rounded-lg text-[10px] font-mono font-bold border text-left ${
                       active
                         ? opt.id === 'NO_EVICTION'
                           ? 'bg-rose-600 text-white border-rose-500'
@@ -377,17 +397,20 @@ export function BehaviorRulesSection({
             </div>
             <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
               <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
-              <span>Avoid "No Evict" under heavy traffic — RAM fills up and crashes.</span>
+              <span>When memory fills with eviction disabled, new writes are rejected.</span>
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
-            <div className="font-bold text-slate-100">Sync Strategy</div>
-            <div className="grid grid-cols-3 gap-1.5">
+          <div
+            className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2"
+            title={UI_BEHAVIOR_STRINGS.cacheSyncTooltip}
+          >
+            <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.cacheSyncHeading}</div>
+            <div className="grid grid-cols-1 gap-1.5">
               {[
-                { id: 'CACHE_ASIDE', label: 'Cache-Aside' },
-                { id: 'WRITE_THROUGH', label: 'Write-Thru' },
-                { id: 'WRITE_BACK', label: 'Write-Back' }
+                { id: 'CACHE_ASIDE', label: 'Fill on Miss (Cache-Aside)' },
+                { id: 'WRITE_THROUGH', label: 'Write Cache and Database Together (Write-Through)' },
+                { id: 'WRITE_BACK', label: 'Write Cache First then Sync Later (Write-Back)' }
               ].map(opt => {
                 const active = (selectedNode.cacheStrategy || 'CACHE_ASIDE') === opt.id;
                 return (
@@ -395,7 +418,8 @@ export function BehaviorRulesSection({
                     key={opt.id}
                     type="button"
                     onClick={() => setConfig('cacheStrategy', opt.id)}
-                    className={`py-2 px-1 rounded-lg text-[10px] font-mono font-bold border ${
+                    title={UI_BEHAVIOR_STRINGS.cacheSyncTooltip}
+                    className={`py-2 px-2.5 rounded-lg text-[10px] font-mono font-bold border text-left ${
                       active
                         ? 'bg-blue-600 text-white border-blue-500'
                         : 'bg-[#10141B] text-slate-300 border-[#283140]'
@@ -408,17 +432,20 @@ export function BehaviorRulesSection({
             </div>
             <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
               <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
-              <span>Cache-Aside is safest for money/order flows.</span>
+              <span>Fill on Miss keeps financial and order data safely persisted first.</span>
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2">
-            <div className="font-bold text-slate-100">Expiry &amp; Refill Guard</div>
+          <div
+            className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2"
+            title={UI_BEHAVIOR_STRINGS.stampedeTooltip}
+          >
+            <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.stampedeHeading}</div>
             <div className="space-y-1.5">
               {[
-                { id: 'NONE', label: 'Fixed TTL', hint: 'All keys expire together' },
-                { id: 'JITTER_TTL', label: 'Staggered Expiry', hint: 'Jittered TTL spreads rebuilds' },
-                { id: 'SINGLEFLIGHT', label: 'Refill Lock', hint: 'One worker refills per key' }
+                { id: 'NONE', label: 'Same Expiry Time (Fixed Time-to-Live)', hint: 'All cached copies expire together' },
+                { id: 'JITTER_TTL', label: 'Staggered Expiry Time', hint: 'Spreads expiry slightly over time' },
+                { id: 'SINGLEFLIGHT', label: 'Single Rebuild Lock (Singleflight)', hint: 'One request rebuilds each expired entry' }
               ].map(opt => {
                 const active = (selectedNode.stampedeProtection || 'NONE') === opt.id;
                 return (
@@ -426,7 +453,8 @@ export function BehaviorRulesSection({
                     key={opt.id}
                     type="button"
                     onClick={() => setConfig('stampedeProtection', opt.id)}
-                    className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between ${
+                    title={opt.hint}
+                    className={`w-full p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 ${
                       active
                         ? 'bg-amber-950/60 border-amber-500 text-amber-200'
                         : 'bg-[#10141B] border-[#283140] text-slate-300 hover:border-[#39465A]'
@@ -443,12 +471,15 @@ export function BehaviorRulesSection({
       )}
 
       {(selectedNode.type === 'DATABASE' || selectedNode.type === 'SHARD_DB') && (
-        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
-          <div className="font-bold text-slate-100">CAP Theorem Consistency</div>
+        <div
+          className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5"
+          title={UI_BEHAVIOR_STRINGS.consistencyTooltip}
+        >
+          <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.consistencyHeading}</div>
           <div className="grid grid-cols-2 gap-2">
             {[
-              { id: 'STRONG', label: 'Strong (ACID)', sub: 'Zero data mismatch' },
-              { id: 'EVENTUAL', label: 'Eventual', sub: '+35% write speed' }
+              { id: 'STRONG', label: 'Strict Match (ACID)', sub: 'Zero stale reads' },
+              { id: 'EVENTUAL', label: 'Eventual Sync', sub: '35% faster writes' }
             ].map(opt => {
               const active = (selectedNode.consistencyMode || 'STRONG') === opt.id;
               return (
@@ -456,6 +487,7 @@ export function BehaviorRulesSection({
                   key={opt.id}
                   type="button"
                   onClick={() => setConfig('consistencyMode', opt.id)}
+                  title={opt.sub}
                   className={`p-2.5 rounded-xl border text-left ${
                     active
                       ? 'bg-sky-950/60 border-[#60A5FA] text-sky-200'
@@ -470,18 +502,21 @@ export function BehaviorRulesSection({
           </div>
           <div className="text-[10px] text-slate-400 flex items-start gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-            <span>Use Strong ACID for payments/orders; Eventual for feeds & chat.</span>
+            <span>Strict Match protects balances; Eventual Sync trades temporary staleness for speed.</span>
           </div>
         </div>
       )}
 
       {selectedNode.type === 'MESSAGE_QUEUE' && (
-        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5">
-          <div className="font-bold text-slate-100">Delivery Guarantee</div>
+        <div
+          className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-2.5"
+          title={UI_BEHAVIOR_STRINGS.deliveryTooltip}
+        >
+          <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.deliveryHeading}</div>
           <div className="grid grid-cols-2 gap-2">
             {[
-              { id: 'AT_LEAST_ONCE', label: 'At-Least-Once', sub: 'Safe for orders' },
-              { id: 'AT_MOST_ONCE', label: 'At-Most-Once', sub: '+25% speed, may drop' }
+              { id: 'AT_LEAST_ONCE', label: 'Deliver At Least Once', sub: 'Keeps messages safe' },
+              { id: 'AT_MOST_ONCE', label: 'Deliver At Most Once', sub: '25% faster, may drop' }
             ].map(opt => {
               const active = (selectedNode.deliveryGuarantee || 'AT_LEAST_ONCE') === opt.id;
               return (
@@ -489,6 +524,7 @@ export function BehaviorRulesSection({
                   key={opt.id}
                   type="button"
                   onClick={() => setConfig('deliveryGuarantee', opt.id)}
+                  title={opt.sub}
                   className={`p-2.5 rounded-xl border text-left ${
                     active
                       ? 'bg-purple-950/60 border-[#C084FC] text-purple-200'
@@ -506,14 +542,14 @@ export function BehaviorRulesSection({
 
       {isCallerNode && (
         <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] space-y-3">
-          <div className="font-bold text-slate-100">Timeouts &amp; Retries</div>
+          <div className="font-bold text-slate-100">{UI_BEHAVIOR_STRINGS.timeoutRetryHeading}</div>
 
-          <div className="space-y-1.5">
+          <div className="space-y-1.5" title={UI_BEHAVIOR_STRINGS.requestTimeoutTooltip}>
             <div className="text-[10px] font-semibold text-slate-300 flex items-center justify-between">
-              <span>Request Timeout</span>
+              <span>{UI_BEHAVIOR_STRINGS.requestTimeoutLabel}</span>
               {selectedCap.maxConnections > 0 && (
                 <span className="font-mono text-[9px] text-slate-400">
-                  Pool: {selectedCap.maxConnections.toLocaleString()} conns
+                  Pool: {selectedCap.maxConnections.toLocaleString()} connections
                 </span>
               )}
             </div>
@@ -525,26 +561,27 @@ export function BehaviorRulesSection({
                     key={ms}
                     type="button"
                     onClick={() => setConfig('timeoutMs', ms)}
+                    title={`Cancel upstream wait after ${ms} milliseconds.`}
                     className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border ${
                       active
                         ? 'bg-blue-600 text-white border-blue-500'
                         : 'bg-[#10141B] text-slate-300 border-[#283140] hover:border-[#39465A]'
                     }`}
                   >
-                    {ms >= 1000 ? `${ms / 1000}s` : `${ms}ms`}
+                    {ms >= 1000 ? `${ms / 1000} sec` : `${ms} ms`}
                   </button>
                 );
               })}
             </div>
             {selectedCap.maxConnections > 0 && (
               <div className="text-[9px] text-slate-400 leading-tight">
-                In-flight sockets = rps × wait. Long timeouts stall worker pools during lag.
+                Active connections equal request rate multiplied by wait time.
               </div>
             )}
           </div>
 
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold text-slate-300">Max Retries</div>
+          <div className="space-y-1.5" title={UI_BEHAVIOR_STRINGS.maxRetriesTooltip}>
+            <div className="text-[10px] font-semibold text-slate-300">{UI_BEHAVIOR_STRINGS.maxRetriesLabel}</div>
             <div className="grid grid-cols-4 gap-1">
               {[0, 1, 2, 3].map(r => {
                 const active = (selectedNode.maxRetries ?? 0) === r;
@@ -553,6 +590,7 @@ export function BehaviorRulesSection({
                     key={r}
                     type="button"
                     onClick={() => setConfig('maxRetries', r)}
+                    title={`Retry failed calls up to ${r} ${r === 1 ? 'time' : 'times'}.`}
                     className={`py-1.5 rounded-lg text-[10px] font-mono font-bold border ${
                       active
                         ? r >= 3
@@ -561,20 +599,20 @@ export function BehaviorRulesSection({
                         : 'bg-[#10141B] text-slate-300 border-[#283140] hover:border-[#39465A]'
                     }`}
                   >
-                    {r}×
+                    {r} {r === 1 ? 'time' : 'times'}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold text-slate-300">Backoff Strategy</div>
+          <div className="space-y-1.5" title={UI_BEHAVIOR_STRINGS.backoffTooltip}>
+            <div className="text-[10px] font-semibold text-slate-300">{UI_BEHAVIOR_STRINGS.backoffLabel}</div>
             <div className="grid grid-cols-3 gap-1">
               {[
-                { id: 'NONE', label: 'Fixed' },
-                { id: 'EXPONENTIAL', label: 'Exp Backoff' },
-                { id: 'EXPONENTIAL_JITTER', label: 'Exp + Jitter' }
+                { id: 'NONE', label: 'Immediate' },
+                { id: 'EXPONENTIAL', label: 'Doubling Wait' },
+                { id: 'EXPONENTIAL_JITTER', label: 'Spread + Jitter' }
               ].map(b => {
                 const active = (selectedNode.backoffMode || 'NONE') === b.id;
                 return (
@@ -582,6 +620,7 @@ export function BehaviorRulesSection({
                     key={b.id}
                     type="button"
                     onClick={() => setConfig('backoffMode', b.id)}
+                    title={UI_BEHAVIOR_STRINGS.backoffTooltip}
                     className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold border ${
                       active
                         ? 'bg-[#242D3B] text-[#60A5FA] border-[#60A5FA]'
@@ -595,13 +634,13 @@ export function BehaviorRulesSection({
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold text-slate-300">Retry Budget Cap</div>
+          <div className="space-y-1.5" title={UI_BEHAVIOR_STRINGS.retryBudgetTooltip}>
+            <div className="text-[10px] font-semibold text-slate-300">{UI_BEHAVIOR_STRINGS.retryBudgetLabel}</div>
             <div className="grid grid-cols-3 gap-1">
               {[
                 { val: 0, label: 'Unlimited' },
-                { val: 0.2, label: '20% Cap' },
-                { val: 0.1, label: '10% Cap' }
+                { val: 0.2, label: '20% Limit' },
+                { val: 0.1, label: '10% Limit' }
               ].map(rb => {
                 const active = (selectedNode.retryBudgetPct ?? 0) === rb.val;
                 return (
@@ -609,6 +648,7 @@ export function BehaviorRulesSection({
                     key={rb.label}
                     type="button"
                     onClick={() => setConfig('retryBudgetPct', rb.val)}
+                    title={UI_BEHAVIOR_STRINGS.retryBudgetTooltip}
                     className={`py-1.5 px-1 rounded-lg text-[10px] font-mono font-bold border ${
                       active
                         ? 'bg-emerald-600 text-white border-emerald-500'
@@ -626,30 +666,32 @@ export function BehaviorRulesSection({
             <button
               type="button"
               onClick={() => setConfig('circuitBreaker', !selectedNode.circuitBreaker)}
+              title={UI_BEHAVIOR_STRINGS.circuitBreakerTooltip}
               className={`p-2 rounded-xl border text-left text-[10px] ${
                 selectedNode.circuitBreaker
                   ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
                   : 'bg-[#10141B] border-[#283140] text-slate-300'
               }`}
             >
-              <div className="font-bold">Circuit Breaker</div>
+              <div className="font-bold">{UI_BEHAVIOR_STRINGS.circuitBreakerLabel}</div>
               <div className="font-mono opacity-80">
-                {selectedNode.circuitBreaker ? 'ENABLED' : 'OFF'}
+                {selectedNode.circuitBreaker ? 'Enabled' : 'Disabled'}
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => setConfig('loadShedding', !selectedNode.loadShedding)}
+              title={UI_BEHAVIOR_STRINGS.loadSheddingTooltip}
               className={`p-2 rounded-xl border text-left text-[10px] ${
                 selectedNode.loadShedding
                   ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
                   : 'bg-[#10141B] border-[#283140] text-slate-300'
               }`}
             >
-              <div className="font-bold">Load Shedding</div>
+              <div className="font-bold">{UI_BEHAVIOR_STRINGS.loadSheddingLabel}</div>
               <div className="font-mono opacity-80">
-                {selectedNode.loadShedding ? 'ENABLED' : 'OFF'}
+                {selectedNode.loadShedding ? 'Enabled' : 'Disabled'}
               </div>
             </button>
           </div>
@@ -657,23 +699,27 @@ export function BehaviorRulesSection({
       )}
 
       {supportsIdempotency && (
-        <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] flex items-center justify-between gap-2">
+        <div
+          className="p-3 rounded-xl bg-[#1A212D] border border-[#283140] flex items-center justify-between gap-2"
+          title={UI_BEHAVIOR_STRINGS.idempotencyTooltip}
+        >
           <div>
-            <div className="font-bold text-slate-100 text-[11px]">Idempotency Key</div>
+            <div className="font-bold text-slate-100 text-[11px]">{UI_BEHAVIOR_STRINGS.idempotencyLabel}</div>
             <div className="text-[10px] text-slate-400">
-              Deduplicates retried payments/writes
+              Prevents retried payments or writes from running twice
             </div>
           </div>
           <button
             type="button"
             onClick={() => setConfig('idempotencyKey', !selectedNode.idempotencyKey)}
+            title={UI_BEHAVIOR_STRINGS.idempotencyTooltip}
             className={`px-2.5 py-1.5 rounded-lg border font-mono text-[10px] font-bold shrink-0 ${
               selectedNode.idempotencyKey
                 ? 'bg-emerald-600 text-white border-emerald-500'
                 : 'bg-[#10141B] text-slate-400 border-[#283140]'
             }`}
           >
-            {selectedNode.idempotencyKey ? 'KEY ON' : 'KEY OFF'}
+            {selectedNode.idempotencyKey ? 'Enabled' : 'Disabled'}
           </button>
         </div>
       )}

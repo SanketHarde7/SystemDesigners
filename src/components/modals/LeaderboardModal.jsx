@@ -155,9 +155,9 @@ export function LeaderboardModal({ username = 'Guest_Architect', onChangeUsernam
                   <span className="text-[10px] text-slate-400 block">STARS</span>
                   <span className="text-amber-400 font-bold">★ {player.stars}</span>
                 </div>
-                <div className="text-right">
-                  <span className="text-[10px] text-slate-400 block">AVG PEAK</span>
-                  <span className="text-emerald-400 font-bold">{player.avgLatency}ms</span>
+                <div className="text-right" title="Average peak response latency across completed scenarios.">
+                  <span className="text-[10px] text-slate-400 block">AVERAGE PEAK SPEED</span>
+                  <span className="text-emerald-400 font-bold">{player.avgLatency} ms</span>
                 </div>
               </div>
             </div>

@@ -174,11 +174,11 @@ export function TurretNode({
   const formatCompactCap = formatCompactCapValue;
   const activeCap = isTierUpActive ? displayCap : nodeCap;
   const totalRps = tierData.writeRps
-    ? `${formatCompactCap(activeCap.readRps)} R · ${formatCompactCap(activeCap.writeRps)} W`
+    ? `${formatCompactCap(activeCap.readRps)} reads · ${formatCompactCap(activeCap.writeRps)} writes`
     : tierData.ramGb
-    ? `${formatCompactCap(activeCap.rps)}/s · ${tierData.ramGb}GB`
+    ? `${formatCompactCap(activeCap.rps)}/second · ${tierData.ramGb} gigabytes`
     : activeCap.rps
-    ? `${formatCompactCap(activeCap.rps)}/s`
+    ? `${formatCompactCap(activeCap.rps)}/second`
     : '';
 
   const showQuickBarBelow = flipQuickBar;
@@ -406,15 +406,15 @@ export function TurretNode({
             <ComponentIcon iconName={reg.icon} color={meta.accent} className="w-3.5 h-3.5" />
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] font-bold text-slate-100 truncate leading-tight flex items-center gap-1">
-              <span className="truncate">{meta.shortName}</span>
+            <div className="text-[11px] font-bold text-slate-100 leading-tight line-clamp-2" title={meta.shortName}>
+              {meta.shortName}
             </div>
             {showDetails ? (
               <div className="text-[10px] text-slate-400 truncate mt-0.5">
                 {meta.tierNames[currentTier - 1] || tierData.name}
               </div>
             ) : (
-              <div data-cap-readout="true" className="text-[10px] font-mono text-slate-300 font-semibold truncate mt-0.5 tabular-nums">
+              <div data-cap-readout="true" className="text-[9.5px] font-mono text-slate-300 font-semibold leading-tight mt-0.5 tabular-nums">
                 {totalRps}
               </div>
             )}
@@ -670,7 +670,7 @@ export function TurretNode({
                       <line x1="2.5" y1="7.5" x2="13.5" y2="7.5" stroke="#34D399" strokeWidth="2" strokeLinecap="round" />
                     )}
                   </svg>
-                  <span>{status?.circuitBreakerState === 'OPEN' ? 'OPEN' : status?.circuitBreakerState === 'HALF_OPEN' ? 'PROBE' : 'SW'}</span>
+                  <span>{status?.circuitBreakerState === 'OPEN' ? 'Open' : status?.circuitBreakerState === 'HALF_OPEN' ? 'Testing' : 'Closed'}</span>
                 </span>
               )}
               {(status?.shedRps || 0) > 0 && (
@@ -732,8 +732,8 @@ export function TurretNode({
                       : 'text-emerald-300'
                   }`}
                 >
-                  {Math.round((status?.cacheHitRate || 0) * 100)}% hit
-                  {(status?.cacheEvictionsRps || 0) >= 150 ? ' · evict' : ''}
+                  {Math.round((status?.cacheHitRate || 0) * 100)}% hit rate
+                  {(status?.cacheEvictionsRps || 0) >= 150 ? ' · evicting' : ''}
                 </span>
               )}
             </div>

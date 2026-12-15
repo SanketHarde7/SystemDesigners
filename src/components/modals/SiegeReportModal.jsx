@@ -135,9 +135,9 @@ export function SiegeReportModal({
           <div className="flex items-center gap-4 text-right font-mono shrink-0">
             <div
               className="whitespace-nowrap"
-              title={isScenario ? 'Overall 99th percentile latency across stages' : 'Average peak latency across the 3 test waves'}
+              title={isScenario ? 'Slowest 1% response time (p99 latency) across all scenario stages.' : 'Average peak latency across the three test waves.'}
             >
-              <span className="text-[10px] text-slate-400 block">{isScenario ? 'OVERALL P99' : 'AVG PEAK'}</span>
+              <span className="text-[10px] text-slate-400 block">{isScenario ? 'SLOWEST 1% (P99 LATENCY)' : 'AVERAGE PEAK LATENCY'}</span>
               {(() => {
                 const p99Target = report.slos?.p99Ms ?? mission?.slos?.p99Ms ?? 360;
                 const latHealthy = isScenario
@@ -497,7 +497,7 @@ export function SiegeReportModal({
                           {availActualPct}%
                         </div>
                         <div className="text-[10px] font-mono text-slate-400">
-                          SLO ≥ {availTargetPct}%
+                          Service Goal (SLO) ≥ {availTargetPct}%
                         </div>
                       </div>
 
@@ -506,12 +506,12 @@ export function SiegeReportModal({
                           p99Met ? 'bg-emerald-950/40 border-emerald-500/50' : 'bg-rose-950/40 border-rose-500/50'
                         }`}
                       >
-                        <div className="text-[10px] font-mono uppercase text-slate-400">Overall p99</div>
+                        <div className="text-[10px] font-mono uppercase text-slate-400">Slowest 1% Speed (p99)</div>
                         <div className="text-lg font-extrabold text-slate-100 mt-0.5">
                           {p99Actual} ms
                         </div>
                         <div className="text-[10px] font-mono text-slate-400">
-                          SLO ≤ {p99Target} ms
+                          Service Goal (SLO) ≤ {p99Target} ms
                         </div>
                       </div>
 

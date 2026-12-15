@@ -106,17 +106,17 @@ export function ReplayScrubberBar({
         <span className="hidden md:inline text-slate-400">{snap.stageLabel}</span>
         <span>{Math.round(snap.offeredRps || 0).toLocaleString()}/s</span>
         <span className={latMs > 180 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-          {latMs}ms
+          {latMs} milliseconds
         </span>
         <span className={errPct > 0 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-          Err {errPct}%
+          {errPct}% failed
         </span>
       </div>
 
       <div className="hidden xl:flex items-center gap-2 text-[9px] font-mono text-slate-400">
-        <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />Spike</span>
-        <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-rose-400" />Fail</span>
-        <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />Recover</span>
+        <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-400" />Traffic Burst</span>
+        <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-rose-400" />Failure</span>
+        <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />Recovered</span>
       </div>
 
       {isActive && onExitReplay && (

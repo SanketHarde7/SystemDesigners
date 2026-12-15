@@ -145,7 +145,7 @@ describe('Part 3: Cache chapter, working-set eviction model, and stampede protec
           defaultObjectiveOpen
         />
       );
-      expect(canvasHtml).toContain(`Learn · Ch. 2 · Level ${idx + 1}`);
+      expect(canvasHtml).toContain(`Learn · Chapter 2 · Level ${idx + 1}`);
     });
   });
 
@@ -466,9 +466,9 @@ describe('Part 3: Cache chapter, working-set eviction model, and stampede protec
         onDragStart={() => {}}
       />
     );
-    expect(cardHtml).toContain('3.2GB');
-    expect(cardHtml).toContain('24% hit');
-    expect(cardHtml).toContain('evict');
+    expect(cardHtml).toContain('3.2 gigabytes');
+    expect(cardHtml).toContain('24% hit rate');
+    expect(cardHtml).toContain('evicting');
 
     const inspectorHtml = renderToStaticMarkup(
       <TurretInspector
@@ -481,7 +481,7 @@ describe('Part 3: Cache chapter, working-set eviction model, and stampede protec
         currentPower={114}
       />
     );
-    expect(inspectorHtml).toContain('3.2 GB RAM');
+    expect(inspectorHtml).toContain('3.2 gigabytes RAM');
 
     const metricsHtml = renderToStaticMarkup(
       <MetricsPanel
@@ -511,7 +511,7 @@ describe('Part 3: Cache chapter, working-set eviction model, and stampede protec
         selectedNodeId="cache-1"
       />
     );
-    expect(metricsHtml).toContain('2,100 evict/s');
+    expect(metricsHtml).toContain('2,100 evictions per second');
     expect(metricsHtml).toContain('Evictions 2,100/s');
   });
 

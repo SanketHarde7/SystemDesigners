@@ -15,16 +15,16 @@ describe('Phase 0 UI Verification', () => {
     const cardHtml = renderToStaticMarkup(
       <TurretNode node={dbNode} isSelected={false} status={{ loadRatio: 0.4 }} />
     );
-    expect(cardHtml).toContain('4.8k R');
-    expect(cardHtml).toContain('700 W');
+    expect(cardHtml).toContain('4.8k reads');
+    expect(cardHtml).toContain('700 writes');
     expect(cardHtml).not.toContain('2.1k W');
 
     const inspectorHtml = renderToStaticMarkup(
       <TurretInspector selectedNode={dbNode} budget={5000} currentCost={900} maxPower={500} currentPower={100} />
     );
-    expect(inspectorHtml).toContain('Read 4,800');
-    expect(inspectorHtml).toContain('Write 700');
-    expect(inspectorHtml).not.toContain('Write 2,100');
+    expect(inspectorHtml).toContain('4,800 reads per second');
+    expect(inspectorHtml).toContain('700 writes per second');
+    expect(inspectorHtml).not.toContain('2,100 writes');
   });
 
   it('renders wire labels in a higher SVG layer (z-[15]) than wires (z-0) and cards (z-10)', () => {

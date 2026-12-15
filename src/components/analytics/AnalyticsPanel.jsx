@@ -302,34 +302,34 @@ export function AnalyticsPanel({
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]">
-                  <span className="text-[9px] text-slate-400 block">GOODPUT</span>
+                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]" title="Useful requests completed without error each second.">
+                  <span className="text-[9px] text-slate-400 block">DELIVERED (GOODPUT)</span>
                   <span className="font-bold text-emerald-400">
                     {(metrics?.goodput ?? mission?.targetRps ?? 0).toLocaleString()}/s
                   </span>
                 </div>
-                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]">
+                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]" title="Percentage of requests that completed without errors.">
                   <span className="text-[9px] text-slate-400 block">SUCCESS RATE</span>
                   <span className={`font-bold ${(metrics?.successRate ?? 1) < 0.9 ? 'text-rose-400' : 'text-slate-100'}`}>
                     {Math.round((metrics?.successRate ?? 1) * 100)}%
                   </span>
                 </div>
-                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]">
-                  <span className="text-[9px] text-slate-400 block">ATTEMPTS</span>
+                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]" title="Total attempts sent per incoming request including automatic retries.">
+                  <span className="text-[9px] text-slate-400 block">REQUEST ATTEMPTS</span>
                   <span className={`font-bold ${(metrics?.attemptMultiplier ?? 1) > 1.2 ? 'text-rose-400' : 'text-slate-200'}`}>
                     {(metrics?.attemptMultiplier ?? 1).toFixed(2)}× ({(metrics?.totalAttemptsRps ?? mission?.targetRps ?? 0).toLocaleString()}/s)
                   </span>
                 </div>
-                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]">
-                  <span className="text-[9px] text-slate-400 block">CONN POOL (IN-FLIGHT)</span>
+                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]" title="Active in-flight worker connections compared against connection capacity.">
+                  <span className="text-[9px] text-slate-400 block">CONNECTION POOL (IN-FLIGHT)</span>
                   <span className={`font-bold ${(metrics?.connectionPoolLoad ?? 0) > 1.0 ? 'text-rose-400' : 'text-slate-200'}`}>
                     {(metrics?.inFlightConnections ?? 0).toLocaleString()}/{(metrics?.maxConnections ?? 0).toLocaleString()} ({Math.round((metrics?.connectionPoolLoad ?? 0) * 100)}%)
                   </span>
                 </div>
-                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]">
-                  <span className="text-[9px] text-slate-400 block">TIMEOUT / RETRIES</span>
+                <div className="p-2 rounded-lg bg-[#10141B] border border-[#283140]" title="Configured request timeout wait and maximum retry limit.">
+                  <span className="text-[9px] text-slate-400 block">TIMEOUT AND RETRIES</span>
                   <span className="font-bold text-slate-200">
-                    {metrics?.timeoutMs ?? 2000}ms · {metrics?.maxRetries ?? 0}×
+                    {metrics?.timeoutMs ?? 2000} ms · {metrics?.maxRetries ?? 0} retries
                   </span>
                 </div>
               </div>
@@ -376,7 +376,7 @@ export function AnalyticsPanel({
                   strokeWidth="1.2"
                 />
                 <text x="36" y={132 - (60 / 260) * 112 - 4} fill="#34D399" fontSize="8" fontFamily="monospace" fontWeight="bold">
-                  60ms SLA Target
+                  60 ms Service Goal (SLO)
                 </text>
 
                 <line
@@ -430,19 +430,19 @@ export function AnalyticsPanel({
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Bots Blocked (WAF)</span>
+                  <span className="text-slate-400">Bots Blocked (Web Firewall)</span>
                   <span className="font-mono font-bold text-rose-400">
                     -{botBlocked.toLocaleString()}/s
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Static Offloaded (CDN / S3)</span>
+                  <span className="text-slate-400">Static Offloaded (Content Network / Object Store)</span>
                   <span className="font-mono font-bold text-[#2DD4BF]">
                     -{staticSaved.toLocaleString()}/s
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Cache Hits (Redis / Search)</span>
+                  <span className="text-slate-400">Cache Hits (In-Memory Cache / Search)</span>
                   <span className="font-mono font-bold text-[#FACC15]">
                     -{cacheSaved.toLocaleString()}/s ({Math.round((metrics?.cacheHitRate || 0) * 100)}%)
                   </span>
@@ -451,8 +451,8 @@ export function AnalyticsPanel({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 font-mono">
-              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140]">
-                <span className="text-[10px] text-amber-400 font-bold block">COST / 1K RPS</span>
+              <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140]" title="Estimated dollars spent per 1,000 requests per second handled.">
+                <span className="text-[10px] text-amber-400 font-bold block">COST PER 1,000 REQUESTS/SECOND</span>
                 <span className="text-base font-bold text-slate-100">${costPer1kRps}</span>
               </div>
               <div className="p-3 rounded-xl bg-[#1A212D] border border-[#283140]">

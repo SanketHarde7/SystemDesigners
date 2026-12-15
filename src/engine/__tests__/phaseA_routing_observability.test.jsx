@@ -423,7 +423,7 @@ describe('Phase A: Free Directed Routing & Engine Observability', () => {
     );
     expect(metricsHtml).toContain('Teaching model (not a benchmark)');
     expect(metricsHtml).toContain('data-zero-traffic-metrics="true"');
-    expect(metricsHtml).toContain('Requests in: 0/s');
+    expect(metricsHtml).toContain('Requests in: 0 requests per second');
     expect(metricsHtml).toContain('Hit rate: 0%');
     expect(metricsHtml).not.toMatch(/\b(unused|misplaced|dangling)\b/i);
 

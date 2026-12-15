@@ -862,6 +862,7 @@ export function CanvasGrid({
                   data-testid="objective-chip"
                   aria-expanded={showObjective}
                   onClick={() => setShowObjective(v => !v)}
+                  title="Show or hide mission objective, target service goals, and scenario hints."
                   className="h-8 px-3 rounded-lg bg-[#141922] hover:bg-[#1A212D] border border-[#283140] hover:border-[#39465A] shadow-[var(--shadow-btn)] flex items-center gap-2 text-xs font-semibold text-slate-100 transition-colors"
                 >
                   <span
@@ -896,14 +897,17 @@ export function CanvasGrid({
                           }`}
                         >
                           {mission?.track === 'LEARN'
-                            ? `Learn · Ch. ${mission.chapterOrder || 1} · Level ${mission.levelInChapter || 1}`
+                            ? `Learn · Chapter ${mission.chapterOrder || 1} · Level ${mission.levelInChapter || 1}`
                             : mission?.mode === 'SANDBOX_SCENARIO'
                             ? 'Build From Scratch'
                             : mission?.concept || 'Scenario'}
                         </span>
                         {mission?.mode === 'INCIDENT' && (
-                          <span className="px-2 py-0.5 rounded-md bg-[#1A212D] border border-[#283140] font-mono text-[10px] font-semibold text-slate-300">
-                            Actions: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
+                          <span
+                            title="Remaining configuration or wiring edits allowed during this incident drill."
+                            className="px-2 py-0.5 rounded-md bg-[#1A212D] border border-[#283140] font-mono text-[10px] font-semibold text-slate-300"
+                          >
+                            Actions left: {Math.max(0, (incidentMaxActions ?? mission?.maxActions ?? 4) - incidentActionsUsed)}/{incidentMaxActions ?? mission?.maxActions ?? 4}
                           </span>
                         )}
                       </div>
@@ -912,6 +916,7 @@ export function CanvasGrid({
                         onClick={() => setShowObjective(false)}
                         className="p-0.5 rounded hover:bg-[#242D3B] text-slate-400 hover:text-slate-100"
                         aria-label="Close Objective"
+                        title="Close the objective card."
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -921,7 +926,7 @@ export function CanvasGrid({
                       {mission?.mode === 'INCIDENT'
                         ? (mission?.symptomTitle || mission?.objective)
                         : mission?.mode === 'SANDBOX_SCENARIO'
-                        ? `${mission?.objective || ''} — Goals: ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% availability, <= ${mission?.slos?.p99Ms ?? 360} ms slowest 1% latency, $${(mission?.budget ?? 3800).toLocaleString()} budget.`
+                        ? `${mission?.objective || ''} — Service goals (SLO): ${Math.round(((mission?.slos?.availability) ?? 0.98) * 100)}% availability, under ${mission?.slos?.p99Ms ?? 360} milliseconds for slowest 1% of requests (p99 latency), $${(mission?.budget ?? 3800).toLocaleString()} budget.`
                         : mission?.objective}
                     </p>
 

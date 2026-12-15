@@ -22,6 +22,7 @@ import {
   getComponentCategoryKey
 } from '../../constants/themeTokens';
 import { ComponentIcon } from '../shared/VisualSymbols';
+import { UI_PALETTE_STRINGS, COMPONENT_DISPLAY_NAMES } from '../../constants/uiStrings';
 import { sfx } from '../../engine/audioManager';
 
 const CATEGORY_ICONS = {
@@ -150,10 +151,10 @@ export function ComponentPaletteRail({
           }}
           title={
             !isUnlocked
-              ? 'Locked — complete previous levels to unlock'
+              ? 'Locked — complete earlier chapters to make this component available.'
               : !canAfford
-              ? 'Insufficient Budget'
-              : `${meta.shortName} ($${weapon.cost}, ${weapon.power} MW) — Click or drag onto canvas`
+              ? 'Insufficient budget to add this component.'
+              : COMPONENT_DISPLAY_NAMES[weapon.id]?.tooltip || `${meta.shortName} ($${weapon.cost}, ${weapon.power} megawatts (MW)) — Click or drag onto canvas.`
           }
           style={{
             borderLeftColor: isUnlocked ? meta.accent : '#39465A',
@@ -187,7 +188,7 @@ export function ComponentPaletteRail({
                   {meta.shortName}
                 </div>
                 <div className="text-[10px] font-mono text-slate-400">
-                  {weapon.power} MW{!powerOk && isUnlocked ? ' · Over MW' : ''}
+                  {weapon.power} megawatts (MW){!powerOk && isUnlocked ? ' · Exceeds power limit' : ''}
                 </div>
               </div>
             </div>
@@ -221,7 +222,7 @@ export function ComponentPaletteRail({
               e.stopPropagation();
               onOpenTutorial(weapon.id);
             }}
-            title={`What is ${meta.shortName}?`}
+            title={`What is ${meta.shortName}? ${UI_PALETTE_STRINGS.tutorialButtonTooltip}`}
             aria-label={`What is ${meta.shortName}?`}
             className="absolute top-2 right-2 w-5 h-5 rounded-md bg-[#10141B] hover:bg-[#242D3B] border border-[#39465A] text-slate-400 hover:text-slate-100 flex items-center justify-center z-10"
           >
@@ -256,7 +257,7 @@ export function ComponentPaletteRail({
             setActiveCat(null);
             setPinnedCat(null);
           }}
-          title={isCollapsed ? 'Expand component rail' : 'Collapse component rail'}
+          title={UI_PALETTE_STRINGS.collapseButtonTooltip}
           aria-label={isCollapsed ? 'Expand component rail' : 'Collapse component rail'}
           className="h-7 w-full rounded-lg bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-slate-300 hover:text-slate-100 flex items-center justify-center gap-1 text-[10px] font-bold"
         >
@@ -275,6 +276,7 @@ export function ComponentPaletteRail({
         {groupedCategories.map(({ catKey, cat, items }) => {
           const IconComp = CATEGORY_ICONS[catKey] || Cpu;
           const isOpen = openCatKey === catKey;
+          const catStrings = UI_PALETTE_STRINGS.categories[catKey];
           return (
             <button
               key={catKey}
@@ -300,7 +302,7 @@ export function ComponentPaletteRail({
                 borderColor: isOpen ? cat.color : undefined,
                 backgroundColor: isOpen ? cat.tint : undefined
               }}
-              title={`${cat.shortLabel} (${items.length})`}
+              title={catStrings?.tooltip || `${cat.shortLabel} (${items.length})`}
               className={`group w-full rounded-lg border flex flex-col items-center justify-center gap-1 py-2 px-1 transition-transform duration-100 ${
                 isOpen
                   ? 'text-slate-100'

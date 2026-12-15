@@ -14,6 +14,7 @@ import { WEAPON_REGISTRY } from '../../constants/weapons';
 import { getComponentMeta } from '../../constants/architectureSymbols';
 import { USER_NODE_ID } from '../../engine/graph';
 import { ComponentIcon } from '../shared/VisualSymbols';
+import { UI_PANEL_STRINGS } from '../../constants/uiStrings';
 import { sfx } from '../../engine/audioManager';
 import {
   computeInspectorDerived,
@@ -24,10 +25,10 @@ import { MetricsPanel } from '../observability/MetricsPanel';
 import { LogsPanel } from '../observability/LogsPanel';
 
 const PANEL_TABS = [
-  { id: 'overview', label: 'Overview', icon: Gauge },
-  { id: 'behavior', label: 'Behavior', icon: Sliders },
-  { id: 'metrics', label: 'Metrics', icon: Activity },
-  { id: 'logs', label: 'Logs', icon: Terminal }
+  { id: 'overview', label: UI_PANEL_STRINGS.tabs.overview.label, tooltip: UI_PANEL_STRINGS.tabs.overview.tooltip, icon: Gauge },
+  { id: 'behavior', label: UI_PANEL_STRINGS.tabs.behavior.label, tooltip: UI_PANEL_STRINGS.tabs.behavior.tooltip, icon: Sliders },
+  { id: 'metrics', label: UI_PANEL_STRINGS.tabs.metrics.label, tooltip: UI_PANEL_STRINGS.tabs.metrics.tooltip, icon: Activity },
+  { id: 'logs', label: UI_PANEL_STRINGS.tabs.logs.label, tooltip: UI_PANEL_STRINGS.tabs.logs.tooltip, icon: Terminal }
 ];
 
 function getEntityDisplayName(id, nodes) {
@@ -163,6 +164,7 @@ export function SelectionSidePanel({
                   type="button"
                   data-testid={`panel-tab-${tab.id}`}
                   aria-selected={active}
+                  title={tab.tooltip}
                   onClick={() => setActiveTab(tab.id)}
                   className={`py-1.5 px-1 rounded-md font-semibold flex items-center justify-center gap-1 transition-colors ${
                     active
@@ -184,22 +186,31 @@ export function SelectionSidePanel({
             <div className="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs">
               {/* Compact Live Summary Strip */}
               <div className="grid grid-cols-3 gap-2 font-mono">
-                <div className="p-2 rounded-lg bg-[#1A212D] border border-[#283140]">
-                  <div className="text-[10px] text-slate-400 font-sans">Load</div>
+                <div
+                  className="p-2 rounded-lg bg-[#1A212D] border border-[#283140]"
+                  title={UI_PANEL_STRINGS.cardSummaryLabels.load.tooltip}
+                >
+                  <div className="text-[10px] text-slate-400 font-sans">{UI_PANEL_STRINGS.cardSummaryLabels.load.label}</div>
                   <div className={`text-sm font-bold tabular-nums ${
                     nodeStatus?.isUnconnected ? 'text-amber-300' : loadPct > 100 ? 'text-rose-400' : 'text-emerald-300'
                   }`}>
                     {nodeStatus?.isUnconnected ? 'Unwired' : `${loadPct}%`}
                   </div>
                 </div>
-                <div className="p-2 rounded-lg bg-[#1A212D] border border-[#283140]">
-                  <div className="text-[10px] text-slate-400 font-sans">Traffic In</div>
+                <div
+                  className="p-2 rounded-lg bg-[#1A212D] border border-[#283140]"
+                  title={UI_PANEL_STRINGS.cardSummaryLabels.trafficIn.tooltip}
+                >
+                  <div className="text-[10px] text-slate-400 font-sans">{UI_PANEL_STRINGS.cardSummaryLabels.trafficIn.label}</div>
                   <div className="text-sm font-bold text-slate-100 tabular-nums">
-                    {Math.round(nodeMetric?.rpsIn || 0).toLocaleString()}/s
+                    {Math.round(nodeMetric?.rpsIn || 0).toLocaleString()}/second
                   </div>
                 </div>
-                <div className="p-2 rounded-lg bg-[#1A212D] border border-[#283140]">
-                  <div className="text-[10px] text-slate-400 font-sans">Errors</div>
+                <div
+                  className="p-2 rounded-lg bg-[#1A212D] border border-[#283140]"
+                  title={UI_PANEL_STRINGS.cardSummaryLabels.errorRate.tooltip}
+                >
+                  <div className="text-[10px] text-slate-400 font-sans">{UI_PANEL_STRINGS.cardSummaryLabels.errorRate.label}</div>
                   <div className={`text-sm font-bold tabular-nums ${errPct > 1 ? 'text-rose-400' : 'text-slate-200'}`}>
                     {errPct}%
                   </div>
@@ -262,11 +273,12 @@ export function SelectionSidePanel({
           <button
             type="button"
             data-testid="panel-delete-node"
+            title={UI_PANEL_STRINGS.scaleLabels.removeCardTooltip}
             onClick={() => onDeleteNode && onDeleteNode(selectedNode.id)}
             className="w-full h-9 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Remove Card</span>
+            <span>{UI_PANEL_STRINGS.scaleLabels.removeCardLabel}</span>
           </button>
         </div>
       </aside>
@@ -347,24 +359,36 @@ export function SelectionSidePanel({
         {activeTab === 'overview' && (
           <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-2 font-mono">
-              <div className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]">
-                <div className="text-[10px] text-slate-400 font-sans">Requests per second</div>
+              <div
+                className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]"
+                title={UI_PANEL_STRINGS.wireLabels.rps.tooltip}
+              >
+                <div className="text-[10px] text-slate-400 font-sans">{UI_PANEL_STRINGS.wireLabels.rps.label}</div>
                 <div className="text-base font-bold text-slate-100 tabular-nums">{rps.toLocaleString()}/s</div>
               </div>
-              <div className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]">
-                <div className="text-[10px] text-slate-400 font-sans">Wire Delay</div>
+              <div
+                className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]"
+                title={UI_PANEL_STRINGS.wireLabels.delay.tooltip}
+              >
+                <div className="text-[10px] text-slate-400 font-sans">{UI_PANEL_STRINGS.wireLabels.delay.label}</div>
                 <div className="text-base font-bold text-slate-100 tabular-nums">{latencyMs} ms</div>
               </div>
-              <div className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]">
-                <div className="text-[10px] text-slate-400 font-sans">Error Rate</div>
+              <div
+                className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]"
+                title={UI_PANEL_STRINGS.wireLabels.errorRate.tooltip}
+              >
+                <div className="text-[10px] text-slate-400 font-sans">{UI_PANEL_STRINGS.wireLabels.errorRate.label}</div>
                 <div className={`text-base font-bold tabular-nums ${errorPct > 1 ? 'text-rose-400' : 'text-emerald-300'}`}>
                   {errorPct}%
                 </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]">
-                <div className="text-[10px] text-slate-400 font-sans">Retry Volume</div>
+              <div
+                className="p-2.5 rounded-lg bg-[#1A212D] border border-[#283140]"
+                title={UI_PANEL_STRINGS.wireLabels.retries.tooltip}
+              >
+                <div className="text-[10px] text-slate-400 font-sans">{UI_PANEL_STRINGS.wireLabels.retries.label}</div>
                 <div className={`text-base font-bold tabular-nums ${retryRps > 0 ? 'text-amber-300' : 'text-slate-300'}`}>
-                  +{retryRps.toLocaleString()}/s
+                  +{retryRps.toLocaleString()}/second
                 </div>
               </div>
             </div>

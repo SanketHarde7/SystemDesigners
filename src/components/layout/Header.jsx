@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { ANIMATION_MODES } from '../../constants/motionTokens';
 import { LEARN_CHAPTERS } from '../../constants/curriculum';
+import { UI_HEADER_STRINGS } from '../../constants/uiStrings';
 
 function computeServiceGoalStatus(mission, metrics) {
   const latency = Math.round(metrics?.latencyMs ?? 0);
@@ -41,11 +42,13 @@ function computeServiceGoalStatus(mission, metrics) {
       (metrics?.connectionPoolLoad || 0) > 0.9 ||
       Boolean(metrics?.hasSPOF));
 
+  const states = UI_HEADER_STRINGS.serviceGoalStates;
+
   if (metrics?.hasBrokenPath) {
     return {
       tone: 'danger',
-      label: 'Broken Path',
-      detail: 'Missing connection',
+      label: states.brokenPath,
+      detail: UI_HEADER_STRINGS.serviceGoalTooltip,
       dotClass: 'bg-rose-400',
       badgeClass: 'bg-rose-950/60 border-rose-500/50 text-rose-200'
     };
@@ -53,8 +56,8 @@ function computeServiceGoalStatus(mission, metrics) {
   if (isFailed) {
     return {
       tone: 'danger',
-      label: `Goal Missed · ${latency}ms`,
-      detail: `${Math.round(errorRate * 100)}% errors · ${latency}ms latency`,
+      label: `${states.goalMissedPrefix} · ${latency} milliseconds (${Math.round(errorRate * 100)}% failed)`,
+      detail: UI_HEADER_STRINGS.serviceGoalTooltip,
       dotClass: 'bg-rose-400',
       badgeClass: 'bg-rose-950/60 border-rose-500/50 text-rose-200'
     };
@@ -62,16 +65,16 @@ function computeServiceGoalStatus(mission, metrics) {
   if (isAtRisk) {
     return {
       tone: 'warn',
-      label: `At Risk · ${latency}ms`,
-      detail: `Goal <= ${maxLatency}ms`,
+      label: `${states.atRiskPrefix} · ${latency} milliseconds`,
+      detail: UI_HEADER_STRINGS.serviceGoalTooltip,
       dotClass: 'bg-amber-400',
       badgeClass: 'bg-amber-950/60 border-amber-500/50 text-amber-200'
     };
   }
   return {
     tone: 'ok',
-    label: `Goal Met · ${latency}ms`,
-    detail: `Within ${maxLatency}ms goal`,
+    label: `${states.goalMetPrefix} · ${latency} milliseconds`,
+    detail: UI_HEADER_STRINGS.serviceGoalTooltip,
     dotClass: 'bg-emerald-400',
     badgeClass: 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
   };
@@ -173,7 +176,7 @@ export function Header({
 
   const missionTitle =
     activeMission?.track === 'LEARN'
-      ? `Ch. ${activeMission.chapterOrder || 1} · ${activeMission.title || 'Level 1'}`
+      ? `Chapter ${activeMission.chapterOrder || 1} · ${activeMission.title || 'Level 1'}`
       : activeMission?.title || 'System Design Scenario';
 
   const commitName = () => {
@@ -202,16 +205,16 @@ export function Header({
             setMoreMenuOpen(false);
           }}
           className="h-8 px-3 rounded-lg bg-[#1A212D] hover:bg-[#222B39] border border-[#283140] hover:border-[#39465A] flex items-center gap-2 text-left min-w-0 max-w-[300px] transition-colors"
-          title="Switch mission or curriculum chapter"
+          title={UI_HEADER_STRINGS.missionSwitchTooltip}
         >
           <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 shrink-0">
             {activeMission?.track === 'LEARN'
-              ? 'Learn'
+              ? UI_HEADER_STRINGS.trackLabels.LEARN
               : activeMission?.mode === 'SANDBOX_SCENARIO'
-              ? 'Action'
+              ? UI_HEADER_STRINGS.trackLabels.ACTION
               : activeMission?.mode === 'INCIDENT'
-              ? 'Incident'
-              : 'Lab'}
+              ? UI_HEADER_STRINGS.trackLabels.INCIDENT
+              : UI_HEADER_STRINGS.trackLabels.MISSIONS}
           </span>
           <span className="text-slate-600">·</span>
           <span className="text-xs font-bold text-slate-100 truncate">{missionTitle}</span>
@@ -366,7 +369,7 @@ export function Header({
         <div
           data-testid="budget-power-pill"
           className="h-8 px-3 rounded-lg bg-[#1A212D] border border-[#283140] flex items-center gap-2.5 font-mono text-xs tabular-nums"
-          title="Current cost vs budget and power usage vs limit"
+          title={UI_HEADER_STRINGS.budgetPowerTooltip}
         >
           <span className={overBudget ? 'text-rose-400 font-bold' : 'text-slate-100 font-semibold'}>
             ${currentCost.toLocaleString()}
@@ -375,7 +378,7 @@ export function Header({
           <span className="w-[1px] h-3.5 bg-[#283140]" />
           <span className={overPower ? 'text-rose-400 font-bold' : 'text-slate-200 font-semibold'}>
             {currentPower}
-            <span className="text-slate-400 font-normal">/{maxPower} MW</span>
+            <span className="text-slate-400 font-normal">/{maxPower} megawatts (MW)</span>
           </span>
         </div>
 
@@ -398,10 +401,10 @@ export function Header({
           disabled={isSiegeRunning}
           onClick={onRunTest}
           className="h-8 px-3.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 border border-[#3B82F6] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-          title="Run traffic simulation against service goals"
+          title={UI_HEADER_STRINGS.testDesign.tooltip}
         >
           <Play className="w-3.5 h-3.5 fill-current" />
-          <span>{isSiegeRunning ? 'Testing...' : 'Test Design'}</span>
+          <span>{isSiegeRunning ? UI_HEADER_STRINGS.testDesign.busyLabel : UI_HEADER_STRINGS.testDesign.label}</span>
         </button>
 
         <div ref={moreRef} className="relative">
@@ -414,10 +417,10 @@ export function Header({
               setMissionMenuOpen(false);
             }}
             className="h-8 px-2.5 rounded-lg bg-[#1A212D] hover:bg-[#222B39] border border-[#283140] hover:border-[#39465A] text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-            title="Layout, export, coach, settings, and profile"
+            title={UI_HEADER_STRINGS.moreMenu.tooltip}
           >
             <MoreHorizontal className="w-4 h-4 text-slate-300" />
-            <span>More</span>
+            <span>{UI_HEADER_STRINGS.moreMenu.label}</span>
           </button>
 
           {moreMenuOpen && (
@@ -445,7 +448,8 @@ export function Header({
                         type="button"
                         onClick={commitName}
                         className="p-1 rounded bg-emerald-700 text-white"
-                        aria-label="Save username"
+                        aria-label="Save architect name"
+                        title="Save architect name."
                       >
                         <Check className="w-3 h-3" />
                       </button>
@@ -455,14 +459,17 @@ export function Header({
                       type="button"
                       onClick={() => setIsEditingName(true)}
                       className="flex items-center gap-1.5 font-bold text-slate-100 hover:text-slate-300 truncate"
-                      title="Edit architect name"
+                      title="Edit the architect display name shown on the leaderboard."
                     >
                       <span className="truncate">{username}</span>
                       <Edit3 className="w-3 h-3 text-slate-400" />
                     </button>
                   )}
 
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-amber-300 shrink-0 tabular-nums">
+                  <span
+                    className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-amber-300 shrink-0 tabular-nums"
+                    title="Total stars earned across all completed scenarios."
+                  >
                     <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                     {starsTotal}
                   </span>
@@ -471,9 +478,10 @@ export function Header({
                 <div
                   data-xp-level="true"
                   className="flex items-center justify-between font-mono text-[10px] text-slate-400 tabular-nums"
+                  title="Your current experience level and progress toward the next rank."
                 >
-                  <span>Lvl {userLevel.level} · {userLevel.title}</span>
-                  <span>{userLevel.xp} XP</span>
+                  <span>Level {userLevel.level} · {userLevel.title}</span>
+                  <span>{userLevel.xp} Experience Points</span>
                 </div>
                 <div className="w-full h-1 rounded-full bg-[#10141B] overflow-hidden">
                   <div
@@ -488,16 +496,16 @@ export function Header({
               {/* Workspace Actions */}
               <div className="space-y-1">
                 {[
-                  { icon: LayoutGrid, label: 'Tidy Layout', onClick: () => { onTidyLayout && onTidyLayout(); setMoreMenuOpen(false); } },
-                  { icon: Sparkles, label: 'AI Coach & Analytics', onClick: () => { onToggleAnalytics && onToggleAnalytics(); setMoreMenuOpen(false); } },
-                  { icon: Code2, label: 'Export Design (Code)', onClick: () => { onOpenIaC && onOpenIaC(); setMoreMenuOpen(false); } },
-                  { icon: BookOpen, label: 'Component Guide', onClick: () => { onOpenCodex && onOpenCodex(); setMoreMenuOpen(false); } },
-                  { icon: Calculator, label: 'Traffic Calculator', onClick: () => { onOpenCalculator && onOpenCalculator(); setMoreMenuOpen(false); } },
-                  { icon: FileText, label: 'Scenario Brief', onClick: () => { onOpenBrief && onOpenBrief(); setMoreMenuOpen(false); } },
-                  { icon: Trophy, label: 'Leaderboard', onClick: () => { onOpenLeaderboard && onOpenLeaderboard(); setMoreMenuOpen(false); } },
-                  { icon: PlusCircle, label: 'Custom Scenario', onClick: () => { onOpenCustomMission && onOpenCustomMission(); setMoreMenuOpen(false); } },
-                  { icon: Unlock, label: 'Unlock All Parts', onClick: () => { onUnlockAll && onUnlockAll(); setMoreMenuOpen(false); } },
-                  { icon: RotateCcw, label: 'Reset Canvas', onClick: () => { onResetMission && onResetMission(); setMoreMenuOpen(false); } }
+                  { icon: LayoutGrid, ...UI_HEADER_STRINGS.moreActions.tidyLayout, onClick: () => { onTidyLayout && onTidyLayout(); setMoreMenuOpen(false); } },
+                  { icon: Sparkles, ...UI_HEADER_STRINGS.moreActions.aiCoach, onClick: () => { onToggleAnalytics && onToggleAnalytics(); setMoreMenuOpen(false); } },
+                  { icon: Code2, ...UI_HEADER_STRINGS.moreActions.exportCode, onClick: () => { onOpenIaC && onOpenIaC(); setMoreMenuOpen(false); } },
+                  { icon: BookOpen, ...UI_HEADER_STRINGS.moreActions.componentGuide, onClick: () => { onOpenCodex && onOpenCodex(); setMoreMenuOpen(false); } },
+                  { icon: Calculator, ...UI_HEADER_STRINGS.moreActions.trafficCalculator, onClick: () => { onOpenCalculator && onOpenCalculator(); setMoreMenuOpen(false); } },
+                  { icon: FileText, ...UI_HEADER_STRINGS.moreActions.scenarioBrief, onClick: () => { onOpenBrief && onOpenBrief(); setMoreMenuOpen(false); } },
+                  { icon: Trophy, ...UI_HEADER_STRINGS.moreActions.leaderboard, onClick: () => { onOpenLeaderboard && onOpenLeaderboard(); setMoreMenuOpen(false); } },
+                  { icon: PlusCircle, ...UI_HEADER_STRINGS.moreActions.customScenario, onClick: () => { onOpenCustomMission && onOpenCustomMission(); setMoreMenuOpen(false); } },
+                  { icon: Unlock, ...UI_HEADER_STRINGS.moreActions.unlockAll, onClick: () => { onUnlockAll && onUnlockAll(); setMoreMenuOpen(false); } },
+                  { icon: RotateCcw, ...UI_HEADER_STRINGS.moreActions.resetCanvas, onClick: () => { onResetMission && onResetMission(); setMoreMenuOpen(false); } }
                 ].map(item => {
                   const Icon = item.icon;
                   return (
@@ -505,6 +513,7 @@ export function Header({
                       key={item.label}
                       type="button"
                       onClick={item.onClick}
+                      title={item.tooltip}
                       className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#1A212D] text-slate-200 flex items-center gap-2 text-left font-medium transition-colors"
                     >
                       <Icon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -516,9 +525,13 @@ export function Header({
 
               {/* Animation & Sound Preferences */}
               <div className="pt-2 border-t border-[#283140] space-y-2">
-                <div className="space-y-1" data-testid="animation-mode-control">
+                <div
+                  className="space-y-1"
+                  data-testid="animation-mode-control"
+                  title={UI_HEADER_STRINGS.animationSetting.tooltip}
+                >
                   <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                    Animation Mode
+                    {UI_HEADER_STRINGS.animationSetting.heading}
                   </div>
                   <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#10141B] border border-[#283140]">
                     {Object.values(ANIMATION_MODES).map(mode => {
@@ -529,6 +542,7 @@ export function Header({
                           type="button"
                           data-animation-option={mode}
                           onClick={() => onChangeAnimationMode && onChangeAnimationMode(mode)}
+                          title={`Set workspace animations to ${mode}.`}
                           className={`py-1 rounded-md text-[10px] font-semibold capitalize ${
                             active
                               ? 'bg-[#242D3B] text-slate-100 border border-[#39465A]'
@@ -546,6 +560,7 @@ export function Header({
                   type="button"
                   data-testid="sound-toggle-btn"
                   onClick={onToggleMute}
+                  title={UI_HEADER_STRINGS.soundSetting.tooltip}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-[#1A212D] hover:bg-[#222B39] border border-[#283140] flex items-center justify-between text-slate-200 font-medium"
                 >
                   <span className="flex items-center gap-2">
@@ -554,10 +569,10 @@ export function Header({
                     ) : (
                       <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
                     )}
-                    <span>Sound Effects</span>
+                    <span>{UI_HEADER_STRINGS.soundSetting.label}</span>
                   </span>
                   <span className="font-mono text-[10px] text-slate-400">
-                    {isMuted ? 'Muted' : 'On'}
+                    {isMuted ? UI_HEADER_STRINGS.soundSetting.muted : UI_HEADER_STRINGS.soundSetting.on}
                   </span>
                 </button>
               </div>

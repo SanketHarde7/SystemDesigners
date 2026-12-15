@@ -49,9 +49,9 @@ describe('Redesign Part 1: Three-layer workspace & semantic zoom', () => {
       />
     );
     expect(moreHtml).toContain('data-testid="more-menu-dropdown"');
-    expect(moreHtml).toContain('Tidy Layout');
-    expect(moreHtml).toContain('AI Coach');
-    expect(moreHtml).toContain('Export Design');
+    expect(moreHtml).toContain('Tidy Diagram Layout');
+    expect(moreHtml).toContain('System Overview and Coach');
+    expect(moreHtml).toContain('Export Infrastructure Code');
     expect(moreHtml).toContain('data-testid="animation-mode-control"');
     expect(moreHtml).toContain('data-testid="sound-toggle-btn"');
   });
@@ -159,7 +159,7 @@ describe('Redesign Part 1: Three-layer workspace & semantic zoom', () => {
       />
     );
     expect(collapsedHtml).toContain('data-dock-expanded="false"');
-    expect(collapsedHtml).toContain('t = 12s');
+    expect(collapsedHtml).toContain('12 seconds');
     expect(collapsedHtml).toContain('950/s delivered');
     expect(collapsedHtml).not.toContain('data-testid="bottom-dock-body"');
 
@@ -187,7 +187,7 @@ describe('Redesign Part 1: Three-layer workspace & semantic zoom', () => {
       <TurretNode node={srvNode} isSelected={false} zoom={1} status={status} />
     );
     expect(restHtml).toContain('data-detail-level="summary"');
-    expect(restHtml).toContain('App Server');
+    expect(restHtml).toContain('Application Server');
     expect(restHtml).toContain('T2');
     expect(restHtml).toContain('Healthy 50%');
     expect(restHtml).toContain('data-cap-readout="true"');

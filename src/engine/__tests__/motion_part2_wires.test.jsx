@@ -199,7 +199,7 @@ describe('Part 2: Dynamic wire dots, health/thickness, idle dashed styling & hov
     );
     expect(tooltipHtml).toContain('data-wire-tooltip="true"');
     expect(tooltipHtml).toContain('1.8k/s');
-    expect(tooltipHtml).toContain('92ms');
-    expect(tooltipHtml).toContain('20% err');
+    expect(tooltipHtml).toContain('92 milliseconds');
+    expect(tooltipHtml).toContain('20% errors');
   });
 });

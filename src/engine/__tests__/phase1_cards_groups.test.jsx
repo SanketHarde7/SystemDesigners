@@ -294,7 +294,7 @@ describe('Phase 1: One Card Per Instance, Group Adapter & Tier Visuals', () => {
         currentPower={200}
       />
     );
-    expect(inspHtml).toContain('12x');
+    expect(inspHtml).toContain('12 copies');
     expect(inspHtml).not.toContain('Limit 8/8');
   });
 });

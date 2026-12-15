@@ -10,6 +10,7 @@ import {
   Activity,
   Turtle
 } from 'lucide-react';
+import { UI_DOCK_STRINGS, UI_METRIC_TOOLTIPS } from '../../constants/uiStrings';
 
 function MiniTimelineChart({
   title,
@@ -220,30 +221,30 @@ export function LiveTimelineBar({
             type="button"
             disabled={liveSession.isRunning}
             onClick={onStepOnce}
-            title="Advance simulation by 1 second"
+            title={UI_DOCK_STRINGS.stepTooltip}
             className="h-7 px-2.5 rounded-lg bg-[#1A212D] hover:bg-[#242D3B] disabled:opacity-45 border border-[#283140] text-slate-200 font-semibold text-[11px] flex items-center gap-1"
           >
             <SkipForward className="w-3 h-3 text-[#2DD4BF]" />
-            <span>Step 1s</span>
+            <span>{UI_DOCK_STRINGS.stepLabel}</span>
           </button>
 
           <button
             type="button"
             onClick={onToggleSpeed}
-            title="Toggle simulation speed (1x / 5x)"
+            title={UI_DOCK_STRINGS.speedTooltip}
             className={`h-7 px-2 rounded-lg border font-mono font-bold text-[11px] transition-colors ${
               liveSession.speed === 5
                 ? 'bg-[#242D3B] border-[#60A5FA] text-[#60A5FA]'
                 : 'bg-[#1A212D] hover:bg-[#242D3B] border-[#283140] text-slate-200'
             }`}
           >
-            {liveSession.speed}x
+            {liveSession.speed}x speed
           </button>
 
           <button
             type="button"
             onClick={onTriggerSpike}
-            title={`Inject ${spikeMult.toFixed(2)}x traffic spike`}
+            title={UI_DOCK_STRINGS.spikeTooltip}
             className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 ${
               spikeActive
                 ? 'bg-rose-600 border-rose-500 text-white'
@@ -253,8 +254,8 @@ export function LiveTimelineBar({
             <Zap className="w-3 h-3 fill-current" />
             <span>
               {spikeActive
-                ? `Spike ${Math.ceil(liveSession.spikeRemainingSec)}s (${spikeMult.toFixed(2)}x)`
-                : 'Traffic Spike'}
+                ? `Burst ${Math.ceil(liveSession.spikeRemainingSec)}s (${spikeMult.toFixed(2)}x)`
+                : UI_DOCK_STRINGS.spikeLabel}
             </span>
           </button>
 
@@ -262,7 +263,7 @@ export function LiveTimelineBar({
             <button
               type="button"
               onClick={onTriggerSlowdown}
-              title="Inject a temporary 3s database slowdown (350ms) to test timeouts and retries"
+              title={UI_DOCK_STRINGS.slowDbTooltip}
               className={`h-7 px-2.5 rounded-lg border font-bold text-[11px] flex items-center gap-1 ${
                 slowdownActive
                   ? 'bg-amber-600 border-amber-500 text-white'
@@ -272,8 +273,8 @@ export function LiveTimelineBar({
               <Turtle className="w-3 h-3" />
               <span>
                 {slowdownActive
-                  ? `Slow DB ${Math.ceil(liveSession.slowdownRemainingSec)}s`
-                  : 'Slow DB'}
+                  ? `Slow Storage ${Math.ceil(liveSession.slowdownRemainingSec)}s`
+                  : UI_DOCK_STRINGS.slowDbLabel}
               </span>
             </button>
           )}
@@ -281,11 +282,11 @@ export function LiveTimelineBar({
           <button
             type="button"
             onClick={onResetLive}
-            title="Reset timeline & queue depths"
+            title={UI_DOCK_STRINGS.resetTooltip}
             className="h-7 px-2 rounded-lg bg-[#1A212D] hover:bg-[#242D3B] border border-[#283140] text-slate-300 text-[11px] font-semibold flex items-center gap-1"
           >
             <RotateCcw className="w-3 h-3" />
-            <span className="hidden sm:inline">Reset</span>
+            <span className="hidden sm:inline">{UI_DOCK_STRINGS.resetLabel}</span>
           </button>
 
           {!embeddedMode && (
@@ -298,18 +299,24 @@ export function LiveTimelineBar({
         {/* Live Telemetry Summary Pills + Expand Timeline Toggle */}
         <div className="flex items-center gap-2">
           <div className="hidden md:flex items-center gap-2 font-mono text-[10px]">
-            <span className="px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] text-[#2DD4BF] font-bold">
-              {latest.rps.toLocaleString()} req/s
+            <span
+              className="px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] text-[#2DD4BF] font-bold"
+              title="Requests per second (RPS) arriving from users right now."
+            >
+              {latest.rps.toLocaleString()} requests/second
             </span>
             <span
               className="px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] text-emerald-400 font-bold"
-              title="Useful completed requests/sec"
+              title={UI_METRIC_TOOLTIPS.goodput}
             >
-              Good {(latest.goodput ?? latest.rps).toLocaleString()}/s
+              Delivered {(latest.goodput ?? latest.rps).toLocaleString()}/s
             </span>
             {(latest.attemptMultiplier || 1) > 1.05 && (
-              <span className="px-2 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-amber-300 font-bold">
-                {(latest.attemptMultiplier || 1).toFixed(1)}× att
+              <span
+                className="px-2 py-0.5 rounded bg-amber-950/70 border border-amber-500/40 text-amber-300 font-bold"
+                title={UI_METRIC_TOOLTIPS.attempts}
+              >
+                {(latest.attemptMultiplier || 1).toFixed(1)}× attempts
               </span>
             )}
             {(latest.connectionPoolLoad || 0) > 0.7 && (
@@ -317,30 +324,33 @@ export function LiveTimelineBar({
                 className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
                   latest.connectionPoolLoad > 1.0 ? 'text-rose-400' : 'text-amber-300'
                 }`}
-                title="Active server worker connections (in-flight = rps × latency)"
+                title={UI_METRIC_TOOLTIPS.connectionPool}
               >
-                Pool {Math.round(latest.connectionPoolLoad * 100)}%
+                Connection pool {Math.round(latest.connectionPoolLoad * 100)}%
               </span>
             )}
             <span
               className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
                 latest.latencyMs > 100 ? 'text-rose-400' : 'text-emerald-400'
               }`}
+              title={UI_METRIC_TOOLTIPS.latency}
             >
-              {latest.hasBrokenPath ? 'ERR' : `${latest.latencyMs}ms`}
+              {latest.hasBrokenPath ? 'Missing Path' : `${latest.latencyMs} milliseconds`}
             </span>
             <span
               className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
                 errPct > 0 ? 'text-rose-400' : 'text-slate-300'
               }`}
+              title="Percentage of requests currently failing."
             >
-              Err {errPct}%
+              {errPct}% failed
             </span>
             {maxBufferCap > 0 && (
               <span
                 className={`px-2 py-0.5 rounded bg-[#10141B] border border-[#283140] font-bold ${
                   latest.droppedWrites > 0 ? 'text-rose-400' : 'text-[#C084FC]'
                 }`}
+                title="Messages currently waiting in queues versus total buffer limit."
               >
                 Queue {(latest.queueBacklog || 0).toLocaleString()}/{maxBufferCap.toLocaleString()}
               </span>
@@ -364,43 +374,51 @@ export function LiveTimelineBar({
       {/* Expandable 4-Metric Synchronized Timeline */}
       {expanded && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-0.5">
-          <MiniTimelineChart
-            title="RPS"
-            unit="/s"
-            values={rpsSeries.length > 0 ? rpsSeries : [mission?.targetRps || 0]}
-            color="var(--cat-network)"
-            badgeText={spikeActive ? `${spikeMult.toFixed(2)}x SPIKE` : 'Base'}
-            badgeTone={spikeActive ? 'rose' : 'slate'}
-          />
-          <MiniTimelineChart
-            title="Latency"
-            unit="ms"
-            values={latSeries.length > 0 ? latSeries : [latest.latencyMs || 0]}
-            color={latest.latencyMs > 100 ? 'var(--status-danger)' : 'var(--status-warn)'}
-            threshold={100}
-            badgeText={latest.latencyMs > 100 ? 'High' : 'OK'}
-            badgeTone={latest.latencyMs > 100 ? 'rose' : 'slate'}
-          />
-          <MiniTimelineChart
-            title="Error Rate"
-            unit="%"
-            values={errSeries.length > 0 ? errSeries : [0]}
-            color="var(--status-danger)"
-            maxOverride={100}
-            badgeText={latest.droppedWrites > 0 ? `-${latest.droppedWrites}/s dropped` : errPct > 0 ? 'Failing' : '0 drops'}
-            badgeTone={errPct > 0 ? 'rose' : 'slate'}
-          />
-          <MiniTimelineChart
-            title="Queue Backlog"
-            unit=""
-            values={qSeries.length > 0 ? qSeries : [0]}
-            color="var(--cat-messaging)"
-            threshold={maxBufferCap > 0 ? maxBufferCap : null}
-            maxOverride={maxBufferCap > 0 ? maxBufferCap : 100}
-            fillArea
-            badgeText={maxBufferCap > 0 ? `Cap ${maxBufferCap.toLocaleString()}` : 'No Queue'}
-            badgeTone={latest.droppedWrites > 0 ? 'rose' : 'violet'}
-          />
+          <div title={UI_DOCK_STRINGS.chartCards.rps.tooltip}>
+            <MiniTimelineChart
+              title={UI_DOCK_STRINGS.chartCards.rps.title}
+              unit="/s"
+              values={rpsSeries.length > 0 ? rpsSeries : [mission?.targetRps || 0]}
+              color="var(--cat-network)"
+              badgeText={spikeActive ? `${spikeMult.toFixed(2)}x burst` : 'Baseline'}
+              badgeTone={spikeActive ? 'rose' : 'slate'}
+            />
+          </div>
+          <div title={UI_DOCK_STRINGS.chartCards.latency.tooltip}>
+            <MiniTimelineChart
+              title={UI_DOCK_STRINGS.chartCards.latency.title}
+              unit=" ms"
+              values={latSeries.length > 0 ? latSeries : [latest.latencyMs || 0]}
+              color={latest.latencyMs > 100 ? 'var(--status-danger)' : 'var(--status-warn)'}
+              threshold={100}
+              badgeText={latest.latencyMs > 100 ? 'Slow' : 'Healthy'}
+              badgeTone={latest.latencyMs > 100 ? 'rose' : 'slate'}
+            />
+          </div>
+          <div title={UI_DOCK_STRINGS.chartCards.errorRate.tooltip}>
+            <MiniTimelineChart
+              title={UI_DOCK_STRINGS.chartCards.errorRate.title}
+              unit="%"
+              values={errSeries.length > 0 ? errSeries : [0]}
+              color="var(--status-danger)"
+              maxOverride={100}
+              badgeText={latest.droppedWrites > 0 ? `${latest.droppedWrites}/second dropped` : errPct > 0 ? 'Failing' : '0 failures'}
+              badgeTone={errPct > 0 ? 'rose' : 'slate'}
+            />
+          </div>
+          <div title={UI_DOCK_STRINGS.chartCards.queueBacklog.tooltip}>
+            <MiniTimelineChart
+              title={UI_DOCK_STRINGS.chartCards.queueBacklog.title}
+              unit=""
+              values={qSeries.length > 0 ? qSeries : [0]}
+              color="var(--cat-messaging)"
+              threshold={maxBufferCap > 0 ? maxBufferCap : null}
+              maxOverride={maxBufferCap > 0 ? maxBufferCap : 100}
+              fillArea
+              badgeText={maxBufferCap > 0 ? `Capacity ${maxBufferCap.toLocaleString()}` : 'No Queue'}
+              badgeTone={latest.droppedWrites > 0 ? 'rose' : 'violet'}
+            />
+          </div>
         </div>
       )}
     </div>

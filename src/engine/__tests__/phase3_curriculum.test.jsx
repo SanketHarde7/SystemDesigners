@@ -228,7 +228,7 @@ describe('Phase 3: Learning track curriculum, tutorials, and Load Balancer chapt
           defaultObjectiveOpen
         />
       );
-      expect(canvasHtml).toContain(`Learn · Ch. 1 · Level ${idx + 1}`);
+      expect(canvasHtml).toContain(`Learn · Chapter 1 · Level ${idx + 1}`);
       expect(canvasHtml).not.toMatch(/Mixed Hardware|Quiet Trap|Melting Checkout|\btrap\b|\btwist\b/i);
     });
   });

@@ -58,21 +58,21 @@ export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono">
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
-              <div className="text-[10px] text-[#2DD4BF] font-bold">PEAK TRAFFIC</div>
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]" title="Highest incoming requests per second expected across test stages.">
+              <div className="text-[10px] text-[#2DD4BF] font-bold">PEAK TRAFFIC (REQUESTS PER SECOND)</div>
               <div className="text-sm font-bold text-slate-100 mt-0.5">
                 {peakRps.toLocaleString()} /s
               </div>
             </div>
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]" title="Maximum allowed monthly hardware spending in dollars.">
               <div className="text-[10px] text-amber-400 font-bold flex items-center gap-1">
-                <Coins className="w-3 h-3 text-amber-400" /> BUDGET
+                <Coins className="w-3 h-3 text-amber-400" /> MONTHLY BUDGET
               </div>
               <div className="text-sm font-bold text-slate-100 mt-0.5">${mission.budget}</div>
             </div>
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]" title="Minimum successful requests target or maximum power draw limit.">
               <div className="text-[10px] text-[#60A5FA] font-bold flex items-center gap-1">
-                <Zap className="w-3 h-3 text-[#60A5FA]" /> {isScenario ? 'AVAIL SLO' : 'POWER CAP'}
+                <Zap className="w-3 h-3 text-[#60A5FA]" /> {isScenario ? 'AVAILABILITY GOAL (SLO)' : 'POWER LIMIT (MEGAWATTS)'}
               </div>
               <div className="text-sm font-bold text-slate-100 mt-0.5">
                 {isScenario
@@ -80,9 +80,9 @@ export function ProblemBriefModal({ mission, nodes = [], metrics = null, onClose
                   : `${mission.maxPower} MW`}
               </div>
             </div>
-            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]">
+            <div className="p-2.5 rounded-xl bg-[#1A212D] border border-[#283140]" title="Target response latency speed required for passing this scenario.">
               <div className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
-                <Activity className="w-3 h-3 text-emerald-400" /> {isScenario ? 'P99 SLO' : 'TARGET PING'}
+                <Activity className="w-3 h-3 text-emerald-400" /> {isScenario ? 'SLOWEST 1% SPEED GOAL (P99 SLO)' : 'TARGET RESPONSE SPEED'}
               </div>
               <div className="text-sm font-bold text-emerald-300 mt-0.5">
                 {isScenario ? `≤ ${mission.slos?.p99Ms ?? 360} ms` : '< 60 ms'}

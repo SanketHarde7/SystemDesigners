@@ -103,8 +103,8 @@ export function CustomMissionModal({ onCreateMission, onClose }) {
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
-            <div>
-              <label className="block text-slate-400 mb-1 font-semibold">Target RPS</label>
+            <div title="Expected incoming user requests per second for your custom design test.">
+              <label className="block text-slate-400 mb-1 font-semibold">Target Requests per second (RPS)</label>
               <input
                 type="number"
                 value={targetRps}
@@ -112,7 +112,7 @@ export function CustomMissionModal({ onCreateMission, onClose }) {
                 className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-3 py-2 text-slate-100 font-mono"
               />
             </div>
-            <div>
+            <div title="Maximum allowed monthly hardware spending in dollars.">
               <label className="block text-slate-400 mb-1 font-semibold">Budget ($)</label>
               <input
                 type="number"
@@ -121,8 +121,8 @@ export function CustomMissionModal({ onCreateMission, onClose }) {
                 className="w-full bg-[#10141B] border border-[#283140] rounded-lg px-3 py-2 text-slate-100 font-mono"
               />
             </div>
-            <div>
-              <label className="block text-slate-400 mb-1 font-semibold">Power (MW)</label>
+            <div title="Maximum allowed power consumption in megawatts (MW).">
+              <label className="block text-slate-400 mb-1 font-semibold">Power Limit (megawatts (MW))</label>
               <input
                 type="number"
                 value={maxPower}

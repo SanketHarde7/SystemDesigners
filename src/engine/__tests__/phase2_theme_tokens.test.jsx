@@ -141,8 +141,8 @@ describe('Phase 2: Centralized Design-Token Theme & Visual Structure', () => {
     );
     expect(headerHtml).toContain('data-now-status="true"');
     expect(headerHtml).toContain('data-xp-level="true"');
-    expect(headerHtml).toContain('Lvl 2');
-    expect(headerHtml).toContain('480 XP');
+    expect(headerHtml).toContain('Level 2');
+    expect(headerHtml).toContain('480 Experience Points');
 
     const canvasHtml = renderToStaticMarkup(
       <CanvasGrid
